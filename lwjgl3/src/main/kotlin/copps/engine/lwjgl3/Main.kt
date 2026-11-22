@@ -1,0 +1,85 @@
+package copps.engine.lwjgl3
+
+import com.badlogic.gdx.ApplicationAdapter
+import com.badlogic.gdx.Gdx
+import com.badlogic.gdx.graphics.Color
+import com.badlogic.gdx.graphics.OrthographicCamera
+import com.badlogic.gdx.graphics.g2d.SpriteBatch
+import com.badlogic.gdx.utils.ScreenUtils
+import com.badlogic.gdx.utils.viewport.FitViewport
+import com.badlogic.gdx.utils.viewport.Viewport
+import game.FakeGame
+import konsole.Framebuffer
+import konsole.Game
+import konsole.Graphics
+import kotlin.math.min
+
+/**
+ * libGDX adapter for the fantasy console.
+ *
+ * It owns the platform-independent [Framebuffer], runs the fixed-step game
+ * loop, and hands the pixel matrix to [FramebufferRenderer] once per frame.
+ */
+class Main : ApplicationAdapter() {
+    private val framebuffer = Framebuffer(WIDTH, HEIGHT)
+    private val graphics = Graphics(framebuffer)
+    private val game: Game = FakeGame()
+    private val input = KeyboardInput()
+
+    private lateinit var viewport: Viewport
+    private lateinit var camera: OrthographicCamera
+    private lateinit var batch: SpriteBatch
+    private lateinit var renderer: FramebufferRenderer
+
+    private var accumulator = 0f
+
+    companion object {
+        const val WIDTH = 64
+        const val HEIGHT = 64
+
+        private const val TARGET_FPS = 60
+        private const val FIXED_STEP_SECONDS = 1f / TARGET_FPS
+        private const val MAX_FRAME_TIME = 0.25f
+        private const val MAX_UPDATES_PER_FRAME = 5
+    }
+
+    override fun create() {
+        camera = OrthographicCamera()
+        viewport = FitViewport(WIDTH.toFloat(), HEIGHT.toFloat(), camera)
+        batch = SpriteBatch()
+        renderer = FramebufferRenderer(framebuffer)
+        game.initialize(graphics)
+    }
+
+    override fun resize(width: Int, height: Int) {
+        viewport.update(width, height, true)
+    }
+
+    override fun render() {
+        accumulator += min(Gdx.graphics.deltaTime, MAX_FRAME_TIME)
+
+        var updates = 0
+        while (accumulator >= FIXED_STEP_SECONDS && updates < MAX_UPDATES_PER_FRAME) {
+            game.update(input)
+            accumulator -= FIXED_STEP_SECONDS
+            updates++
+        }
+        if (updates == MAX_UPDATES_PER_FRAME) {
+            // Drop the backlog instead of spiralling on a slow frame.
+            accumulator = 0f
+        }
+
+        game.draw(graphics)
+
+        ScreenUtils.clear(Color.BLACK)
+        viewport.apply()
+        batch.projectionMatrix = camera.combined
+        renderer.upload()
+        renderer.render(batch)
+    }
+
+    override fun dispose() {
+        batch.dispose()
+        renderer.dispose()
+    }
+}
