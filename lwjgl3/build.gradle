@@ -31,6 +31,40 @@ if (JavaVersion.current().isJava9Compatible()) {
 }
 
 dependencies {
+  // libGDX and friends belong to the platform module, not to the pure core.
+  implementation "com.badlogicgames.ashley:ashley:$ashleyVersion"
+  implementation "com.badlogicgames.gdx:gdx-ai:$aiVersion"
+  implementation "com.badlogicgames.gdx:gdx-box2d:$gdxVersion"
+  implementation "com.badlogicgames.gdx:gdx-freetype:$gdxVersion"
+  implementation "com.badlogicgames.gdx:gdx:$gdxVersion"
+  implementation "com.kotcrab.vis:vis-ui:$visUiVersion"
+  implementation "io.github.quillraven.libktx:ktx-actors:$ktxVersion"
+  implementation "io.github.quillraven.libktx:ktx-ai:$ktxVersion"
+  implementation "io.github.quillraven.libktx:ktx-app:$ktxVersion"
+  implementation "io.github.quillraven.libktx:ktx-artemis:$ktxVersion"
+  implementation "io.github.quillraven.libktx:ktx-ashley:$ktxVersion"
+  implementation "io.github.quillraven.libktx:ktx-assets-async:$ktxVersion"
+  implementation "io.github.quillraven.libktx:ktx-assets:$ktxVersion"
+  implementation "io.github.quillraven.libktx:ktx-async:$ktxVersion"
+  implementation "io.github.quillraven.libktx:ktx-box2d:$ktxVersion"
+  implementation "io.github.quillraven.libktx:ktx-collections:$ktxVersion"
+  implementation "io.github.quillraven.libktx:ktx-freetype-async:$ktxVersion"
+  implementation "io.github.quillraven.libktx:ktx-freetype:$ktxVersion"
+  implementation "io.github.quillraven.libktx:ktx-graphics:$ktxVersion"
+  implementation "io.github.quillraven.libktx:ktx-i18n:$ktxVersion"
+  implementation "io.github.quillraven.libktx:ktx-inject:$ktxVersion"
+  implementation "io.github.quillraven.libktx:ktx-json:$ktxVersion"
+  implementation "io.github.quillraven.libktx:ktx-log:$ktxVersion"
+  implementation "io.github.quillraven.libktx:ktx-math:$ktxVersion"
+  implementation "io.github.quillraven.libktx:ktx-preferences:$ktxVersion"
+  implementation "io.github.quillraven.libktx:ktx-reflect:$ktxVersion"
+  implementation "io.github.quillraven.libktx:ktx-scene2d:$ktxVersion"
+  implementation "io.github.quillraven.libktx:ktx-style:$ktxVersion"
+  implementation "io.github.quillraven.libktx:ktx-tiled:$ktxVersion"
+  implementation "io.github.quillraven.libktx:ktx-vis-style:$ktxVersion"
+  implementation "io.github.quillraven.libktx:ktx-vis:$ktxVersion"
+  implementation "net.onedaybeard.artemis:artemis-odb:$artemisOdbVersion"
+
   implementation "com.badlogicgames.gdx:gdx-backend-lwjgl3:$gdxVersion"
   implementation "com.badlogicgames.gdx:gdx-box2d-platform:$gdxVersion:natives-desktop"
   implementation "com.badlogicgames.gdx:gdx-freetype-platform:$gdxVersion:natives-desktop"
@@ -39,7 +73,7 @@ dependencies {
 
   if(enableGraalNative == 'true') {
     implementation "io.github.berstanio:gdx-svmhelper-backend-lwjgl3:$graalHelperVersion"
-
+    implementation "io.github.berstanio:gdx-svmhelper-annotations:$graalHelperVersion"
   }
   // Forces LWJGL3 to use at least $lwjgl3Version, currently 3.4.3, to avoid warnings on Java 25 and up.
   constraints{

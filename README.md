@@ -2,11 +2,31 @@
 
 A [libGDX](https://libgdx.com/) project generated with [gdx-liftoff](https://github.com/libgdx/gdx-liftoff).
 
-This project was generated with a template that includes Kotlin application launchers and draws the libGDX logo within the application listener.
+## Architecture
+
+The project is split so that game code never touches libGDX:
+
+- `core` is pure Kotlin. `Framebuffer` is a low-resolution RGBA8888 pixel matrix, and `Graphics` provides the drawing primitives (`cls`, `dot`, `line`, `circle`, `rect`). All drawing only changes pixels in that matrix.
+- `lwjgl3` is the libGDX desktop backend. It runs the fixed-step loop, maps the keyboard to console buttons, and uploads the framebuffer to a nearest-neighbour texture that is scaled to the window.
+
+A game implements `konsole.Game`:
+
+```kotlin
+class MyGame : Game {
+    override fun initialize(graphics: Graphics) = Unit
+    override fun update(input: Input) = Unit
+    override fun draw(graphics: Graphics) {
+        graphics.cls(Colors.BLACK)
+        graphics.dot(10, 10, Colors.RED)
+    }
+}
+```
+
+The framebuffer uses a bottom-left origin, so `y` grows upwards.
 
 ## Platforms
 
-- `core`: Main module with the application logic shared by all platforms.
+- `core`: Platform-independent game logic and the pixel framebuffer.
 - `lwjgl3`: Primary desktop platform using LWJGL3; was called 'desktop' in older docs.
 
 ## Gradle

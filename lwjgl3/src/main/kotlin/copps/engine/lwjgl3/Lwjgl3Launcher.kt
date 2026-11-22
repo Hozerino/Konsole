@@ -4,10 +4,6 @@ package copps.engine.lwjgl3
 
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
-import com.badlogic.gdx.scenes.scene2d.Stage
-import com.badlogic.gdx.utils.viewport.FitViewport
-import game.Main
-import ktx.actors.stage
 
 
 /** Launches the desktop (LWJGL3) application. */
@@ -18,10 +14,10 @@ fun main() {
     val userFiles = "pegar arquivos"
     val userSpritesheet = "pegar spritesheet em png"
 
-    // joga arquivos .kt em core/src/kotlin/game/user_assets/code
+    // joga arquivos .kt em core/src/main/kotlin/game/user_assets/code
     // (V2) joga sprites lá dentro
 
-    // o arquivo core/src/kotlin/game/Main.kt faz o resto
+    // o arquivo lwjgl3/src/main/kotlin/copps/engine/lwjgl3/Main.kt faz o resto
     startApp()
 }
 
