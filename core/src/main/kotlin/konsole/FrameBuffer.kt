@@ -49,7 +49,6 @@ class Framebuffer(
         return pixels[y * width + x]
     }
 
-    /** Direct access to the backing array. Prefer [writeTo] for rendering. */
     fun getPixels(): IntArray = pixels
 
     /**
@@ -60,6 +59,7 @@ class Framebuffer(
      * pipeline, which treats the first row as the top of the image.
      */
     fun writeTo(target: IntBuffer, flipVertically: Boolean = true) {
+        // escreve a top row of the screen primeiro, q eh o q o libgdx prefere
         if (!flipVertically) {
             target.put(pixels)
             return
