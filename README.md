@@ -24,6 +24,23 @@ class MyGame : Game {
 
 The framebuffer uses a bottom-left origin, so `y` grows upwards.
 
+## Sprite sheets
+
+Place game PNG assets in `core/src/main/resources/game`, next to the game module.
+The desktop backend loads `game/sprites.png` as an 8x8-tile sheet and passes its
+pixels to the platform-independent `Graphics` API. Sprite numbers count
+left-to-right and top-to-bottom, like PICO-8; transparent pixels do not
+overwrite the screen.
+
+```kotlin
+graphics.spr(0, x, y)                 // one 8x8 sprite
+graphics.spr(4, x, y, width = 2)      // two adjacent tiles
+```
+
+`FakeGame` uses sprite 0 from the sample sheet at
+`core/src/main/resources/game/sprites.png`. To use a different PNG or tile size,
+change the `SpriteSheetLoader.load` call in the desktop backend.
+
 ## Platforms
 
 - `core`: Platform-independent game logic and the pixel framebuffer.

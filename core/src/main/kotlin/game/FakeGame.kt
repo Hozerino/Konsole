@@ -6,19 +6,23 @@ import konsole.Game
 import konsole.Graphics
 import konsole.Input
 
-class player(var x: Int, var y: Int)
+class Player(
+    var x: Int,
+    var y: Int,
+    val spriteIndex: Int = 0
+)
 
 class FakeGame : Game {
-    val player = player(x=64, y=64)
+    private val player = Player(x = 28, y = 28)
 
-    private val MAX_X = 63
-    private val MAX_Y = 63
+    private val MAX_X = 56
+    private val MAX_Y = 56
     private var shoot = false
 
     override fun initialize(g: Graphics) {}
 
     override fun update(input: Input) {
-        shoot=false
+        shoot = false
         if (input.isPressed(Button.UP)) player.y = (player.y + 1).coerceAtMost(MAX_Y)
         if (input.isPressed(Button.DOWN)) player.y = (player.y - 1).coerceAtLeast(0)
         if (input.isPressed(Button.LEFT)) player.x = (player.x - 1).coerceAtLeast(0)
@@ -31,10 +35,10 @@ class FakeGame : Game {
 
     override fun draw(graphics: Graphics) {
         graphics.cls(Colors.BLUE)
-        graphics.dot(player.x, player.y, Colors.RED)
+        graphics.spr(player.spriteIndex, player.x, player.y)
         if (shoot) {
             graphics.circle(player.x, player.y, 5, Colors.RED)
-            graphics.line(player.x, player.y, player.x + 30, player.y, color = 2)
+            graphics.line(player.x, player.y, player.x + 30, player.y, Colors.RED)
         }
     }
 }

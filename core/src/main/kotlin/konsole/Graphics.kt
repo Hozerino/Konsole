@@ -8,7 +8,8 @@ import kotlin.math.min
 
 /** Drawing primitives that write pixels into a [Framebuffer]. */
 class Graphics(
-    val framebuffer: Framebuffer
+    val framebuffer: Framebuffer,
+    private val spriteSheet: SpriteSheet? = null
 ) {
     /** Clears the whole screen. */
     fun cls(color: Int) {
@@ -18,6 +19,20 @@ class Graphics(
     /** Sets a single pixel. */
     fun dot(x: Int, y: Int, color: Int) {
         framebuffer.setPixel(x, y, color)
+    }
+
+    /** Draws a numbered sprite from the sheet supplied when this Graphics was created. */
+    fun spr(
+        index: Int,
+        x: Int,
+        y: Int,
+        width: Int = 1,
+        height: Int = 1,
+        flipX: Boolean = false,
+        flipY: Boolean = false
+    ) {
+        requireNotNull(spriteSheet) { "No sprite sheet was provided to Graphics" }
+            .draw(framebuffer, index, x, y, width, height, flipX, flipY)
     }
 
     /** Draws a one-pixel-wide line from `(x0, y0)` to `(x1, y1)`. */

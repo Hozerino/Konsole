@@ -22,7 +22,7 @@ import kotlin.math.min
  */
 class Main : ApplicationAdapter() {
     private val framebuffer = Framebuffer(WIDTH, HEIGHT)
-    private val graphics = Graphics(framebuffer)
+    private lateinit var graphics: Graphics
     private val game: Game = FakeGame()
     private val input = KeyboardInput()
 
@@ -48,6 +48,7 @@ class Main : ApplicationAdapter() {
         viewport = FitViewport(WIDTH.toFloat(), HEIGHT.toFloat(), camera)
         batch = SpriteBatch()
         renderer = FramebufferRenderer(framebuffer)
+        graphics = Graphics(framebuffer, SpriteSheetLoader.load("game/sprites.png"))
         game.initialize(graphics)
     }
 
