@@ -1,0 +1,155 @@
+param(
+    [Parameter(Mandatory = $true)]
+    [string]$JdkPath,
+    [string]$OutputDirectory,
+    [switch]$Force
+)
+
+$ErrorActionPreference = "Stop"
+$repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+if (-not $OutputDirectory) {
+    $OutputDirectory = Join-Path $repositoryRoot "release\KonsoleStudio-1.0.0-windows-x64"
+}
+$OutputDirectory = [System.IO.Path]::GetFullPath($OutputDirectory)
+$jdkRoot = (Resolve-Path $JdkPath).Path
+
+if (-not (Test-Path (Join-Path $jdkRoot "bin\java.exe"))) {
+    throw "JdkPath must point to an extracted Windows JDK (bin\java.exe was not found)."
+}
+$jdkRelease = Join-Path $jdkRoot "release"
+if (-not (Test-Path $jdkRelease)) {
+    throw "The selected Java runtime is missing its JDK release metadata."
+}
+$jdkMetadata = Get-Content $jdkRelease -Raw
+if ($jdkMetadata -notmatch 'JAVA_VERSION="17(?:\.|")' -or $jdkMetadata -notmatch 'OS_ARCH="(?:amd64|x86_64)"') {
+    throw "This release currently requires a 64-bit JDK 17 distribution."
+}
+
+$archivePath = "$OutputDirectory.zip"
+if ((Test-Path $OutputDirectory) -or (Test-Path $archivePath)) {
+    if (-not $Force) {
+        throw "Release output already exists. Choose another OutputDirectory or pass -Force to replace it."
+    }
+    if (Test-Path $OutputDirectory) {
+        Remove-Item -LiteralPath $OutputDirectory -Recurse -Force
+    }
+    if (Test-Path $archivePath) {
+        Remove-Item -LiteralPath $archivePath -Force
+    }
+}
+
+$scratchRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("konsole-release-" + [guid]::NewGuid().ToString("N"))
+$warmGradleHome = Join-Path $scratchRoot "gradle-home"
+$bundleRoot = Join-Path $scratchRoot "bundle"
+New-Item -ItemType Directory -Path $warmGradleHome -Force | Out-Null
+New-Item -ItemType Directory -Path $bundleRoot -Force | Out-Null
+
+$previousJavaHome = $env:JAVA_HOME
+$previousGradleHome = $env:GRADLE_USER_HOME
+$previousPath = $env:PATH
+try {
+    $env:JAVA_HOME = $jdkRoot
+    $env:PATH = (Join-Path $jdkRoot "bin") + ";" + $previousPath
+    $env:GRADLE_USER_HOME = $warmGradleHome
+
+    Push-Location $repositoryRoot
+    try {
+        Write-Host "Resolving and building IDE/game dependencies..."
+        & .\gradlew.bat :ide:installDist :lwjgl3:installDist :core:test :lwjgl3:compileKotlin --no-daemon --console=plain
+        if ($LASTEXITCODE -ne 0) {
+            throw "Gradle failed while preparing the IDE and dependency cache (exit $LASTEXITCODE)."
+        }
+    } finally {
+        Pop-Location
+    }
+
+    $ideDistribution = Join-Path $repositoryRoot "ide\build\install\ide"
+    if (-not (Test-Path (Join-Path $ideDistribution "bin\ide.bat"))) {
+        throw "Gradle did not produce the IDE application distribution."
+    }
+
+    New-Item -ItemType Directory -Path (Join-Path $bundleRoot "ide") -Force | Out-Null
+    Copy-Item -Path (Join-Path $ideDistribution "*") -Destination (Join-Path $bundleRoot "ide") -Recurse -Force
+    $runtimeRoot = Join-Path $bundleRoot "runtime"
+    New-Item -ItemType Directory -Path $runtimeRoot -Force | Out-Null
+    & robocopy $jdkRoot $runtimeRoot /E /COPY:DAT /R:1 /W:1 | Out-Null
+    if ($LASTEXITCODE -ge 8) {
+        throw "Failed to copy the bundled JDK (robocopy exit $LASTEXITCODE)."
+    }
+
+    $templateRoot = Join-Path $bundleRoot "projects\Starter"
+    New-Item -ItemType Directory -Path $templateRoot -Force | Out-Null
+    foreach ($file in @("build.gradle", "gradle.properties", "gradlew", "gradlew.bat")) {
+        Copy-Item -LiteralPath (Join-Path $repositoryRoot $file) -Destination $templateRoot
+    }
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "template\settings.gradle") -Destination (Join-Path $templateRoot "settings.gradle")
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "template\README.md") -Destination (Join-Path $templateRoot "README.md")
+    Copy-Item -LiteralPath (Join-Path $repositoryRoot "gradle") -Destination $templateRoot -Recurse
+    Copy-Item -LiteralPath (Join-Path $repositoryRoot "assets") -Destination $templateRoot -Recurse
+    foreach ($module in @("core", "lwjgl3")) {
+        $moduleRoot = Join-Path $templateRoot $module
+        New-Item -ItemType Directory -Path $moduleRoot -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $repositoryRoot "$module\build.gradle") -Destination $moduleRoot
+        $sourceRoot = Join-Path $moduleRoot "src\main"
+        New-Item -ItemType Directory -Path $sourceRoot -Force | Out-Null
+        Copy-Item -Path (Join-Path $repositoryRoot "$module\src\main\*") -Destination $sourceRoot -Recurse
+    }
+
+    $licensesRoot = Join-Path $bundleRoot "licenses"
+    $gradleLicenses = Join-Path $licensesRoot "gradle"
+    New-Item -ItemType Directory -Path $gradleLicenses -Force | Out-Null
+    $wrapperDists = Join-Path $warmGradleHome "wrapper\dists"
+    $gradleInstall = Get-ChildItem -Path $wrapperDists -Recurse -Directory -Filter "gradle-9.8.0" -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if (-not $gradleInstall) {
+        throw "The Gradle 9.8 distribution was not found in the warmed Gradle home."
+    }
+    foreach ($licenseFile in @("LICENSE", "NOTICE")) {
+        $source = Join-Path $gradleInstall.FullName $licenseFile
+        if (Test-Path $source) {
+            Copy-Item -LiteralPath $source -Destination $gradleLicenses
+        }
+    }
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "THIRD-PARTY-NOTICES.txt") -Destination $licensesRoot
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "launch-studio.bat") -Destination $bundleRoot
+
+    if (-not (Test-Path (Join-Path $warmGradleHome "caches\modules-2"))) {
+        throw "Gradle did not populate its dependency cache."
+    }
+    $bundledGradleHome = Join-Path $bundleRoot "gradle-home"
+    New-Item -ItemType Directory -Path $bundledGradleHome -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $warmGradleHome "caches") -Destination $bundledGradleHome -Recurse
+    $wrapperRoot = Join-Path $bundledGradleHome "wrapper"
+    New-Item -ItemType Directory -Path $wrapperRoot -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $warmGradleHome "wrapper\dists") -Destination $wrapperRoot -Recurse
+
+    Write-Host "Checking the starter project with the bundled dependency cache in offline mode..."
+    $env:GRADLE_USER_HOME = $bundledGradleHome
+    Push-Location $templateRoot
+    try {
+        & .\gradlew.bat :lwjgl3:compileKotlin :lwjgl3:installDist :core:test --offline --no-daemon --console=plain
+        if ($LASTEXITCODE -ne 0) {
+            throw "The starter project did not build offline (exit $LASTEXITCODE)."
+        }
+    } finally {
+        Pop-Location
+    }
+    Remove-Item -LiteralPath (Join-Path $templateRoot ".gradle") -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $templateRoot ".kotlin") -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $templateRoot "build") -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $templateRoot "core\build") -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $templateRoot "lwjgl3\build") -Recurse -Force -ErrorAction SilentlyContinue
+
+    New-Item -ItemType Directory -Path (Split-Path $OutputDirectory -Parent) -Force | Out-Null
+    Move-Item -LiteralPath $bundleRoot -Destination $OutputDirectory
+    Compress-Archive -Path (Join-Path $OutputDirectory "*") -DestinationPath $archivePath -CompressionLevel Optimal
+    Write-Host "Release folder: $OutputDirectory"
+    Write-Host "Release archive: $archivePath"
+} finally {
+    $env:JAVA_HOME = $previousJavaHome
+    $env:GRADLE_USER_HOME = $previousGradleHome
+    $env:PATH = $previousPath
+    if (Test-Path $scratchRoot) {
+        Remove-Item -LiteralPath $scratchRoot -Recurse -Force
+    }
+}

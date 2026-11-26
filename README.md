@@ -50,6 +50,24 @@ open the LibGDX-based IDE prototype. It edits
 IDE and opening the game in its own window. **Stop** closes the running game.
 This first prototype is intentionally wired to the included sample game.
 
+## Building a portable Windows release
+
+The Windows release bundle includes the IDE, a Java 17 JDK, the Gradle wrapper
+distribution and warmed dependency caches, and a starter game project. Build it
+from PowerShell on a Windows machine with:
+
+```powershell
+.\release\build-release.ps1 -JdkPath "C:\path\to\jdk-17"
+```
+
+The script builds and tests the project, verifies the starter project can
+compile offline, then creates a folder and ZIP under `release`. The JDK path
+must point to an extracted 64-bit Java 17 JDK. Users launch `launch-studio.bat`;
+they do not need to install Java or Gradle or download build dependencies. The
+first release script targets Windows x64 only. Review
+`release/THIRD-PARTY-NOTICES.txt` and all bundled dependency licenses before
+redistributing a release.
+
 ## Platforms
 
 - `core`: Platform-independent game logic and the pixel framebuffer.

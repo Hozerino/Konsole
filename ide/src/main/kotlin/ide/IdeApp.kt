@@ -25,16 +25,21 @@ class IdeApp : ApplicationAdapter() {
     private lateinit var editor: VisTextArea
     private lateinit var output: VisTextArea
     private lateinit var status: VisLabel
+    private lateinit var projectRoot: Path
     private lateinit var sourcePath: Path
     private var buildProcess: Process? = null
 
     override fun create() {
         VisUI.load()
         stage = Stage(ScreenViewport())
-        sourcePath = Paths.get(
-            System.getProperty("user.dir"),
-            "core", "src", "main", "kotlin", "game", "FakeGame.kt"
-        )
+        val configuredRoot = System.getProperty("konsole.projectDir")
+        projectRoot = Paths.get(configuredRoot ?: System.getProperty("user.dir"))
+            .toAbsolutePath()
+            .normalize()
+        sourcePath = projectRoot.resolve("core/src/main/kotlin/game/FakeGame.kt")
+        require(Files.isRegularFile(sourcePath)) {
+            "No Konsole project found at $projectRoot (expected ${sourcePath.fileName})"
+        }
 
         editor = VisTextArea(Files.readString(sourcePath))
         output = VisTextArea("Ready. Save your code, then click Compile & Run.\n").apply {
@@ -101,7 +106,6 @@ class IdeApp : ApplicationAdapter() {
         runButton.isDisabled = true
         stopButton.isDisabled = false
 
-        val root = Paths.get(System.getProperty("user.dir")).toAbsolutePath()
         val command = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
             listOf("cmd.exe", "/c", "gradlew.bat", ":lwjgl3:run", "--console=plain", "--no-daemon")
         } else {
@@ -109,10 +113,17 @@ class IdeApp : ApplicationAdapter() {
         }
 
         try {
-            val process = ProcessBuilder(command)
-                .directory(root.toFile())
+            val gradleCommand = command.toMutableList()
+            if (java.lang.Boolean.getBoolean("konsole.offline")) {
+                gradleCommand.add("--offline")
+            }
+            val processBuilder = ProcessBuilder(gradleCommand)
+                .directory(projectRoot.toFile())
                 .redirectErrorStream(true)
-                .start()
+            System.getProperty("konsole.gradleUserHome")?.let {
+                processBuilder.environment()["GRADLE_USER_HOME"] = it
+            }
+            val process = processBuilder.start()
             buildProcess = process
             Thread({
                 val exitCode = try {
