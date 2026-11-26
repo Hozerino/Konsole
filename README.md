@@ -41,6 +41,15 @@ graphics.spr(4, x, y, width = 2)      // two adjacent tiles
 `core/src/main/resources/game/sprites.png`. To use a different PNG or tile size,
 change the `SpriteSheetLoader.load` call in the desktop backend.
 
+## IDE prototype
+
+Run `gradlew.bat :ide:run` on Windows or `./gradlew :ide:run` on macOS/Linux to
+open the LibGDX-based IDE prototype. It edits
+`core/src/main/kotlin/game/FakeGame.kt`; **Save** writes the file and
+**Compile & Run** invokes `:lwjgl3:run`, showing Gradle/compiler output in the
+IDE and opening the game in its own window. **Stop** closes the running game.
+This first prototype is intentionally wired to the included sample game.
+
 ## Platforms
 
 - `core`: Platform-independent game logic and the pixel framebuffer.

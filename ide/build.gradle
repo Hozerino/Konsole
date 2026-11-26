@@ -1,0 +1,23 @@
+plugins {
+  id "application"
+  id "org.jetbrains.kotlin.jvm"
+}
+
+application {
+  mainClass = 'ide.IdeLauncherKt'
+}
+
+dependencies {
+  implementation "com.badlogicgames.gdx:gdx:$gdxVersion"
+  implementation "com.badlogicgames.gdx:gdx-backend-lwjgl3:$gdxVersion"
+  implementation "com.kotcrab.vis:vis-ui:$visUiVersion"
+  runtimeOnly "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-desktop"
+}
+
+run {
+  workingDir = rootProject.projectDir
+}
+
+kotlin {
+  jvmToolchain(11)
+}

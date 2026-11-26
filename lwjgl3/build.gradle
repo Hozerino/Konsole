@@ -93,8 +93,7 @@ run {
   workingDir = rootProject.file('assets').path
 // You can uncomment the next line if your IDE claims a build failure even when the app closed properly.
   //setIgnoreExitValue(true)
-// The next two jvmArgs additions help LWJGL3 on JDK 24 and higher.
-  jvmArgs += "--enable-native-access=ALL-UNNAMED"
+// This export helps LWJGL3 on recent JDKs and is also supported by JDK 11.
   jvmArgs += "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"
 // On macOS, we need to set this for the run task to allow debugging in IDEA or AS to work.
   if (os.contains('mac')) jvmArgs += "-XstartOnFirstThread"

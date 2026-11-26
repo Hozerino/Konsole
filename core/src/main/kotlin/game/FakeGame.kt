@@ -9,7 +9,7 @@ import konsole.Input
 class Player(
     var x: Int,
     var y: Int,
-    val spriteIndex: Int = 0
+    val spriteIndex: Int = 0 // meu pulso e meu pinto sao iguais
 )
 
 class FakeGame : Game {
