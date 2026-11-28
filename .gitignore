@@ -2,6 +2,7 @@
 .gradle/
 gradle-app.setting
 /build/
+/ide/build/
 /android/build/
 /core/build/
 /lwjgl2/build/
@@ -155,6 +156,7 @@ Thumbs.db
 /.kotlin/
 /assets/assets.txt
 /release/KonsoleStudio-*/
+/release/KonsoleStudio-*.zip
 
 ## Special cases:
 
