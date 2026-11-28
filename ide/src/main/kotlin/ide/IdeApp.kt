@@ -4,13 +4,19 @@ import com.badlogic.gdx.ApplicationAdapter
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.InputMultiplexer
 import com.badlogic.gdx.graphics.GL20
+import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.Pixmap
 import com.badlogic.gdx.graphics.Texture
+import com.badlogic.gdx.graphics.g2d.NinePatch
 import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.scenes.scene2d.Stage
 import com.badlogic.gdx.scenes.scene2d.ui.ButtonGroup
 import com.badlogic.gdx.scenes.scene2d.ui.Stack
+import com.badlogic.gdx.scenes.scene2d.utils.Drawable
+import com.badlogic.gdx.scenes.scene2d.utils.NinePatchDrawable
 import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
+import com.badlogic.gdx.scenes.scene2d.InputEvent
+import com.badlogic.gdx.scenes.scene2d.InputListener
 import com.badlogic.gdx.utils.viewport.ScreenViewport
 import com.kotcrab.vis.ui.VisUI
 import com.kotcrab.vis.ui.widget.VisLabel
@@ -30,6 +36,7 @@ import java.util.Locale
 class IdeApp : ApplicationAdapter() {
     private lateinit var stage: Stage
     private lateinit var editor: VisTextArea
+    private lateinit var codeScrollPane: VisScrollPane
     private lateinit var output: VisTextArea
     private lateinit var status: VisLabel
     private lateinit var zoomLabel: VisLabel
@@ -47,6 +54,8 @@ class IdeApp : ApplicationAdapter() {
     private lateinit var paletteGrid: VisTable
     private val swatches = mutableListOf<ColorSwatch>()
     private val paletteColors = mutableListOf<Int>()
+    private val uiTextures = mutableListOf<Texture>()
+    private var editorPreferredRows = 0
     private var paletteDirty = false
     private var warmupProcess: Process? = null
     private var gameProcess: Process? = null
@@ -70,9 +79,11 @@ class IdeApp : ApplicationAdapter() {
         }
 
         editor = VisTextArea(Files.readString(sourcePath))
+        applyDarkTextStyle(editor)
         output = VisTextArea("Ready. Save your code, then click Compile & Run.\n").apply {
             isDisabled = true
         }
+        applyDarkTextStyle(output)
         status = VisLabel("Editing ${sourcePath.fileName}")
         zoomLabel = VisLabel("Zoom 1x")
         spriteInfoLabel = VisLabel("Pixel X: - Y: - | Tile X: - Y: -")
@@ -104,6 +115,8 @@ class IdeApp : ApplicationAdapter() {
         runButton = VisTextButton("Compile & Run")
         stopButton = VisTextButton("Stop").apply { isDisabled = true }
         val toolbar = VisTable()
+        toolbar.background(panelDrawable("1B2430", "354354"))
+        toolbar.pad(6f)
         toolbar.add(saveButton).padRight(8f)
         toolbar.add(runButton).padRight(8f)
         toolbar.add(stopButton).padRight(16f)
@@ -120,9 +133,15 @@ class IdeApp : ApplicationAdapter() {
         val editorScroll = VisScrollPane(editor).apply {
             setFadeScrollBars(false)
             setScrollbarsVisible(true)
-            setForceScroll(false, true)
+            setForceScroll(false, false)
+            setScrollingDisabled(true, false)
         }
+        codeScrollPane = editorScroll
+        focusScrollOnHover(editorScroll)
+        updateCodeEditorHeight()
         val codePanel = VisTable()
+        codePanel.background(panelDrawable("151B23", "354354"))
+        codePanel.pad(8f)
         codePanel.add(editorScroll).grow()
 
         val spritePanel = buildSpritePanel()
@@ -154,6 +173,8 @@ class IdeApp : ApplicationAdapter() {
 
         val tabBar = VisTable()
         tabBar.left()
+        tabBar.background(panelDrawable("1B2430", "354354"))
+        tabBar.pad(5f)
         tabBar.add(codeTab).padRight(4f)
         tabBar.add(sheetTab)
 
@@ -162,16 +183,28 @@ class IdeApp : ApplicationAdapter() {
             setScrollbarsVisible(true)
             setForceScroll(false, true)
         }
+        focusScrollOnHover(outputScroll)
+
+        val outputPanel = VisTable()
+        outputPanel.background(panelDrawable("151B23", "354354"))
+        outputPanel.pad(8f)
+        outputPanel.add(outputScroll).grow()
 
         val content = VisTable()
         content.setFillParent(true)
         content.pad(12f)
+        content.background(panelDrawable("10151C", "263341"))
         content.add(toolbar).growX().height(42f).row()
-        content.add(VisLabel(sourcePath.toString())).left().growX().padTop(8f).row()
+        val projectLocation = VisTable()
+        projectLocation.background(panelDrawable("151B23", "354354"))
+        projectLocation.pad(8f)
+        projectLocation.add(VisLabel("PROJECT")).left().padRight(12f)
+        projectLocation.add(VisLabel(sourcePath.toString())).left().growX()
+        content.add(projectLocation).growX().padTop(8f).row()
         content.add(tabBar).left().growX().padTop(8f).row()
         content.add(tabContent).grow().padTop(6f).row()
-        content.add(VisLabel("Build output")).left().growX().padTop(8f).row()
-        content.add(outputScroll).growX().height(190f).padTop(6f)
+        content.add(VisLabel("BUILD OUTPUT")).left().growX().padTop(8f).row()
+        content.add(outputPanel).growX().height(190f).padTop(6f)
         stage.addActor(content)
 
         saveButton.addListener(object : ChangeListener() {
@@ -196,7 +229,11 @@ class IdeApp : ApplicationAdapter() {
 
     private fun buildSpritePanel(): VisTable {
         val panel = VisTable()
+        panel.background(panelDrawable("151B23", "354354"))
+        panel.pad(8f)
         val tools = VisTable()
+        tools.background(panelDrawable("1B2430", "354354"))
+        tools.pad(6f)
         tools.left()
         val toolGroup = ButtonGroup<VisTextButton>()
         toolGroup.setMinCheckCount(1)
@@ -229,6 +266,8 @@ class IdeApp : ApplicationAdapter() {
         tools.add(spriteInfoLabel).padLeft(8f)
 
         val body = VisTable()
+        body.background(panelDrawable("151B23", "354354"))
+        body.pad(8f)
         body.add(spriteEditor).grow().padRight(10f)
         body.add(buildPalettePanel()).width(180f).growY()
 
@@ -239,6 +278,8 @@ class IdeApp : ApplicationAdapter() {
 
     private fun buildPalettePanel(): VisTable {
         val panel = VisTable()
+        panel.background(panelDrawable("111820", "354354"))
+        panel.pad(8f)
         panel.top()
         panel.add(VisLabel("Palette")).left().padBottom(6f).row()
 
@@ -527,10 +568,78 @@ class IdeApp : ApplicationAdapter() {
         return texture
     }
 
+    private fun applyDarkTextStyle(textArea: VisTextArea) {
+        val style = VisTextField.VisTextFieldStyle(textArea.style)
+        style.fontColor = Color.valueOf("D8DEE9")
+        style.cursor = panelDrawable("8AB4F8", "8AB4F8")
+        style.selection = panelDrawable("3B5878", "3B5878")
+        style.background = panelDrawable("111820", "293746")
+        style.focusedBackground = panelDrawable("111820", "5A8CCB")
+        textArea.style = style
+    }
+
+    private fun focusScrollOnHover(scrollPane: VisScrollPane) {
+        scrollPane.addListener(object : InputListener() {
+            override fun enter(
+                event: InputEvent?,
+                x: Float,
+                y: Float,
+                pointer: Int,
+                fromActor: Actor?
+            ) {
+                stage.scrollFocus = scrollPane
+            }
+
+            override fun exit(
+                event: InputEvent?,
+                x: Float,
+                y: Float,
+                pointer: Int,
+                toActor: Actor?
+            ) {
+                if (stage.scrollFocus === scrollPane) stage.scrollFocus = null
+            }
+
+            override fun mouseMoved(event: InputEvent?, x: Float, y: Float): Boolean {
+                stage.scrollFocus = scrollPane
+                return false
+            }
+        })
+    }
+
+    private fun updateCodeEditorHeight() {
+        val rows = maxOf(
+            editor.getLines(),
+            editor.text.count { it == '\n' } + 1
+        )
+        if (rows == editorPreferredRows) return
+        editorPreferredRows = rows
+        editor.setPrefRows(rows.toFloat())
+        if (::codeScrollPane.isInitialized) codeScrollPane.invalidateHierarchy()
+    }
+
+    private fun panelDrawable(fillHex: String, borderHex: String): Drawable {
+        val fill = Color.rgba8888(Color.valueOf(fillHex))
+        val border = Color.rgba8888(Color.valueOf(borderHex))
+        val pixmap = Pixmap(3, 3, Pixmap.Format.RGBA8888)
+        for (y in 0 until 3) {
+            for (x in 0 until 3) {
+                pixmap.drawPixel(x, y, if (x == 1 && y == 1) fill else border)
+            }
+        }
+        val texture = Texture(pixmap).apply {
+            setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest)
+        }
+        pixmap.dispose()
+        uiTextures.add(texture)
+        return NinePatchDrawable(NinePatch(texture, 1, 1, 1, 1))
+    }
+
     override fun render() {
-        Gdx.gl.glClearColor(0.12f, 0.13f, 0.16f, 1f)
+        Gdx.gl.glClearColor(0.06f, 0.08f, 0.11f, 1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
         stage.act(Gdx.graphics.deltaTime)
+        updateCodeEditorHeight()
         stage.draw()
     }
 
@@ -546,6 +655,7 @@ class IdeApp : ApplicationAdapter() {
         if (::spriteEditor.isInitialized) spriteEditor.dispose()
         if (::palettePixel.isInitialized) palettePixel.dispose()
         stage.dispose()
+        uiTextures.forEach(Texture::dispose)
         VisUI.dispose()
     }
 
