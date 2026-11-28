@@ -31,9 +31,11 @@ class SpriteSheetEditor(
     private val onPixelHovered: (Int?, Int?) -> Unit,
     private val onPixelsChanged: () -> Unit
 ) : Actor() {
-    enum class Tool { PENCIL, FILL, LINE, CIRCLE }
+    enum class Tool { PENCIL, FILL, LINE, CIRCLE, SELECT }
 
     private data class Pixel(val x: Int, val y: Int)
+    private data class Selection(val left: Int, val bottom: Int, val width: Int, val height: Int)
+    private data class Clipboard(val width: Int, val height: Int, val pixels: IntArray)
 
     val sheetWidth: Int
     val sheetHeight: Int
@@ -66,6 +68,15 @@ class SpriteSheetEditor(
     private var lastPointerY = 0f
 
     private val preview = LinkedHashSet<Pixel>()
+    private val undoHistory = ArrayDeque<IntArray>()
+    private val redoHistory = ArrayDeque<IntArray>()
+    private var strokeBefore: IntArray? = null
+    private var selectionStart: Pixel? = null
+    private var selectionEnd: Pixel? = null
+    private var clipboard: Clipboard? = null
+    private var clipboardTexture: Texture? = null
+    private var pasteMode = false
+    private var pasteOrigin: Pixel? = null
     private var hoveredPixel: Pixel? = null
     private val clipArea = Rectangle()
     private val scissors = Rectangle()
@@ -94,6 +105,7 @@ class SpriteSheetEditor(
         addListener(object : InputListener() {
             override fun enter(event: InputEvent?, x: Float, y: Float, pointer: Int, fromActor: Actor?) {
                 stage?.scrollFocus = this@SpriteSheetEditor
+                stage?.keyboardFocus = this@SpriteSheetEditor
                 updateHoveredPixel(x, y)
             }
 
@@ -104,13 +116,51 @@ class SpriteSheetEditor(
 
             override fun mouseMoved(event: InputEvent?, x: Float, y: Float): Boolean {
                 stage?.scrollFocus = this@SpriteSheetEditor
+                stage?.keyboardFocus = this@SpriteSheetEditor
                 updateHoveredPixel(x, y)
+                return false
+            }
+
+            override fun keyDown(event: InputEvent?, keycode: Int): Boolean {
+                val control = Gdx.input.isKeyPressed(Input.Keys.CONTROL_LEFT) ||
+                    Gdx.input.isKeyPressed(Input.Keys.CONTROL_RIGHT)
+                if (control) {
+                    when (keycode) {
+                        Input.Keys.Z -> {
+                            undo()
+                            return true
+                        }
+                        Input.Keys.Y -> {
+                            redo()
+                            return true
+                        }
+                        Input.Keys.C -> {
+                            copySelection()
+                            return true
+                        }
+                        Input.Keys.X -> {
+                            cutSelection()
+                            return true
+                        }
+                        Input.Keys.V -> {
+                            if (clipboard != null) {
+                                pasteMode = true
+                                pasteOrigin = hoveredPixel
+                            }
+                            return true
+                        }
+                    }
+                }
+                if (keycode == Input.Keys.ESCAPE && pasteMode) {
+                    pasteMode = false
+                    return true
+                }
                 return false
             }
 
             override fun touchDown(event: InputEvent?, x: Float, y: Float, pointer: Int, button: Int): Boolean {
                 if (button != Input.Buttons.LEFT && button != Input.Buttons.MIDDLE) return false
-                stage?.keyboardFocus = null
+                stage?.keyboardFocus = this@SpriteSheetEditor
                 lastPointerX = x
                 lastPointerY = y
                 updateHoveredPixel(x, y)
@@ -123,15 +173,28 @@ class SpriteSheetEditor(
                 if (button != Input.Buttons.LEFT) return false
 
                 val pixel = pixelAt(x, y) ?: return false
+                if (pasteMode) {
+                    pasteOrigin = pixel
+                    pasteSelection()
+                    pasteMode = false
+                    return true
+                }
                 painting = true
                 dragStartX = pixel.x
                 dragStartY = pixel.y
                 lastX = pixel.x
                 lastY = pixel.y
                 when (tool) {
-                    Tool.PENCIL -> setPixel(pixel.x, pixel.y, color)
+                    Tool.PENCIL -> {
+                        strokeBefore = snapshot()
+                        setPixel(pixel.x, pixel.y, color)
+                    }
                     Tool.FILL -> floodFill(pixel.x, pixel.y, color)
                     Tool.LINE, Tool.CIRCLE -> updatePreview(pixel.x, pixel.y)
+                    Tool.SELECT -> {
+                        selectionStart = pixel
+                        selectionEnd = pixel
+                    }
                 }
                 return true
             }
@@ -160,6 +223,7 @@ class SpriteSheetEditor(
                         updatePreview(pixel.x, pixel.y)
                     }
                     Tool.FILL -> Unit
+                    Tool.SELECT -> selectionEnd = pixelAtClamped(x, y)
                 }
             }
 
@@ -170,9 +234,13 @@ class SpriteSheetEditor(
                 }
                 if (!painting) return
                 painting = false
-                if (tool == Tool.LINE || tool == Tool.CIRCLE) {
-                    commitPreview()
+                when (tool) {
+                    Tool.PENCIL -> strokeBefore?.let { recordHistory(it) }
+                    Tool.LINE, Tool.CIRCLE -> commitPreview()
+                    else -> Unit
                 }
+                strokeBefore = null
+                if (tool == Tool.PENCIL) onPixelsChanged()
                 preview.clear()
             }
 
@@ -270,6 +338,8 @@ class SpriteSheetEditor(
 
         drawGrid(batch, parentAlpha, drawLeft, drawBottom)
         drawPreview(batch, parentAlpha, drawLeft, drawBottom)
+        drawSelection(batch, parentAlpha, drawLeft, drawBottom)
+        drawPastePreview(batch, parentAlpha, drawLeft, drawBottom)
         drawHover(batch, parentAlpha, drawLeft, drawBottom)
 
         batch.setColor(1f, 1f, 1f, 1f)
@@ -281,6 +351,7 @@ class SpriteSheetEditor(
         texture.dispose()
         whiteTexture.dispose()
         checkerboardTexture.dispose()
+        clipboardTexture?.dispose()
         pixmap.dispose()
     }
 
@@ -356,6 +427,33 @@ class SpriteSheetEditor(
         }
     }
 
+    private fun drawSelection(batch: Batch, parentAlpha: Float, left: Float, bottom: Float) {
+        val selection = currentSelection() ?: return
+        val screenLeft = left + (selection.left * zoom).toFloat()
+        val screenBottom = bottom + ((sheetHeight - selection.bottom - selection.height) * zoom).toFloat()
+        val screenWidth = (selection.width * zoom).toFloat()
+        val screenHeight = (selection.height * zoom).toFloat()
+        batch.setColor(1f, 0.88f, 0.25f, 0.95f * parentAlpha)
+        batch.draw(whiteTexture, screenLeft, screenBottom, screenWidth, 1f)
+        batch.draw(whiteTexture, screenLeft, screenBottom + screenHeight - 1f, screenWidth, 1f)
+        batch.draw(whiteTexture, screenLeft, screenBottom, 1f, screenHeight)
+        batch.draw(whiteTexture, screenLeft + screenWidth - 1f, screenBottom, 1f, screenHeight)
+    }
+
+    private fun drawPastePreview(batch: Batch, parentAlpha: Float, left: Float, bottom: Float) {
+        if (!pasteMode) return
+        val image = clipboardTexture ?: return
+        val origin = pasteOrigin ?: return
+        batch.setColor(1f, 1f, 1f, 0.72f * parentAlpha)
+        batch.draw(
+            image,
+            left + (origin.x * zoom).toFloat(),
+            bottom + ((sheetHeight - origin.y - (clipboard?.height ?: 0)) * zoom).toFloat(),
+            ((clipboard?.width ?: 0) * zoom).toFloat(),
+            ((clipboard?.height ?: 0) * zoom).toFloat()
+        )
+    }
+
     private fun drawHover(batch: Batch, parentAlpha: Float, left: Float, bottom: Float) {
         val pixel = hoveredPixel ?: return
         val pixelLeft = left + (pixel.x * zoom).toFloat()
@@ -384,6 +482,7 @@ class SpriteSheetEditor(
     private fun updateHoveredPixel(pixel: Pixel?) {
         if (hoveredPixel == pixel) return
         hoveredPixel = pixel
+        if (pasteMode) pasteOrigin = pixel
         onPixelHovered(pixel?.x, pixel?.y)
     }
 
@@ -395,24 +494,27 @@ class SpriteSheetEditor(
     }
 
     private fun setPixel(x: Int, y: Int, pixelColor: Int) {
-        writePixel(x, y, pixelColor)
-        upload()
+        if (writePixel(x, y, pixelColor)) upload(notifyPalette = false)
     }
 
-    private fun writePixel(x: Int, y: Int, pixelColor: Int) {
+    private fun writePixel(x: Int, y: Int, pixelColor: Int): Boolean {
         if (x in 0 until sheetWidth && y in 0 until sheetHeight) {
             require(pixelColor == Colors.TRANSPARENT || pixelColor in allowedColors) {
                 "Color is not in the active palette"
             }
+            if (pixmap.getPixel(x, y) == pixelColor) return false
             pixmap.drawPixel(x, y, pixelColor)
+            return true
         }
+        return false
     }
 
     private fun paintLine(x0: Int, y0: Int, x1: Int, y1: Int) {
+        var changed = false
         for (pixel in linePoints(x0, y0, x1, y1)) {
-            writePixel(pixel.x, pixel.y, color)
+            changed = writePixel(pixel.x, pixel.y, color) || changed
         }
-        upload()
+        if (changed) upload(notifyPalette = false)
     }
 
     private fun floodFill(startX: Int, startY: Int, newColor: Int) {
@@ -422,6 +524,7 @@ class SpriteSheetEditor(
         val target = pixmap.getPixel(startX, startY)
         if (target == newColor) return
 
+        val before = snapshot()
         val queue = ArrayDeque<Int>()
         queue.addLast(startY * sheetWidth + startX)
         while (queue.isNotEmpty()) {
@@ -435,6 +538,7 @@ class SpriteSheetEditor(
             if (y > 0) queue.addLast(index - sheetWidth)
             if (y < sheetHeight - 1) queue.addLast(index + sheetWidth)
         }
+        recordHistory(before)
         upload()
     }
 
@@ -461,16 +565,123 @@ class SpriteSheetEditor(
 
     private fun commitPreview() {
         if (preview.isEmpty()) return
+        val before = snapshot()
+        var changed = false
         for (pixel in preview) {
-            writePixel(pixel.x, pixel.y, color)
+            changed = writePixel(pixel.x, pixel.y, color) || changed
         }
-        upload()
+        if (changed) {
+            recordHistory(before)
+            upload()
+        }
     }
 
-    private fun upload() {
+    private fun upload(notifyPalette: Boolean = true) {
         texture.draw(pixmap, 0, 0)
         isDirty = true
-        onPixelsChanged()
+        if (notifyPalette) onPixelsChanged()
+    }
+
+    private fun currentSelection(): Selection? {
+        val start = selectionStart ?: return null
+        val end = selectionEnd ?: return null
+        val left = min(start.x, end.x)
+        val bottom = min(start.y, end.y)
+        return Selection(left, bottom, abs(start.x - end.x) + 1, abs(start.y - end.y) + 1)
+    }
+
+    private fun copySelection() {
+        val selection = currentSelection() ?: return
+        val pixels = IntArray(selection.width * selection.height)
+        val copiedPixmap = Pixmap(selection.width, selection.height, Pixmap.Format.RGBA8888)
+        copiedPixmap.setBlending(Pixmap.Blending.None)
+        for (y in 0 until selection.height) {
+            for (x in 0 until selection.width) {
+                val color = pixmap.getPixel(selection.left + x, selection.bottom + y)
+                pixels[y * selection.width + x] = color
+                copiedPixmap.drawPixel(x, y, color)
+            }
+        }
+        clipboardTexture?.dispose()
+        clipboardTexture = Texture(copiedPixmap).apply {
+            setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest)
+        }
+        copiedPixmap.dispose()
+        clipboard = Clipboard(selection.width, selection.height, pixels)
+    }
+
+    private fun cutSelection() {
+        val selection = currentSelection() ?: return
+        copySelection()
+        performEdit {
+            for (y in 0 until selection.height) {
+                for (x in 0 until selection.width) {
+                    writePixel(selection.left + x, selection.bottom + y, Colors.TRANSPARENT)
+                }
+            }
+        }
+    }
+
+    private fun pasteSelection() {
+        val copied = clipboard ?: return
+        val origin = pasteOrigin ?: hoveredPixel ?: return
+        performEdit {
+            for (y in 0 until copied.height) {
+                for (x in 0 until copied.width) {
+                    writePixel(origin.x + x, origin.y + y, copied.pixels[y * copied.width + x])
+                }
+            }
+        }
+        selectionStart = null
+        selectionEnd = null
+    }
+
+    private fun performEdit(edit: () -> Unit) {
+        val before = snapshot()
+        edit()
+        if (!before.contentEquals(snapshot())) {
+            recordHistory(before)
+            upload()
+        }
+    }
+
+    private fun snapshot(): IntArray {
+        val pixels = IntArray(sheetWidth * sheetHeight)
+        for (y in 0 until sheetHeight) {
+            for (x in 0 until sheetWidth) {
+                pixels[y * sheetWidth + x] = pixmap.getPixel(x, y)
+            }
+        }
+        return pixels
+    }
+
+    private fun recordHistory(before: IntArray) {
+        if (before.contentEquals(snapshot())) return
+        undoHistory.addLast(before)
+        while (undoHistory.size > MAX_HISTORY) undoHistory.removeFirst()
+        redoHistory.clear()
+    }
+
+    private fun undo() {
+        if (undoHistory.isEmpty()) return
+        redoHistory.addLast(snapshot())
+        restore(undoHistory.removeLast())
+    }
+
+    private fun redo() {
+        if (redoHistory.isEmpty()) return
+        undoHistory.addLast(snapshot())
+        while (undoHistory.size > MAX_HISTORY) undoHistory.removeFirst()
+        restore(redoHistory.removeLast())
+    }
+
+    private fun restore(pixels: IntArray) {
+        for (y in 0 until sheetHeight) {
+            for (x in 0 until sheetWidth) {
+                pixmap.drawPixel(x, y, pixels[y * sheetWidth + x])
+            }
+        }
+        upload()
     }
 
     private fun zoomAt(x: Float, y: Float, direction: Int) {
@@ -540,6 +751,7 @@ class SpriteSheetEditor(
     private companion object {
         const val TILE_SIZE = 8
         const val MAX_ZOOM = 64
+        const val MAX_HISTORY = 10
 
         fun createWhiteTexture(): Texture {
             val pixmap = Pixmap(1, 1, Pixmap.Format.RGBA8888)

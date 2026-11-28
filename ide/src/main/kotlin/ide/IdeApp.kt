@@ -254,6 +254,7 @@ class IdeApp : ApplicationAdapter() {
         addTool("Fill", SpriteSheetEditor.Tool.FILL)
         addTool("Line", SpriteSheetEditor.Tool.LINE)
         addTool("Circle", SpriteSheetEditor.Tool.CIRCLE)
+        addTool("Select", SpriteSheetEditor.Tool.SELECT)
 
         val fitButton = VisTextButton("Fit")
         fitButton.addListener(object : ChangeListener() {
@@ -340,7 +341,7 @@ class IdeApp : ApplicationAdapter() {
         paletteInfoLabel = VisLabel("")
         panel.add(paletteInfoLabel).growX().left().padTop(4f).row()
         panel.add(VisLabel("Add RRGGBB or RRGGBBAA")).left().padTop(4f).row()
-        panel.add(VisLabel("Wheel: zoom\nSpace + drag: pan")).left().padTop(8f)
+        panel.add(VisLabel("Wheel: zoom\nSpace + drag: pan\nCtrl+Z/Y: undo/redo\nCtrl+X/C/V: cut/copy/paste")).left().padTop(8f)
 
         selectColor(spriteEditor.color)
         return panel
@@ -398,15 +399,13 @@ class IdeApp : ApplicationAdapter() {
             saved = false
         }
 
-        if (spriteEditor.isDirty) {
-            val sheetError = spriteEditor.save()
-            if (sheetError != null) {
-                status.setText("Could not save spritesheet")
-                appendOutput("Spritesheet save failed: ${sheetError.message}\n")
-                saved = false
-            } else {
-                sheetSaved = true
-            }
+        val sheetError = spriteEditor.save()
+        if (sheetError != null) {
+            status.setText("Could not save spritesheet")
+            appendOutput("Spritesheet save failed: ${sheetError.message}\n")
+            saved = false
+        } else {
+            sheetSaved = true
         }
 
         if (paletteDirty) {

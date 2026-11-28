@@ -30,9 +30,80 @@ class SpriteSheet(
         get() = height / tileHeight
 
     /**
-     * Draws a sprite, or a rectangular block of adjacent sprites, at `(x, y)`.
+     * Draws a rectangular pixel region. Source coordinates use a top-left
+     * origin; destination coordinates use the framebuffer's bottom-left origin.
      * Transparent source pixels leave the destination unchanged.
      */
+    fun drawRegion(
+        framebuffer: Framebuffer,
+        sourceX: Int,
+        sourceY: Int,
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        flipX: Boolean = false,
+        flipY: Boolean = false
+    ) {
+        require(width > 0) { "width must be positive" }
+        require(height > 0) { "height must be positive" }
+        require(sourceX >= 0 && sourceX <= this.width - width) {
+            "source region extends beyond the sheet horizontally"
+        }
+        require(sourceY >= 0 && sourceY <= this.height - height) {
+            "source region extends beyond the sheet vertically"
+        }
+
+        val sourceBottom = this.height - sourceY - height
+        for (dy in 0 until height) {
+            val sourceDy = if (flipY) height - 1 - dy else dy
+            for (dx in 0 until width) {
+                val sourceDx = if (flipX) width - 1 - dx else dx
+                val color = pixels[(sourceBottom + sourceDy) * this.width + sourceX + sourceDx]
+                if (color and 0xff != 0) {
+                    framebuffer.setPixel(x + dx, y + dy, color)
+                }
+            }
+        }
+    }
+
+    /**
+     * Draws a rectangular group of tiles addressed from the sheet's top-left.
+     * Width and height are tile counts; use [drawRegion] for pixel dimensions.
+     */
+    fun drawTile(
+        framebuffer: Framebuffer,
+        tileX: Int,
+        tileY: Int,
+        x: Int,
+        y: Int,
+        tileWidth: Int = 1,
+        tileHeight: Int = 1,
+        flipX: Boolean = false,
+        flipY: Boolean = false
+    ) {
+        require(tileX >= 0 && tileX < columns) { "tileX is outside the sheet" }
+        require(tileY >= 0 && tileY < rows) { "tileY is outside the sheet" }
+        require(tileWidth > 0) { "tileWidth must be positive" }
+        require(tileHeight > 0) { "tileHeight must be positive" }
+        require(tileWidth <= columns - tileX && tileHeight <= rows - tileY) {
+            "tile region extends beyond the sheet"
+        }
+        drawRegion(
+            framebuffer,
+            tileX * this.tileWidth,
+            tileY * this.tileHeight,
+            x,
+            y,
+            tileWidth * this.tileWidth,
+            tileHeight * this.tileHeight,
+            flipX,
+            flipY
+        )
+    }
+
+    /** Compatibility helper for code that addresses sprites by row-major index. */
+    @Deprecated("Use drawRegion with pixel coordinates or drawTile with tile coordinates")
     fun draw(
         framebuffer: Framebuffer,
         index: Int,
@@ -44,29 +115,8 @@ class SpriteSheet(
         flipY: Boolean = false
     ) {
         require(index in 0 until columns * rows) { "sprite index is outside the sheet" }
-        require(spriteWidth > 0) { "spriteWidth must be positive" }
-        require(spriteHeight > 0) { "spriteHeight must be positive" }
-
-        val column = index % columns
-        val row = index / columns
-        require(column + spriteWidth <= columns && row + spriteHeight <= rows) {
-            "sprite region extends beyond the sheet"
-        }
-
-        val pixelWidth = spriteWidth * tileWidth
-        val pixelHeight = spriteHeight * tileHeight
-        val sourceX = column * tileWidth
-        val sourceY = height - (row + spriteHeight) * tileHeight
-
-        for (dy in 0 until pixelHeight) {
-            val sourceDy = if (flipY) pixelHeight - 1 - dy else dy
-            for (dx in 0 until pixelWidth) {
-                val sourceDx = if (flipX) pixelWidth - 1 - dx else dx
-                val color = pixels[(sourceY + sourceDy) * width + sourceX + sourceDx]
-                if (color and 0xff != 0) {
-                    framebuffer.setPixel(x + dx, y + dy, color)
-                }
-            }
-        }
+        val tileX = index % columns
+        val tileY = index / columns
+        drawTile(framebuffer, tileX, tileY, x, y, spriteWidth, spriteHeight, flipX, flipY)
     }
 }

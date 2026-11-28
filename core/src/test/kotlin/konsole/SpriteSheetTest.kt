@@ -39,6 +39,47 @@ class SpriteSheetTest {
     }
 
     @Test
+    fun `draws arbitrary pixel regions from top left source coordinates`() {
+        val sheet = SpriteSheet(
+            width = 4,
+            height = 3,
+            pixels = intArrayOf(
+                Colors.GRAY, Colors.ORANGE, Colors.LIGHT_GRAY, Colors.DARK_GRAY,
+                Colors.YELLOW, Colors.CYAN, Colors.MAGENTA, Colors.BLACK,
+                Colors.RED, Colors.GREEN, Colors.BLUE, Colors.WHITE
+            ),
+            tileWidth = 2,
+            tileHeight = 1
+        )
+        val framebuffer = Framebuffer(2, 1)
+
+        sheet.drawRegion(framebuffer, sourceX = 1, sourceY = 0, x = 0, y = 0, width = 2, height = 1)
+
+        assertEquals(Colors.GREEN, framebuffer.getPixel(0, 0))
+        assertEquals(Colors.BLUE, framebuffer.getPixel(1, 0))
+    }
+
+    @Test
+    fun `draws tiles by x and y tile coordinates`() {
+        val sheet = SpriteSheet(
+            width = 4,
+            height = 2,
+            pixels = intArrayOf(
+                Colors.RED, Colors.RED, Colors.GREEN, Colors.GREEN,
+                Colors.RED, Colors.RED, Colors.GREEN, Colors.GREEN
+            ),
+            tileWidth = 2,
+            tileHeight = 2
+        )
+        val framebuffer = Framebuffer(2, 2)
+
+        sheet.drawTile(framebuffer, tileX = 1, tileY = 0, x = 0, y = 0)
+
+        assertEquals(Colors.GREEN, framebuffer.getPixel(0, 0))
+        assertEquals(Colors.GREEN, framebuffer.getPixel(1, 1))
+    }
+
+    @Test
     fun `rejects invalid sprite indices and regions`() {
         val sheet = SpriteSheet(16, 8, IntArray(16 * 8), 8, 8)
 
@@ -47,6 +88,15 @@ class SpriteSheetTest {
         }
         assertFailsWith<IllegalArgumentException> {
             sheet.draw(Framebuffer(16, 8), index = 1, x = 0, y = 0, spriteWidth = 2)
+        }
+    }
+
+    @Test
+    fun `rejects pixel regions outside the spritesheet`() {
+        val sheet = SpriteSheet(16, 8, IntArray(16 * 8), 8, 8)
+
+        assertFailsWith<IllegalArgumentException> {
+            sheet.drawRegion(Framebuffer(8, 8), sourceX = 9, sourceY = 0, x = 0, y = 0, width = 8, height = 8)
         }
     }
 }

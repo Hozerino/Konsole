@@ -9,7 +9,8 @@ import konsole.Input
 class Player(
     var x: Int,
     var y: Int,
-    val spriteIndex: Int = 0 // meu pulso e meu pinto sao iguais
+    var flip: Boolean = false,
+    var spriteTile: Int = 4
 )
 
 class FakeGame : Game {
@@ -35,7 +36,7 @@ class FakeGame : Game {
 
     override fun draw(graphics: Graphics) {
         graphics.cls(Colors.BLUE)
-        graphics.spr(player.spriteIndex, player.x, player.y)
+        graphics.sprTile(x = player.x, y = player.y, tileX = player.spriteTile, tileY = 0)
         if (shoot) {
             graphics.circle(player.x, player.y, 5, Colors.RED)
             graphics.line(player.x, player.y, player.x + 30, player.y, Colors.RED)

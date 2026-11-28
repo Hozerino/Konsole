@@ -84,17 +84,21 @@ temporary Pixmap. The `core` `SpriteSheet` owns a copy of those pixels and
 draws tiles into the framebuffer; core game code never needs to know about
 LibGDX image classes.
 
-The sample sheet is **512×512 pixels**, arranged as 4,096 **8×8** sprites
-(64 columns by 64 rows). Sprite indices count left-to-right, then top-to-bottom,
-matching the familiar fantasy-console sheet layout. Screen coordinates still
-use the framebuffer's bottom-left origin. Transparent source pixels leave the
-destination unchanged. `SpriteSheet` also supports drawing a rectangular
-group of adjacent tiles and horizontal or vertical flips.
+The sample sheet is **512×512 pixels**, arranged as 4,096 **8×8** tiles
+(64 columns by 64 rows). Tile coordinates count left-to-right, then
+top-to-bottom, matching the familiar fantasy-console sheet layout. `spr`
+addresses the source sheet in pixels from its top-left, and its width and
+height are pixel dimensions. `sprTile` addresses tiles by tile coordinates
+and uses tile counts for its optional width and height. Destination
+coordinates still use the framebuffer's bottom-left origin. Transparent
+source pixels leave the destination unchanged; both calls support horizontal
+and vertical flips.
 
 ```kotlin
-graphics.spr(0, x, y)                         // one 8×8 sprite
-graphics.spr(4, x, y, width = 2)              // two adjacent tiles
-graphics.spr(0, x, y, flipX = true)           // horizontal flip
+graphics.spr(sourceX = 0, sourceY = 0, x = x, y = y) // 8×8 pixels from origin
+graphics.spr(8, 0, x, y, width = 16, height = 8)     // pixel-sized source region
+graphics.sprTile(tileX = 1, tileY = 0, x = x, y = y) // one 8×8 tile
+graphics.sprTile(0, 0, x, y, width = 2)              // two adjacent tiles
 ```
 
 `FakeGame` uses sprite 0 as its player. The sheet currently uses ordinary PNG
@@ -121,7 +125,9 @@ provides:
   the right and pencil, bucket-fill, line, and circle tools. The pixel under
   the pointer is outlined in white, and its pixel and 8×8 tile coordinates
   are shown. The mouse wheel zooms, and holding **Space** while dragging pans
-  the sheet.
+  the sheet. The **Select** tool supports rectangular selection and
+  **Ctrl+X/C/V** cut, copy, and paste; **Ctrl+Z/Y** undo and redo up to 10
+  editing steps.
 - A shared **Build output** panel below the editor tabs.
 - **Save** to write the editor contents and any spritesheet changes back to
   their files.

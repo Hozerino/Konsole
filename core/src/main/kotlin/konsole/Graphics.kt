@@ -21,9 +21,28 @@ class Graphics(
         framebuffer.setPixel(x, y, color)
     }
 
-    /** Draws a numbered sprite from the sheet supplied when this Graphics was created. */
+    /**
+     * Draws a pixel region from the sheet. Source coordinates use a top-left
+     * origin; the destination `(x, y)` uses framebuffer pixel coordinates.
+     */
     fun spr(
-        index: Int,
+        sourceX: Int,
+        sourceY: Int,
+        x: Int,
+        y: Int,
+        width: Int = 8,
+        height: Int = 8,
+        flipX: Boolean = false,
+        flipY: Boolean = false
+    ) {
+        requireNotNull(spriteSheet) { "No sprite sheet was provided to Graphics" }
+            .drawRegion(framebuffer, sourceX, sourceY, x, y, width, height, flipX, flipY)
+    }
+
+    /** Draws tiles addressed from the sheet's top-left; dimensions are tile counts. */
+    fun sprTile(
+        tileX: Int,
+        tileY: Int,
         x: Int,
         y: Int,
         width: Int = 1,
@@ -32,7 +51,7 @@ class Graphics(
         flipY: Boolean = false
     ) {
         requireNotNull(spriteSheet) { "No sprite sheet was provided to Graphics" }
-            .draw(framebuffer, index, x, y, width, height, flipX, flipY)
+            .drawTile(framebuffer, tileX, tileY, x, y, width, height, flipX, flipY)
     }
 
     /** Draws a one-pixel-wide line from `(x0, y0)` to `(x1, y1)`. */
