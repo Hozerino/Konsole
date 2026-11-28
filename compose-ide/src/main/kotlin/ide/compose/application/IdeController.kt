@@ -20,6 +20,7 @@ class IdeController(private val project: ProjectRepository) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _state = MutableStateFlow(
         IdeUiState(
+            projectPath = project.root.toString(),
             sourcePath = project.sourcePath.toString(),
             spritesheetPath = project.spritesheetPath.toString(),
         ),
@@ -69,6 +70,10 @@ class IdeController(private val project: ProjectRepository) {
 
     fun selectScreen(screen: IdeScreen) {
         _state.value = _state.value.copy(screen = screen)
+    }
+
+    fun setExternalEditorEnabled(enabled: Boolean) {
+        _state.value = _state.value.copy(externalEditorEnabled = enabled)
     }
 
     fun updateSource(source: String) {

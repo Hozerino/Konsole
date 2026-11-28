@@ -19,6 +19,8 @@ data class IdeUiState(
     val source: String = "",
     val sourceLoaded: Boolean = false,
     val sourceDirty: Boolean = false,
+    val externalEditorEnabled: Boolean = false,
+    val projectPath: String = "",
     val sourcePath: String = "",
     val spritesheetPath: String = "",
     val spritesheetError: String? = null,

@@ -71,7 +71,11 @@ fun IdeWindow(controller: IdeController) {
                     Spacer(Modifier.height(8.dp))
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         when (state.screen) {
-                            IdeScreen.CODE -> CodeScreen(state, controller::updateSource)
+                            IdeScreen.CODE -> CodeScreen(
+                                state,
+                                controller::updateSource,
+                                controller::setExternalEditorEnabled,
+                            )
                             IdeScreen.SPRITESHEET -> SpritesheetScreen(spriteEditor, state.spritesheetError)
                             IdeScreen.API -> ApiScreen(controller::insertExample)
                         }

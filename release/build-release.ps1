@@ -56,22 +56,22 @@ try {
 
     Push-Location $repositoryRoot
     try {
-        Write-Host "Resolving and building IDE/game dependencies..."
-        & .\gradlew.bat :ide:installDist :konsole-runner:installDist :core:test :konsole-runner:compileKotlin --no-daemon --console=plain
+        Write-Host "Resolving and building Compose IDE/game dependencies..."
+        & .\gradlew.bat :compose-ide:createDistributable :konsole-runner:installDist :core:test :konsole-runner:compileKotlin --no-daemon --console=plain
         if ($LASTEXITCODE -ne 0) {
-            throw "Gradle failed while preparing the IDE and dependency cache (exit $LASTEXITCODE)."
+            throw "Gradle failed while preparing the Compose IDE and dependency cache (exit $LASTEXITCODE)."
         }
     } finally {
         Pop-Location
     }
 
-    $ideDistribution = Join-Path $repositoryRoot "ide\build\install\ide"
-    if (-not (Test-Path (Join-Path $ideDistribution "bin\ide.bat"))) {
-        throw "Gradle did not produce the IDE application distribution."
+    $composeDistribution = Join-Path $repositoryRoot "compose-ide\build\compose\binaries\main\app\compose-ide"
+    if (-not (Test-Path (Join-Path $composeDistribution "compose-ide.exe"))) {
+        throw "Gradle did not produce the Compose IDE application distribution."
     }
 
-    New-Item -ItemType Directory -Path (Join-Path $bundleRoot "ide") -Force | Out-Null
-    Copy-Item -Path (Join-Path $ideDistribution "*") -Destination (Join-Path $bundleRoot "ide") -Recurse -Force
+    New-Item -ItemType Directory -Path (Join-Path $bundleRoot "compose-ide") -Force | Out-Null
+    Copy-Item -Path (Join-Path $composeDistribution "*") -Destination (Join-Path $bundleRoot "compose-ide") -Recurse -Force
     $runtimeRoot = Join-Path $bundleRoot "runtime"
     New-Item -ItemType Directory -Path $runtimeRoot -Force | Out-Null
     & robocopy $jdkRoot $runtimeRoot /E /COPY:DAT /R:1 /W:1 | Out-Null

@@ -1,26 +1,38 @@
 # FantasyKonsole
 
-FantasyKonsole is an early-stage fantasy console: a small, approachable game
-engine and creation environment inspired by tools such as PICO-8. The goal is
-to let a developer focus on a little game—its code, pixel art, and game feel—
-instead of having to assemble a full game-engine project by hand.
+FantasyKonsole is an early-stage fantasy console: a small, approachable Kotlin
+game framework and creation environment inspired by tools such as PICO-8. Its
+goal is to let developers focus on a small game's code, pixel art, and game
+feel, rather than assembling a full game-engine project by hand.
 
-The project is organized around three pieces:
+The project separates the game API, desktop runtime, and authoring tools:
 
-- **`core`** contains the small Kotlin game API and software framebuffer. It
-  has no LibGDX dependency, so the game-facing drawing and input model stays
-  simple and portable.
-- **`konsole-runner`** is the LibGDX desktop runtime. It runs a game, translates
-  keyboard input, loads the sprite PNG, and presents the framebuffer in a
-  window.
-- **`ide`** is a LibGDX-based IDE prototype. It edits the sample game, starts
-  the Gradle build/run loop, and displays its output.
+- **`core`** is the game base: a platform-independent Kotlin API and software
+  framebuffer. Games implement `konsole.Game` and draw through `Graphics`;
+  `Input`, colors, and sprite-sheet support are also provided here. This module
+  does not depend on LibGDX.
+- **`konsole-runner`** is the LibGDX desktop backend. It loads a game and its
+  sprite sheet, maps desktop keyboard input to the console controls, advances
+  the game loop, and displays the framebuffer in a resizable window.
+- **`compose-ide`** is the current Compose for Desktop editor. It edits the
+  starter project's game source and pixel-art assets, and runs that project
+  through Gradle.
+- **`ide`** is the earlier LibGDX/VisUI editor, retained as a prototype and
+  alternative workflow. The portable Windows release now packages
+  `compose-ide`.
 
-The intended creation loop is: edit game code and pixel assets in a friendly
-studio, press **Compile & Run**, see the game, read errors in the same place,
-and iterate. The current IDE is an initial working prototype tied to the
-included starter game; it is not yet a general project manager or a full-featured
-Kotlin editor.
+The starter game lives in `core/src/main/kotlin/game/FakeGame.kt`, with its
+sprite sheet and palette in `core/src/main/resources/game/`. The IDEs work with
+this Gradle project layout: they edit the game files, then ask
+`:konsole-runner:run` to compile and launch the game. The runner depends on
+`core`, while the IDEs use `core` for the starter project and API references;
+the game-facing code does not need to use LibGDX directly.
+
+The intended creation loop is to edit game code and pixel assets in the IDE,
+press **Compile & Run**, see the game, read build output, and iterate. The
+Compose editor is still an early-stage tool rather than a general project
+manager or a full-featured Kotlin IDE, and currently expects the starter
+project's file layout.
 
 ## How the mini-engine works
 
@@ -113,7 +125,11 @@ available as an eraser). **Save** persists spritesheet and palette changes. The
 named `Colors` constants remain convenient colors for game code; the project
 palette is an editable art constraint and does not rewrite those constants.
 
-## IDE prototype
+## LibGDX IDE prototype
+
+This is the original LibGDX/VisUI editor. It remains available for development
+and includes a separate spritesheet workflow; it is not the IDE shipped by the
+portable Windows release.
 
 The IDE uses LibGDX and VisUI for its desktop window and controls. It opens the
 starter project's `core/src/main/kotlin/game/FakeGame.kt` in a text area and
@@ -125,6 +141,8 @@ the shared window, section switching, and project/build lifecycle; each section
 owns its own UI and section-specific behavior.
 
 - A **Code** tab with a persistent editor scrollbar.
+- The Code tab's **External editor** checkbox hides the embedded editor and
+  displays the project folder path to import into an external editor.
 - An **API** tab with searchable, categorized references for the game lifecycle,
   graphics, input, colors, and sprites. Select an entry to read its signature,
   explanation, and example; insert an example into the code editor with one
@@ -180,13 +198,12 @@ selecting a project root. For example, the packaged launcher uses this to open
 its bundled `projects/Starter` project. The editor currently expects the
 starter project's `FakeGame.kt` path and Gradle task structure.
 
-## Compose Desktop IDE port
+## Compose Desktop IDE
 
-The Compose Desktop port is being developed alongside the LibGDX prototype so
-the current editor remains usable during migration. It starts with the same
-Code, Spritesheet, and API screens, a responsive layout, editable source,
-project saving, and the Gradle Compile & Run loop. Run it from the repository
-root with:
+The Compose Desktop IDE is the current editor and is developed alongside the
+original LibGDX prototype. It has responsive Code, Spritesheet, and API screens,
+editable source, project saving, and the Gradle Compile & Run loop. Run it from
+the repository root with:
 
 ```powershell
 .\gradlew.bat :compose-ide:run
@@ -202,9 +219,9 @@ LibGDX spritesheet workflow remain available in the original IDE.
 ## Portable Windows release
 
 `release/build-release.ps1` builds a Windows x64 folder and ZIP containing the
-IDE, a Java 21 JDK, Gradle and its warmed dependency cache, and a starter game
-project. Build it on Windows from PowerShell with `JAVA_HOME` set to an
-extracted 64-bit JDK 21:
+Compose Desktop IDE, a Java 21 JDK for building games, Gradle and its warmed
+dependency cache, and a starter game project. Build it on Windows from
+PowerShell with `JAVA_HOME` set to an extracted 64-bit JDK 21:
 
 ```powershell
 .\release\build-release.ps1
