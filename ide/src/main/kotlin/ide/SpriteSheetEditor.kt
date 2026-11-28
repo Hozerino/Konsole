@@ -26,7 +26,8 @@ import kotlin.math.roundToInt
  */
 class SpriteSheetEditor(
     private val sheetFile: FileHandle,
-    private val onZoomChanged: (Int) -> Unit
+    private val onZoomChanged: (Int) -> Unit,
+    private val onPixelHovered: (Int?, Int?) -> Unit
 ) : Actor() {
     enum class Tool { PENCIL, FILL, LINE, CIRCLE }
 
@@ -44,6 +45,7 @@ class SpriteSheetEditor(
     private val pixmap: Pixmap
     private val texture: Texture
     private val whiteTexture: Texture
+    private val checkerboardTexture: Texture
 
     private var zoom = 1
     private var originX = 0
@@ -84,20 +86,22 @@ class SpriteSheetEditor(
             setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest)
         }
         whiteTexture = createWhiteTexture()
+        checkerboardTexture = createCheckerboardTexture()
 
         addListener(object : InputListener() {
             override fun enter(event: InputEvent?, x: Float, y: Float, pointer: Int, fromActor: Actor?) {
                 stage?.scrollFocus = this@SpriteSheetEditor
-                hoveredPixel = pixelAt(x, y)
+                updateHoveredPixel(x, y)
             }
 
             override fun exit(event: InputEvent?, x: Float, y: Float, pointer: Int, toActor: Actor?) {
                 if (stage?.scrollFocus === this@SpriteSheetEditor) stage?.scrollFocus = null
-                hoveredPixel = null
+                updateHoveredPixel(null)
             }
 
             override fun mouseMoved(event: InputEvent?, x: Float, y: Float): Boolean {
-                hoveredPixel = pixelAt(x, y)
+                stage?.scrollFocus = this@SpriteSheetEditor
+                updateHoveredPixel(x, y)
                 return false
             }
 
@@ -106,7 +110,7 @@ class SpriteSheetEditor(
                 stage?.keyboardFocus = null
                 lastPointerX = x
                 lastPointerY = y
-                hoveredPixel = pixelAt(x, y)
+                updateHoveredPixel(x, y)
 
                 if (button == Input.Buttons.MIDDLE || Gdx.input.isKeyPressed(Input.Keys.SPACE)) {
                     panning = true
@@ -130,14 +134,15 @@ class SpriteSheetEditor(
             }
 
             override fun touchDragged(event: InputEvent?, x: Float, y: Float, pointer: Int) {
-                hoveredPixel = pixelAt(x, y)
                 if (panning) {
                     originX += (x - lastPointerX).roundToInt()
                     originY += (y - lastPointerY).roundToInt()
                     lastPointerX = x
                     lastPointerY = y
+                    updateHoveredPixel(x, y)
                     return
                 }
+                updateHoveredPixel(x, y)
                 if (!painting) return
 
                 when (tool) {
@@ -170,8 +175,8 @@ class SpriteSheetEditor(
 
             override fun scrolled(event: InputEvent?, x: Float, y: Float, amountX: Float, amountY: Float): Boolean {
                 if (amountY == 0f) return false
-                zoomAt(x, y, if (amountY > 0f) 1 else -1)
-                hoveredPixel = pixelAt(x, y)
+                zoomAt(x, y, if (amountY > 0f) -1 else 1)
+                updateHoveredPixel(x, y)
                 return true
             }
         })
@@ -259,6 +264,7 @@ class SpriteSheetEditor(
     fun dispose() {
         texture.dispose()
         whiteTexture.dispose()
+        checkerboardTexture.dispose()
         pixmap.dispose()
     }
 
@@ -273,19 +279,17 @@ class SpriteSheetEditor(
         )
 
         batch.setColor(0.19f, 0.20f, 0.24f, parentAlpha)
-        for (y in 0 until sheetHeight) {
-            for (x in 0 until sheetWidth) {
-                if ((x + y) % 2 == 0) {
-                    batch.draw(
-                        whiteTexture,
-                        left + (x * zoom).toFloat(),
-                        bottom + ((sheetHeight - 1 - y) * zoom).toFloat(),
-                        zoom.toFloat(),
-                        zoom.toFloat()
-                    )
-                }
-            }
-        }
+        batch.draw(
+            checkerboardTexture,
+            left,
+            bottom,
+            (sheetWidth * zoom).toFloat(),
+            (sheetHeight * zoom).toFloat(),
+            0f,
+            0f,
+            sheetWidth / 2f,
+            sheetHeight / 2f
+        )
     }
 
     private fun drawGrid(batch: Batch, parentAlpha: Float, left: Float, bottom: Float) {
@@ -357,6 +361,14 @@ class SpriteSheetEditor(
         val pixelYFromBottom = ((y - originY) / zoom).toInt()
         if (pixelX !in 0 until sheetWidth || pixelYFromBottom !in 0 until sheetHeight) return null
         return Pixel(pixelX, sheetHeight - 1 - pixelYFromBottom)
+    }
+
+    private fun updateHoveredPixel(x: Float, y: Float) = updateHoveredPixel(pixelAt(x, y))
+
+    private fun updateHoveredPixel(pixel: Pixel?) {
+        if (hoveredPixel == pixel) return
+        hoveredPixel = pixel
+        onPixelHovered(pixel?.x, pixel?.y)
     }
 
     private fun pixelAtClamped(x: Float, y: Float): Pixel? {
@@ -529,6 +541,18 @@ class SpriteSheetEditor(
             val pixmap = Pixmap(1, 1, Pixmap.Format.RGBA8888)
             pixmap.drawPixel(0, 0, 0xFFFFFFFF.toInt())
             val texture = Texture(pixmap)
+            pixmap.dispose()
+            return texture
+        }
+
+        fun createCheckerboardTexture(): Texture {
+            val pixmap = Pixmap(2, 2, Pixmap.Format.RGBA8888)
+            pixmap.drawPixel(0, 0, 0xFFFFFFFF.toInt())
+            pixmap.drawPixel(1, 1, 0xFFFFFFFF.toInt())
+            val texture = Texture(pixmap).apply {
+                setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest)
+                setWrap(Texture.TextureWrap.Repeat, Texture.TextureWrap.Repeat)
+            }
             pixmap.dispose()
             return texture
         }

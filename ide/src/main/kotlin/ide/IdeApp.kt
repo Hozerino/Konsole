@@ -30,6 +30,7 @@ class IdeApp : ApplicationAdapter() {
     private lateinit var output: VisTextArea
     private lateinit var status: VisLabel
     private lateinit var zoomLabel: VisLabel
+    private lateinit var spriteInfoLabel: VisLabel
     private lateinit var runButton: VisTextButton
     private lateinit var stopButton: VisTextButton
     private lateinit var spriteEditor: SpriteSheetEditor
@@ -64,10 +65,21 @@ class IdeApp : ApplicationAdapter() {
         }
         status = VisLabel("Editing ${sourcePath.fileName}")
         zoomLabel = VisLabel("Zoom 1x")
+        spriteInfoLabel = VisLabel("Pixel X: - Y: - | Tile X: - Y: -")
         palettePixel = createUiPixel()
-        spriteEditor = SpriteSheetEditor(Gdx.files.absolute(sheetPath.toString())) { zoom ->
-            zoomLabel.setText("Zoom ${zoom}x")
-        }
+        spriteEditor = SpriteSheetEditor(
+            Gdx.files.absolute(sheetPath.toString()),
+            onZoomChanged = { zoom -> zoomLabel.setText("Zoom ${zoom}x") },
+            onPixelHovered = { pixelX, pixelY ->
+                spriteInfoLabel.setText(
+                    if (pixelX == null || pixelY == null) {
+                        "Pixel X: - Y: - | Tile X: - Y: -"
+                    } else {
+                        "Pixel X: $pixelX Y: $pixelY | Tile X: ${pixelX / 8} Y: ${pixelY / 8}"
+                    }
+                )
+            }
+        )
         spriteEditor.color = spriteEditor.paletteColors().firstOrNull() ?: 0x000000FF
 
         val saveButton = VisTextButton("Save")
@@ -196,6 +208,7 @@ class IdeApp : ApplicationAdapter() {
         })
         tools.add(fitButton).padLeft(12f)
         tools.add(zoomLabel).padLeft(12f).padRight(8f)
+        tools.add(spriteInfoLabel).padLeft(8f)
 
         val body = VisTable()
         body.add(spriteEditor).grow().padRight(10f)

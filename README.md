@@ -84,12 +84,12 @@ temporary Pixmap. The `core` `SpriteSheet` owns a copy of those pixels and
 draws tiles into the framebuffer; core game code never needs to know about
 LibGDX image classes.
 
-The sample sheet is **32×16 pixels**, arranged as eight **8×8** sprites. Sprite
-indices count left-to-right, then top-to-bottom, matching the familiar
-fantasy-console sheet layout. Screen coordinates still use the framebuffer's
-bottom-left origin. Transparent source pixels leave the destination unchanged.
-`SpriteSheet` also supports drawing a rectangular group of adjacent tiles and
-horizontal or vertical flips.
+The sample sheet is **512×512 pixels**, arranged as 4,096 **8×8** sprites
+(64 columns by 64 rows). Sprite indices count left-to-right, then top-to-bottom,
+matching the familiar fantasy-console sheet layout. Screen coordinates still
+use the framebuffer's bottom-left origin. Transparent source pixels leave the
+destination unchanged. `SpriteSheet` also supports drawing a rectangular
+group of adjacent tiles and horizontal or vertical flips.
 
 ```kotlin
 graphics.spr(0, x, y)                         // one 8×8 sprite
@@ -111,8 +111,8 @@ provides:
 - A **Spritesheet** tab showing the project's PNG as one enlarged sheet, with
   8×8 tile boundaries overlaid. It has a colour palette on the right and
   pencil, bucket-fill, line, and circle tools. The pixel under the pointer is
-  outlined in white. The mouse wheel zooms, and holding **Space** while
-  dragging pans the sheet.
+  outlined in white, and its pixel and 8×8 tile coordinates are shown. The
+  mouse wheel zooms, and holding **Space** while dragging pans the sheet.
 - A shared **Build output** panel below the editor tabs.
 - **Save** to write the editor contents and any spritesheet changes back to
   their files.
