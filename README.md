@@ -117,9 +117,18 @@ palette is an editable art constraint and does not rewrite those constants.
 
 The IDE uses LibGDX and VisUI for its desktop window and controls. It opens the
 starter project's `core/src/main/kotlin/game/FakeGame.kt` in a text area and
-provides:
+provides a shared header, tab bar, and build-output panel around three
+independent sections. Their UI implementations live under
+`ide/src/main/kotlin/ide/sections/`: `code/CodeSection.kt`,
+`api/ApiSection.kt`, and `spritesheet/SpriteSheetSection.kt`. `IdeApp` owns
+the shared window, section switching, and project/build lifecycle; each section
+owns its own UI and section-specific behavior.
 
 - A **Code** tab with a persistent editor scrollbar.
+- An **API** tab with searchable, categorized references for the game lifecycle,
+  graphics, input, colors, and sprites. Select an entry to read its signature,
+  explanation, and example; insert an example into the code editor with one
+  click.
 - A **Spritesheet** tab showing the project's PNG as one enlarged sheet, with
   8×8 tile boundaries overlaid. It has an editable project colour palette on
   the right and pencil, bucket-fill, line, and circle tools. The pixel under
@@ -130,16 +139,22 @@ provides:
   **Ctrl+Z/Y** undo and redo up to 10 editing steps.
 - A shared **Build output** panel below the editor tabs.
 - **Save** to write the editor contents, spritesheet changes, and any palette
-  changes back to their files.
+  changes back to their project files. Until saved, spritesheet pixels and
+  palette edits remain in the IDE's in-memory editor state.
 - **Compile & Run** to save source changes and launch the project's
   `:lwjgl3:run` Gradle task using the spritesheet currently shown in the editor.
-  The current spritesheet and palette edits remain staged and do not overwrite
-  project files; **Save** persists them. The game opens in its own window,
-  while Gradle/compiler output appears in the IDE.
+  Before launching, the IDE exports the current in-memory spritesheet to a
+  temporary PNG and passes it to the runtime. This lets the game use unsaved
+  artwork without overwriting `sprites.png`; palette edits also remain
+  in-memory. Source code is saved to its project file before compiling. The
+  temporary image is removed when the run ends, and **Save** persists the
+  spritesheet and palette. The game opens in its own window, while
+  Gradle/compiler output appears in the IDE.
 - **Generate Release** to confirm and build a runnable game JAR from the current
-  source and editor spritesheet. The JAR is copied into the project's
-  `releases/` directory; staged spritesheet and palette edits are not saved to
-  the project.
+  source and editor spritesheet. As with **Compile & Run**, source is saved and
+  the current spritesheet is staged as a temporary build input; this does not
+  save the spritesheet or palette to the project. The resulting JAR is copied
+  into the project's `releases/` directory.
 - **Stop** to stop the running game process.
 
 At startup, the IDE also begins `:lwjgl3:compileKotlin` in the background so

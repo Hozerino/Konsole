@@ -11,11 +11,12 @@ import com.badlogic.gdx.graphics.g2d.NinePatch
 import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.scenes.scene2d.Stage
 import com.badlogic.gdx.scenes.scene2d.ui.ButtonGroup
+import com.badlogic.gdx.scenes.scene2d.ui.Cell
 import com.badlogic.gdx.scenes.scene2d.ui.Dialog
-import com.badlogic.gdx.scenes.scene2d.ui.Stack
-import com.badlogic.gdx.scenes.scene2d.utils.Drawable
-import com.badlogic.gdx.scenes.scene2d.utils.NinePatchDrawable
 import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
+import com.badlogic.gdx.scenes.scene2d.utils.Drawable
+import com.badlogic.gdx.scenes.scene2d.utils.Layout
+import com.badlogic.gdx.scenes.scene2d.utils.NinePatchDrawable
 import com.badlogic.gdx.scenes.scene2d.InputEvent
 import com.badlogic.gdx.scenes.scene2d.InputListener
 import com.badlogic.gdx.utils.viewport.ScreenViewport
@@ -26,40 +27,39 @@ import com.kotcrab.vis.ui.widget.VisTable
 import com.kotcrab.vis.ui.widget.VisTextArea
 import com.kotcrab.vis.ui.widget.VisTextField
 import com.kotcrab.vis.ui.widget.VisTextButton
-import konsole.Colors
+import ide.sections.api.ApiSection
+import ide.sections.code.CodeSection
+import ide.sections.spritesheet.SpriteSheetSection
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
-import java.util.Locale
 import java.util.Properties
 
 class IdeApp : ApplicationAdapter() {
     private lateinit var stage: Stage
     private lateinit var editor: VisTextArea
-    private lateinit var codeScrollPane: VisScrollPane
+    private lateinit var rootTable: VisTable
+    private lateinit var headerTable: VisTable
+    private lateinit var headerLayer: VisTable
+    private lateinit var buildOutputLayer: VisTable
+    private lateinit var outputPanelCell: Cell<VisTable>
+    private lateinit var toolbar: VisTable
+    private lateinit var toolbarCell: Cell<VisTable>
     private lateinit var output: VisTextArea
     private lateinit var status: VisLabel
-    private lateinit var zoomLabel: VisLabel
-    private lateinit var spriteInfoLabel: VisLabel
-    private lateinit var paletteInfoLabel: VisLabel
-    private lateinit var removePaletteColorButton: VisTextButton
+    private lateinit var saveButton: VisTextButton
     private lateinit var runButton: VisTextButton
     private lateinit var stopButton: VisTextButton
     private lateinit var releaseButton: VisTextButton
-    private lateinit var spriteEditor: SpriteSheetEditor
-    private lateinit var palettePixel: Texture
+    private lateinit var spriteSheetSection: SpriteSheetSection
+    private lateinit var apiSection: ApiSection
     private lateinit var projectRoot: Path
     private lateinit var sourcePath: Path
     private lateinit var sheetPath: Path
     private lateinit var palettePath: Path
-    private lateinit var paletteGrid: VisTable
-    private val swatches = mutableListOf<ColorSwatch>()
-    private val paletteColors = mutableListOf<Int>()
     private val uiTextures = mutableListOf<Texture>()
-    private var editorPreferredRows = 0
-    private var paletteDirty = false
     private var stagedSpritesheetPath: Path? = null
     private var warmupProcess: Process? = null
     private var gameProcess: Process? = null
@@ -82,97 +82,84 @@ class IdeApp : ApplicationAdapter() {
             "No sprite sheet found at $sheetPath"
         }
 
-        editor = VisTextArea(Files.readString(sourcePath))
+        editor = VisTextArea(Files.readString(sourcePath)).apply { setPrefRows(20f) }
         applyDarkTextStyle(editor)
         output = VisTextArea("Ready. Save your code, then click Compile & Run.\n").apply {
             isDisabled = true
         }
         applyDarkTextStyle(output)
-        status = VisLabel("Editing ${sourcePath.fileName}")
-        zoomLabel = VisLabel("Zoom 1x")
-        spriteInfoLabel = VisLabel("Pixel X: - Y: - | Tile X: - Y: -")
-        palettePixel = createUiPixel()
-        spriteEditor = SpriteSheetEditor(
+        status = VisLabel("Editing ${sourcePath.fileName}").apply { setEllipsis(true) }
+        spriteSheetSection = SpriteSheetSection(
             Gdx.files.absolute(sheetPath.toString()),
-            onZoomChanged = { zoom -> zoomLabel.setText("Zoom ${zoom}x") },
-            onPixelHovered = { pixelX, pixelY ->
-                spriteInfoLabel.setText(
-                    if (pixelX == null || pixelY == null) {
-                        "Pixel X: - Y: - | Tile X: - Y: -"
-                    } else {
-                        "Pixel X: $pixelX Y: $pixelY | Tile X: ${pixelX / 8} Y: ${pixelY / 8}"
-                    }
-                )
-            },
-            onPixelsChanged = ::updatePaletteInfo
+            palettePath,
+            ::panelDrawable,
+            { message -> status.setText(message) },
+            ::appendOutput
         )
-        val palette = PaletteStore.load(palettePath, spriteEditor.usedColors())
-        paletteColors.addAll(palette.colors)
-        paletteDirty = palette.needsSave
-        spriteEditor.setAllowedColors(paletteColors)
-        spriteEditor.color = paletteColors.firstOrNull() ?: Colors.BLACK
-        if (palette.addedSheetColors > 0) {
-            appendOutput("Added ${palette.addedSheetColors} existing spritesheet color(s) to the palette.\n")
-        }
 
-        val saveButton = VisTextButton("Save")
+        saveButton = VisTextButton("Save")
         runButton = VisTextButton("Compile & Run")
         stopButton = VisTextButton("Stop").apply { isDisabled = true }
         releaseButton = VisTextButton("Generate Release")
-        val toolbar = VisTable()
+        toolbar = VisTable()
         toolbar.background(panelDrawable("1B2430", "354354"))
         toolbar.pad(6f)
-        toolbar.add(saveButton).padRight(8f)
-        toolbar.add(runButton).padRight(8f)
-        toolbar.add(stopButton).padRight(16f)
-        toolbar.add(status).growX().left()
-        toolbar.add(releaseButton).right()
 
         val codeTab = VisTextButton("Code", "toggle")
         val sheetTab = VisTextButton("Spritesheet", "toggle")
+        val apiTab = VisTextButton("API", "toggle")
         val tabGroup = ButtonGroup<VisTextButton>()
         tabGroup.setMinCheckCount(1)
         tabGroup.setMaxCheckCount(1)
         tabGroup.add(codeTab)
         tabGroup.add(sheetTab)
+        tabGroup.add(apiTab)
 
-        val editorScroll = VisScrollPane(editor).apply {
-            setFadeScrollBars(false)
-            setScrollbarsVisible(true)
-            setForceScroll(false, false)
-            setScrollingDisabled(true, false)
+        val codeSection = CodeSection(editor, ::panelDrawable, ::focusScrollOnHover)
+        apiSection = ApiSection(
+            onInsertExample = {
+                insertApiExample(it)
+                codeTab.isChecked = true
+            },
+            panelDrawable = ::panelDrawable,
+            applyDarkTextStyle = ::applyDarkTextStyle
+        ).apply { isVisible = false }
+        spriteSheetSection.isVisible = false
+
+        val sectionContainer = VisTable()
+        fun showSection(section: VisTable) {
+            codeSection.isVisible = section === codeSection
+            spriteSheetSection.isVisible = section === spriteSheetSection
+            apiSection.isVisible = section === apiSection
+            sectionContainer.clearChildren()
+            sectionContainer.add(section).grow().minWidth(0f).minHeight(0f)
+            sectionContainer.invalidateHierarchy()
+            rootTable.invalidateHierarchy()
         }
-        codeScrollPane = editorScroll
-        focusScrollOnHover(editorScroll)
-        updateCodeEditorHeight()
-        val codePanel = VisTable()
-        codePanel.background(panelDrawable("151B23", "354354"))
-        codePanel.pad(8f)
-        codePanel.add(editorScroll).grow()
-
-        val spritePanel = buildSpritePanel()
-        spritePanel.isVisible = false
-
-        val tabContent = Stack()
-        tabContent.add(codePanel)
-        tabContent.add(spritePanel)
 
         codeTab.addListener(object : ChangeListener() {
             override fun changed(event: ChangeEvent?, actor: Actor?) {
                 if (codeTab.isChecked) {
-                    codePanel.isVisible = true
-                    spritePanel.isVisible = false
                     stage.scrollFocus = null
+                    showSection(codeSection)
                 }
             }
         })
         sheetTab.addListener(object : ChangeListener() {
             override fun changed(event: ChangeEvent?, actor: Actor?) {
                 if (sheetTab.isChecked) {
-                    codePanel.isVisible = false
-                    spritePanel.isVisible = true
                     stage.keyboardFocus = null
                     stage.scrollFocus = null
+                    showSection(spriteSheetSection)
+                }
+            }
+        })
+        apiTab.addListener(object : ChangeListener() {
+            override fun changed(event: ChangeEvent?, actor: Actor?) {
+                if (apiTab.isChecked) {
+                    stage.keyboardFocus = null
+                    stage.scrollFocus = null
+                    showSection(apiSection)
                 }
             }
         })
@@ -182,7 +169,8 @@ class IdeApp : ApplicationAdapter() {
         tabBar.background(panelDrawable("1B2430", "354354"))
         tabBar.pad(5f)
         tabBar.add(codeTab).padRight(4f)
-        tabBar.add(sheetTab)
+        tabBar.add(sheetTab).padRight(4f)
+        tabBar.add(apiTab)
 
         val outputScroll = VisScrollPane(output).apply {
             setFadeScrollBars(false)
@@ -196,22 +184,47 @@ class IdeApp : ApplicationAdapter() {
         outputPanel.pad(8f)
         outputPanel.add(outputScroll).grow()
 
-        val content = VisTable()
-        content.setFillParent(true)
-        content.pad(12f)
-        content.background(panelDrawable("10151C", "263341"))
-        content.add(toolbar).growX().height(42f).row()
+        headerTable = VisTable()
+        headerTable.background(panelDrawable("10151C", "263341"))
+        toolbarCell = headerTable.add(toolbar).growX()
+        toolbarCell.row()
         val projectLocation = VisTable()
         projectLocation.background(panelDrawable("151B23", "354354"))
         projectLocation.pad(8f)
         projectLocation.add(VisLabel("PROJECT")).left().padRight(12f)
-        projectLocation.add(VisLabel(sourcePath.toString())).left().growX()
-        content.add(projectLocation).growX().padTop(8f).row()
-        content.add(tabBar).left().growX().padTop(8f).row()
-        content.add(tabContent).grow().padTop(6f).row()
-        content.add(VisLabel("BUILD OUTPUT")).left().growX().padTop(8f).row()
-        content.add(outputPanel).growX().height(190f).padTop(6f)
-        stage.addActor(content)
+        projectLocation.add(VisLabel(sourcePath.toString()).apply { setEllipsis(true) })
+            .left().growX().minWidth(0f)
+        headerTable.add(projectLocation).growX().padTop(6f).row()
+        headerTable.add(tabBar).left().growX().padTop(6f)
+        val buildOutput = VisTable()
+        buildOutput.add(VisLabel("BUILD OUTPUT")).left().growX().padBottom(4f).row()
+        outputPanelCell = buildOutput.add(outputPanel).growX()
+            .height(outputPanelHeight(Gdx.graphics.height))
+
+        rootTable = VisTable()
+        rootTable.setFillParent(true)
+        rootTable.pad(12f)
+        rootTable.padTop(headerHeight(Gdx.graphics.width) + 18f)
+        rootTable.padBottom(buildOutputHeight(Gdx.graphics.height) + 18f)
+        rootTable.background(panelDrawable("10151C", "263341"))
+        rootTable.add(sectionContainer).grow().minWidth(0f).minHeight(0f)
+
+        headerLayer = VisTable()
+        headerLayer.setFillParent(true)
+        headerLayer.top()
+        headerLayer.add(headerTable).growX().row()
+
+        buildOutputLayer = VisTable()
+        buildOutputLayer.setFillParent(true)
+        buildOutputLayer.bottom()
+        buildOutputLayer.add(buildOutput).growX().row()
+
+        layoutToolbar(Gdx.graphics.width)
+        codeTab.isChecked = true
+        stage.addActor(rootTable)
+        showSection(codeSection)
+        stage.addActor(buildOutputLayer)
+        stage.addActor(headerLayer)
 
         saveButton.addListener(object : ChangeListener() {
             override fun changed(event: ChangeEvent?, actor: Actor?) {
@@ -238,165 +251,51 @@ class IdeApp : ApplicationAdapter() {
         warmProject()
     }
 
-    private fun buildSpritePanel(): VisTable {
-        val panel = VisTable()
-        panel.background(panelDrawable("151B23", "354354"))
-        panel.pad(8f)
-        val tools = VisTable()
-        tools.background(panelDrawable("1B2430", "354354"))
-        tools.pad(6f)
-        tools.left()
-        val toolGroup = ButtonGroup<VisTextButton>()
-        toolGroup.setMinCheckCount(1)
-        toolGroup.setMaxCheckCount(1)
-
-        fun addTool(label: String, tool: SpriteSheetEditor.Tool) {
-            val button = VisTextButton(label, "toggle")
-            toolGroup.add(button)
-            button.addListener(object : ChangeListener() {
-                override fun changed(event: ChangeEvent?, actor: Actor?) {
-                    if (button.isChecked) spriteEditor.tool = tool
-                }
-            })
-            tools.add(button).padRight(4f)
+    private fun layoutToolbar(screenWidth: Int) {
+        toolbar.clearChildren()
+        if (screenWidth >= 760) {
+            toolbar.add(saveButton).padRight(8f)
+            toolbar.add(runButton).padRight(8f)
+            toolbar.add(stopButton).padRight(16f)
+            toolbar.add(status).growX().left().minWidth(0f)
+            toolbar.add(releaseButton).right()
+            toolbarCell.height(42f)
+        } else {
+            toolbar.add(saveButton).padRight(8f)
+            toolbar.add(runButton).left()
+            toolbar.row()
+            toolbar.add(stopButton).padRight(8f)
+            toolbar.add(releaseButton).left()
+            toolbar.row()
+            toolbar.add(status).colspan(2).growX().left().minWidth(0f).padTop(4f)
+            toolbarCell.height(96f)
         }
-
-        addTool("Pencil", SpriteSheetEditor.Tool.PENCIL)
-        addTool("Fill", SpriteSheetEditor.Tool.FILL)
-        addTool("Line", SpriteSheetEditor.Tool.LINE)
-        addTool("Circle", SpriteSheetEditor.Tool.CIRCLE)
-        addTool("Select", SpriteSheetEditor.Tool.SELECT)
-
-        val fitButton = VisTextButton("Fit")
-        fitButton.addListener(object : ChangeListener() {
-            override fun changed(event: ChangeEvent?, actor: Actor?) {
-                spriteEditor.fitToView()
-            }
-        })
-        tools.add(fitButton).padLeft(12f)
-        tools.add(zoomLabel).padLeft(12f).padRight(8f)
-        tools.add(spriteInfoLabel).padLeft(8f)
-
-        val body = VisTable()
-        body.background(panelDrawable("151B23", "354354"))
-        body.pad(8f)
-        body.add(spriteEditor).grow().padRight(10f)
-        body.add(buildPalettePanel()).width(180f).growY()
-
-        panel.add(tools).growX().row()
-        panel.add(body).grow().padTop(6f)
-        return panel
+        toolbar.invalidateHierarchy()
+        headerTable.invalidateHierarchy()
     }
 
-    private fun buildPalettePanel(): VisTable {
-        val panel = VisTable()
-        panel.background(panelDrawable("111820", "354354"))
-        panel.pad(8f)
-        panel.top()
-        panel.add(VisLabel("Palette")).left().padBottom(6f).row()
+    private fun outputPanelHeight(screenHeight: Int): Float =
+        minOf(190f, maxOf(48f, screenHeight * 0.22f))
 
-        paletteGrid = VisTable()
-        refreshPaletteGrid()
+    private fun headerHeight(screenWidth: Int): Float =
+        (if (screenWidth >= 760) 42f else 96f) + 82f
 
-        val scroll = VisScrollPane(paletteGrid).apply {
-            setFadeScrollBars(false)
-            setScrollbarsVisible(true)
-            setScrollingDisabled(true, false)
-        }
+    private fun buildOutputHeight(screenHeight: Int): Float =
+        outputPanelHeight(screenHeight) + 28f
 
-        val colorInput = VisTextField("")
-        val addButton = VisTextButton("Add")
-        addButton.addListener(object : ChangeListener() {
-            override fun changed(event: ChangeEvent?, actor: Actor?) {
-                val color = PaletteStore.parseColor(colorInput.text)
-                if (color == null) {
-                    status.setText("Enter a color as RRGGBB or RRGGBBAA")
-                    return
-                }
-                if (paletteColors.contains(color)) {
-                    status.setText("That color is already in the palette")
-                    return
-                }
-                paletteColors.add(color)
-                paletteDirty = true
-                spriteEditor.setAllowedColors(paletteColors)
-                refreshPaletteGrid()
-                selectColor(color)
-                colorInput.text = ""
-            }
-        })
-        removePaletteColorButton = VisTextButton("Remove selected")
-        removePaletteColorButton.addListener(object : ChangeListener() {
-            override fun changed(event: ChangeEvent?, actor: Actor?) {
-                val color = spriteEditor.color
-                if (paletteColors.size <= 1 || color !in paletteColors) {
-                    status.setText("Select a palette color to remove; keep at least one")
-                    return
-                }
-                if (color in spriteEditor.usedColors()) {
-                    status.setText("Recolor the selected color's pixels before removing it")
-                    return
-                }
-                paletteColors.remove(color)
-                paletteDirty = true
-                spriteEditor.setAllowedColors(paletteColors)
-                refreshPaletteGrid()
-                selectColor(paletteColors.first())
-            }
-        })
-
-        panel.add(scroll).grow().row()
-        panel.add(colorInput).growX().padTop(6f).row()
-        panel.add(addButton).growX().padTop(4f).row()
-        panel.add(removePaletteColorButton).growX().padTop(4f).row()
-        paletteInfoLabel = VisLabel("")
-        panel.add(paletteInfoLabel).growX().left().padTop(4f).row()
-        panel.add(VisLabel("Add RRGGBB or RRGGBBAA")).left().padTop(4f).row()
-        panel.add(VisLabel("Wheel: zoom\nSpace + drag: pan\nCtrl+Z/Y: undo/redo\nCtrl+X/C/V: cut/copy/paste")).left().padTop(8f)
-
-        selectColor(spriteEditor.color)
-        return panel
-    }
-
-    private fun refreshPaletteGrid() {
-        swatches.clear()
-        paletteGrid.clearChildren()
-        paletteColors.forEachIndexed { index, color ->
-            val swatch = ColorSwatch(color, palettePixel, ::selectColor)
-            swatches.add(swatch)
-            paletteGrid.add(swatch).size(28f).pad(2f)
-            if ((index + 1) % 4 == 0) paletteGrid.row()
-        }
-        val eraser = ColorSwatch(Colors.TRANSPARENT, palettePixel, ::selectColor)
-        swatches.add(eraser)
-        paletteGrid.add(eraser).size(28f).pad(2f)
-    }
-
-    private fun selectColor(color: Int) {
-        spriteEditor.color = color
-        swatches.forEach { swatch -> swatch.selected = swatch.color == color }
-        updatePaletteInfo()
-    }
-
-    private fun updatePaletteInfo() {
-        if (!::paletteInfoLabel.isInitialized || !::removePaletteColorButton.isInitialized) return
-        val color = spriteEditor.color
-        val pixelCount = spriteEditor.pixelCount(color)
-        val colorName = "#${String.format(Locale.ROOT, "%08X", color)}"
-        paletteInfoLabel.setText(
-            when {
-                color == Colors.TRANSPARENT -> "Eraser (not removable)"
-                color !in paletteColors -> "Select a palette color to remove"
-                pixelCount > 0 -> "$colorName: $pixelCount pixels; recolor them first"
-                paletteColors.size <= 1 -> "$colorName: keep at least one paint color"
-                else -> "$colorName: unused and removable"
-            }
-        )
-        removePaletteColorButton.isDisabled =
-            color == Colors.TRANSPARENT ||
-                color !in paletteColors ||
-                pixelCount > 0 ||
-                paletteColors.size <= 1
+    private fun insertApiExample(example: String) {
+        val source = editor.text
+        val cursor = editor.cursorPosition.coerceIn(0, source.length)
+        val leadingNewline = cursor > 0 && source[cursor - 1] != '\n'
+        val trailingNewline = cursor < source.length && source[cursor] != '\n'
+        val insertion = (if (leadingNewline) "\n" else "") +
+            example +
+            (if (trailingNewline) "\n" else "")
+        val updated = source.substring(0, cursor) + insertion + source.substring(cursor)
+        editor.text = updated
+        editor.cursorPosition = cursor + insertion.length
+        stage.keyboardFocus = editor
+        status.setText("Inserted API example into code")
     }
 
     private fun saveAll(saveProjectAssets: Boolean = true): Boolean {
@@ -411,23 +310,17 @@ class IdeApp : ApplicationAdapter() {
         }
 
         if (saveProjectAssets) {
-            val sheetError = spriteEditor.save()
-            if (sheetError != null) {
+            val assetSave = spriteSheetSection.saveAssets()
+            if (assetSave.sheetError != null) {
                 status.setText("Could not save spritesheet")
-                appendOutput("Spritesheet save failed: ${sheetError.message}\n")
+                appendOutput("Spritesheet save failed: ${assetSave.sheetError.message}\n")
                 saved = false
             } else {
-                sheetSaved = true
+                sheetSaved = assetSave.sheetSaved
             }
-        }
-
-        if (saveProjectAssets && paletteDirty) {
-            try {
-                PaletteStore.save(palettePath, paletteColors)
-                paletteDirty = false
-            } catch (error: Exception) {
+            if (assetSave.paletteError != null) {
                 status.setText("Could not save palette")
-                appendOutput("Palette save failed: ${error.message}\n")
+                appendOutput("Palette save failed: ${assetSave.paletteError.message}\n")
                 saved = false
             }
         }
@@ -437,7 +330,7 @@ class IdeApp : ApplicationAdapter() {
                 when {
                     sheetSaved -> "Saved ${sourcePath.fileName}, ${sheetPath.fileName}, and palette"
                     saveProjectAssets -> "Saved ${sourcePath.fileName} and palette"
-                    spriteEditor.isDirty || paletteDirty ->
+                    spriteSheetSection.hasUnsavedChanges ->
                         "Saved ${sourcePath.fileName}; spritesheet and palette changes remain staged"
                     else -> "Saved ${sourcePath.fileName} and palette"
                 }
@@ -498,7 +391,7 @@ class IdeApp : ApplicationAdapter() {
             runButton.isDisabled = false
             return
         }
-        val sheetError = spriteEditor.exportTo(Gdx.files.absolute(stagedSheet.toString()))
+        val sheetError = spriteSheetSection.exportTo(Gdx.files.absolute(stagedSheet.toString()))
         if (sheetError != null) {
             try {
                 Files.deleteIfExists(stagedSheet)
@@ -560,7 +453,7 @@ class IdeApp : ApplicationAdapter() {
             appendOutput("Could not create staged spritesheet: ${error.message}\n")
             return
         }
-        val sheetError = spriteEditor.exportTo(Gdx.files.absolute(stagedSheet.toString()))
+        val sheetError = spriteSheetSection.exportTo(Gdx.files.absolute(stagedSheet.toString()))
         if (sheetError != null) {
             try {
                 Files.deleteIfExists(stagedSheet)
@@ -697,14 +590,6 @@ class IdeApp : ApplicationAdapter() {
         output.cursorPosition = output.text.length
     }
 
-    private fun createUiPixel(): Texture {
-        val pixmap = Pixmap(1, 1, Pixmap.Format.RGBA8888)
-        pixmap.drawPixel(0, 0, 0xFFFFFFFF.toInt())
-        val texture = Texture(pixmap)
-        pixmap.dispose()
-        return texture
-    }
-
     private fun applyDarkTextStyle(textArea: VisTextArea) {
         val style = VisTextField.VisTextFieldStyle(textArea.style)
         style.fontColor = Color.valueOf("D8DEE9")
@@ -744,17 +629,6 @@ class IdeApp : ApplicationAdapter() {
         })
     }
 
-    private fun updateCodeEditorHeight() {
-        val rows = maxOf(
-            editor.getLines(),
-            editor.text.count { it == '\n' } + 1
-        )
-        if (rows == editorPreferredRows) return
-        editorPreferredRows = rows
-        editor.setPrefRows(rows.toFloat())
-        if (::codeScrollPane.isInitialized) codeScrollPane.invalidateHierarchy()
-    }
-
     private fun panelDrawable(fillHex: String, borderHex: String): Drawable {
         val fill = Color.rgba8888(Color.valueOf(fillHex))
         val border = Color.rgba8888(Color.valueOf(borderHex))
@@ -776,12 +650,28 @@ class IdeApp : ApplicationAdapter() {
         Gdx.gl.glClearColor(0.06f, 0.08f, 0.11f, 1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
         stage.act(Gdx.graphics.deltaTime)
-        updateCodeEditorHeight()
         stage.draw()
     }
 
     override fun resize(width: Int, height: Int) {
+        if (width <= 0 || height <= 0 || !::stage.isInitialized) return
         stage.viewport.update(width, height, true)
+        stage.root.setSize(stage.viewport.worldWidth, stage.viewport.worldHeight)
+        stage.root.children.forEach { actor ->
+            (actor as? Layout)?.invalidateHierarchy()
+        }
+        if (::toolbarCell.isInitialized && ::outputPanelCell.isInitialized) {
+            layoutToolbar(width)
+            outputPanelCell.height(outputPanelHeight(height))
+            rootTable.padTop(headerHeight(width) + 18f)
+            rootTable.padBottom(buildOutputHeight(height) + 18f)
+            if (::spriteSheetSection.isInitialized) spriteSheetSection.resizeForWidth(width)
+            if (::apiSection.isInitialized) apiSection.resizeForWidth(width)
+            headerTable.invalidateHierarchy()
+            headerLayer.invalidateHierarchy()
+            buildOutputLayer.invalidateHierarchy()
+            rootTable.invalidateHierarchy()
+        }
     }
 
     override fun dispose() {
@@ -790,8 +680,7 @@ class IdeApp : ApplicationAdapter() {
             process.destroy()
         }
         deleteStagedSpritesheet()
-        if (::spriteEditor.isInitialized) spriteEditor.dispose()
-        if (::palettePixel.isInitialized) palettePixel.dispose()
+        if (::spriteSheetSection.isInitialized) spriteSheetSection.dispose()
         stage.dispose()
         uiTextures.forEach(Texture::dispose)
         VisUI.dispose()
