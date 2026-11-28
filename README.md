@@ -110,8 +110,9 @@ provides:
 - A **Code** tab with a persistent editor scrollbar.
 - A **Spritesheet** tab showing the project's PNG as one enlarged sheet, with
   8×8 tile boundaries overlaid. It has a colour palette on the right and
-  pencil, bucket-fill, line, and circle tools. The mouse wheel zooms, and
-  holding **Space** while dragging pans the sheet.
+  pencil, bucket-fill, line, and circle tools. The pixel under the pointer is
+  outlined in white. The mouse wheel zooms, and holding **Space** while
+  dragging pans the sheet.
 - A shared **Build output** panel below the editor tabs.
 - **Save** to write the editor contents and any spritesheet changes back to
   their files.
