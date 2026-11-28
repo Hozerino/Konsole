@@ -17,12 +17,15 @@ import com.kotcrab.vis.ui.widget.VisLabel
 import com.kotcrab.vis.ui.widget.VisScrollPane
 import com.kotcrab.vis.ui.widget.VisTable
 import com.kotcrab.vis.ui.widget.VisTextArea
+import com.kotcrab.vis.ui.widget.VisTextField
 import com.kotcrab.vis.ui.widget.VisTextButton
+import konsole.Colors
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
+import java.util.Locale
 
 class IdeApp : ApplicationAdapter() {
     private lateinit var stage: Stage
@@ -31,6 +34,8 @@ class IdeApp : ApplicationAdapter() {
     private lateinit var status: VisLabel
     private lateinit var zoomLabel: VisLabel
     private lateinit var spriteInfoLabel: VisLabel
+    private lateinit var paletteInfoLabel: VisLabel
+    private lateinit var removePaletteColorButton: VisTextButton
     private lateinit var runButton: VisTextButton
     private lateinit var stopButton: VisTextButton
     private lateinit var spriteEditor: SpriteSheetEditor
@@ -38,7 +43,11 @@ class IdeApp : ApplicationAdapter() {
     private lateinit var projectRoot: Path
     private lateinit var sourcePath: Path
     private lateinit var sheetPath: Path
+    private lateinit var palettePath: Path
+    private lateinit var paletteGrid: VisTable
     private val swatches = mutableListOf<ColorSwatch>()
+    private val paletteColors = mutableListOf<Int>()
+    private var paletteDirty = false
     private var warmupProcess: Process? = null
     private var gameProcess: Process? = null
     private var runQueued = false
@@ -52,6 +61,7 @@ class IdeApp : ApplicationAdapter() {
             .normalize()
         sourcePath = projectRoot.resolve("core/src/main/kotlin/game/FakeGame.kt")
         sheetPath = projectRoot.resolve("core/src/main/resources/game/sprites.png")
+        palettePath = projectRoot.resolve("core/src/main/resources/game/palette.txt")
         require(Files.isRegularFile(sourcePath)) {
             "No Konsole project found at $projectRoot (expected ${sourcePath.fileName})"
         }
@@ -78,9 +88,17 @@ class IdeApp : ApplicationAdapter() {
                         "Pixel X: $pixelX Y: $pixelY | Tile X: ${pixelX / 8} Y: ${pixelY / 8}"
                     }
                 )
-            }
+            },
+            onPixelsChanged = ::updatePaletteInfo
         )
-        spriteEditor.color = spriteEditor.paletteColors().firstOrNull() ?: 0x000000FF
+        val palette = PaletteStore.load(palettePath, spriteEditor.usedColors())
+        paletteColors.addAll(palette.colors)
+        paletteDirty = palette.needsSave
+        spriteEditor.setAllowedColors(paletteColors)
+        spriteEditor.color = paletteColors.firstOrNull() ?: Colors.BLACK
+        if (palette.addedSheetColors > 0) {
+            appendOutput("Added ${palette.addedSheetColors} existing spritesheet color(s) to the palette.\n")
+        }
 
         val saveButton = VisTextButton("Save")
         runButton = VisTextButton("Compile & Run")
@@ -224,36 +242,108 @@ class IdeApp : ApplicationAdapter() {
         panel.top()
         panel.add(VisLabel("Palette")).left().padBottom(6f).row()
 
-        val grid = VisTable()
-        var column = 0
-        for (color in spriteEditor.paletteColors()) {
-            val swatch = ColorSwatch(color, palettePixel, ::selectColor)
-            swatches.add(swatch)
-            grid.add(swatch).size(28f).pad(2f)
-            column++
-            if (column % 4 == 0) grid.row()
-        }
-        val eraser = ColorSwatch(0, palettePixel, ::selectColor)
-        swatches.add(eraser)
-        grid.add(eraser).size(28f).pad(2f)
-        column++
-        if (column % 4 == 0) grid.row()
+        paletteGrid = VisTable()
+        refreshPaletteGrid()
 
-        val scroll = VisScrollPane(grid).apply {
+        val scroll = VisScrollPane(paletteGrid).apply {
             setFadeScrollBars(false)
             setScrollbarsVisible(true)
             setScrollingDisabled(true, false)
         }
+
+        val colorInput = VisTextField("")
+        val addButton = VisTextButton("Add")
+        addButton.addListener(object : ChangeListener() {
+            override fun changed(event: ChangeEvent?, actor: Actor?) {
+                val color = PaletteStore.parseColor(colorInput.text)
+                if (color == null) {
+                    status.setText("Enter a color as RRGGBB or RRGGBBAA")
+                    return
+                }
+                if (paletteColors.contains(color)) {
+                    status.setText("That color is already in the palette")
+                    return
+                }
+                paletteColors.add(color)
+                paletteDirty = true
+                spriteEditor.setAllowedColors(paletteColors)
+                refreshPaletteGrid()
+                selectColor(color)
+                colorInput.text = ""
+            }
+        })
+        removePaletteColorButton = VisTextButton("Remove selected")
+        removePaletteColorButton.addListener(object : ChangeListener() {
+            override fun changed(event: ChangeEvent?, actor: Actor?) {
+                val color = spriteEditor.color
+                if (paletteColors.size <= 1 || color !in paletteColors) {
+                    status.setText("Select a palette color to remove; keep at least one")
+                    return
+                }
+                if (color in spriteEditor.usedColors()) {
+                    status.setText("Recolor the selected color's pixels before removing it")
+                    return
+                }
+                paletteColors.remove(color)
+                paletteDirty = true
+                spriteEditor.setAllowedColors(paletteColors)
+                refreshPaletteGrid()
+                selectColor(paletteColors.first())
+            }
+        })
+
         panel.add(scroll).grow().row()
+        panel.add(colorInput).growX().padTop(6f).row()
+        panel.add(addButton).growX().padTop(4f).row()
+        panel.add(removePaletteColorButton).growX().padTop(4f).row()
+        paletteInfoLabel = VisLabel("")
+        panel.add(paletteInfoLabel).growX().left().padTop(4f).row()
+        panel.add(VisLabel("Add RRGGBB or RRGGBBAA")).left().padTop(4f).row()
         panel.add(VisLabel("Wheel: zoom\nSpace + drag: pan")).left().padTop(8f)
 
         selectColor(spriteEditor.color)
         return panel
     }
 
+    private fun refreshPaletteGrid() {
+        swatches.clear()
+        paletteGrid.clearChildren()
+        paletteColors.forEachIndexed { index, color ->
+            val swatch = ColorSwatch(color, palettePixel, ::selectColor)
+            swatches.add(swatch)
+            paletteGrid.add(swatch).size(28f).pad(2f)
+            if ((index + 1) % 4 == 0) paletteGrid.row()
+        }
+        val eraser = ColorSwatch(Colors.TRANSPARENT, palettePixel, ::selectColor)
+        swatches.add(eraser)
+        paletteGrid.add(eraser).size(28f).pad(2f)
+    }
+
     private fun selectColor(color: Int) {
         spriteEditor.color = color
         swatches.forEach { swatch -> swatch.selected = swatch.color == color }
+        updatePaletteInfo()
+    }
+
+    private fun updatePaletteInfo() {
+        if (!::paletteInfoLabel.isInitialized || !::removePaletteColorButton.isInitialized) return
+        val color = spriteEditor.color
+        val pixelCount = spriteEditor.pixelCount(color)
+        val colorName = "#${String.format(Locale.ROOT, "%08X", color)}"
+        paletteInfoLabel.setText(
+            when {
+                color == Colors.TRANSPARENT -> "Eraser (not removable)"
+                color !in paletteColors -> "Select a palette color to remove"
+                pixelCount > 0 -> "$colorName: $pixelCount pixels; recolor them first"
+                paletteColors.size <= 1 -> "$colorName: keep at least one paint color"
+                else -> "$colorName: unused and removable"
+            }
+        )
+        removePaletteColorButton.isDisabled =
+            color == Colors.TRANSPARENT ||
+                color !in paletteColors ||
+                pixelCount > 0 ||
+                paletteColors.size <= 1
     }
 
     private fun saveAll(): Boolean {
@@ -278,10 +368,21 @@ class IdeApp : ApplicationAdapter() {
             }
         }
 
+        if (paletteDirty) {
+            try {
+                PaletteStore.save(palettePath, paletteColors)
+                paletteDirty = false
+            } catch (error: Exception) {
+                status.setText("Could not save palette")
+                appendOutput("Palette save failed: ${error.message}\n")
+                saved = false
+            }
+        }
+
         if (saved) {
             status.setText(
-                if (sheetSaved) "Saved ${sourcePath.fileName} and ${sheetPath.fileName}"
-                else "Saved ${sourcePath.fileName}"
+                if (sheetSaved) "Saved ${sourcePath.fileName}, ${sheetPath.fileName}, and palette"
+                else "Saved ${sourcePath.fileName} and palette"
             )
         }
         return saved

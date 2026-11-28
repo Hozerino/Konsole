@@ -14,6 +14,7 @@ import com.badlogic.gdx.scenes.scene2d.InputEvent
 import com.badlogic.gdx.scenes.scene2d.InputListener
 import com.badlogic.gdx.scenes.scene2d.utils.ClickListener
 import com.badlogic.gdx.scenes.scene2d.utils.ScissorStack
+import konsole.Colors
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -27,7 +28,8 @@ import kotlin.math.roundToInt
 class SpriteSheetEditor(
     private val sheetFile: FileHandle,
     private val onZoomChanged: (Int) -> Unit,
-    private val onPixelHovered: (Int?, Int?) -> Unit
+    private val onPixelHovered: (Int?, Int?) -> Unit,
+    private val onPixelsChanged: () -> Unit
 ) : Actor() {
     enum class Tool { PENCIL, FILL, LINE, CIRCLE }
 
@@ -38,6 +40,7 @@ class SpriteSheetEditor(
 
     var tool: Tool = Tool.PENCIL
     var color: Int = 0xFF000000.toInt()
+    private var allowedColors = emptySet<Int>()
 
     var isDirty = false
         private set
@@ -204,8 +207,8 @@ class SpriteSheetEditor(
         if (!userAdjustedView) fitToView()
     }
 
-    /** Distinct colours already used by the sheet, followed by the PICO-8 palette. */
-    fun paletteColors(): List<Int> {
+    /** Distinct opaque colours already used by the sheet. */
+    fun usedColors(): List<Int> {
         val colors = LinkedHashSet<Int>()
         for (y in 0 until sheetHeight) {
             for (x in 0 until sheetWidth) {
@@ -213,8 +216,21 @@ class SpriteSheetEditor(
                 if (pixel and 0xff != 0) colors.add(pixel)
             }
         }
-        for (color in PICO8_COLORS) colors.add(color)
         return colors.toList()
+    }
+
+    fun pixelCount(color: Int): Int {
+        var count = 0
+        for (y in 0 until sheetHeight) {
+            for (x in 0 until sheetWidth) {
+                if (pixmap.getPixel(x, y) == color) count++
+            }
+        }
+        return count
+    }
+
+    fun setAllowedColors(colors: Collection<Int>) {
+        allowedColors = colors.toSet()
     }
 
     /** Writes the edited sheet back to disk. Returns null on success. */
@@ -385,6 +401,9 @@ class SpriteSheetEditor(
 
     private fun writePixel(x: Int, y: Int, pixelColor: Int) {
         if (x in 0 until sheetWidth && y in 0 until sheetHeight) {
+            require(pixelColor == Colors.TRANSPARENT || pixelColor in allowedColors) {
+                "Color is not in the active palette"
+            }
             pixmap.drawPixel(x, y, pixelColor)
         }
     }
@@ -397,6 +416,9 @@ class SpriteSheetEditor(
     }
 
     private fun floodFill(startX: Int, startY: Int, newColor: Int) {
+        require(newColor == Colors.TRANSPARENT || newColor in allowedColors) {
+            "Color is not in the active palette"
+        }
         val target = pixmap.getPixel(startX, startY)
         if (target == newColor) return
 
@@ -448,6 +470,7 @@ class SpriteSheetEditor(
     private fun upload() {
         texture.draw(pixmap, 0, 0)
         isDirty = true
+        onPixelsChanged()
     }
 
     private fun zoomAt(x: Float, y: Float, direction: Int) {
@@ -517,25 +540,6 @@ class SpriteSheetEditor(
     private companion object {
         const val TILE_SIZE = 8
         const val MAX_ZOOM = 64
-
-        val PICO8_COLORS = intArrayOf(
-            0x000000FF,
-            0x1D2B53FF,
-            0x7E2553FF,
-            0x008751FF,
-            0xAB5236FF.toInt(),
-            0x5F574FFF,
-            0xC2C3C7FF.toInt(),
-            0xFFF1E8FF.toInt(),
-            0xFF004DFF.toInt(),
-            0xFFA300FF.toInt(),
-            0xFFEC27FF.toInt(),
-            0x00E436FF,
-            0x29ADFFFF.toInt(),
-            0x83769CFF.toInt(),
-            0xFF77A8FF.toInt(),
-            0xFFCCAAFF.toInt()
-        )
 
         fun createWhiteTexture(): Texture {
             val pixmap = Pixmap(1, 1, Pixmap.Format.RGBA8888)

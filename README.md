@@ -99,7 +99,15 @@ graphics.spr(0, x, y, flipX = true)           // horizontal flip
 
 `FakeGame` uses sprite 0 as its player. The sheet currently uses ordinary PNG
 RGBA colors; no indexed-palette conversion or palette-size enforcement is
-applied.
+applied by the game runtime. The IDE's spritesheet editor separately uses a
+project palette in `core/src/main/resources/game/palette.txt`: one `RRGGBBAA`
+hex color per line. A new palette starts with the PICO-8 colors defined in
+`konsole.Colors.PICO8_PALETTE`; colors already present in the sheet are added
+automatically. In the editor, add colors with `RRGGBB` or `RRGGBBAA`, remove
+unused colors, and paint only with palette colors (transparent remains
+available as an eraser). **Save** persists palette changes. The named
+`Colors` constants remain convenient colors for game code; the project
+palette is an editable art constraint and does not rewrite those constants.
 
 ## IDE prototype
 
@@ -109,10 +117,11 @@ provides:
 
 - A **Code** tab with a persistent editor scrollbar.
 - A **Spritesheet** tab showing the project's PNG as one enlarged sheet, with
-  8×8 tile boundaries overlaid. It has a colour palette on the right and
-  pencil, bucket-fill, line, and circle tools. The pixel under the pointer is
-  outlined in white, and its pixel and 8×8 tile coordinates are shown. The
-  mouse wheel zooms, and holding **Space** while dragging pans the sheet.
+  8×8 tile boundaries overlaid. It has an editable project colour palette on
+  the right and pencil, bucket-fill, line, and circle tools. The pixel under
+  the pointer is outlined in white, and its pixel and 8×8 tile coordinates
+  are shown. The mouse wheel zooms, and holding **Space** while dragging pans
+  the sheet.
 - A shared **Build output** panel below the editor tabs.
 - **Save** to write the editor contents and any spritesheet changes back to
   their files.
