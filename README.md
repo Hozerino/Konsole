@@ -10,7 +10,7 @@ The project is organized around three pieces:
 - **`core`** contains the small Kotlin game API and software framebuffer. It
   has no LibGDX dependency, so the game-facing drawing and input model stays
   simple and portable.
-- **`lwjgl3`** is the LibGDX desktop runtime. It runs a game, translates
+- **`konsole-runner`** is the LibGDX desktop runtime. It runs a game, translates
   keyboard input, loads the sprite PNG, and presents the framebuffer in a
   window.
 - **`ide`** is a LibGDX-based IDE prototype. It edits the sample game, starts
@@ -142,7 +142,7 @@ owns its own UI and section-specific behavior.
   changes back to their project files. Until saved, spritesheet pixels and
   palette edits remain in the IDE's in-memory editor state.
 - **Compile & Run** to save source changes and launch the project's
-  `:lwjgl3:run` Gradle task using the spritesheet currently shown in the editor.
+  `:konsole-runner:run` Gradle task using the spritesheet currently shown in the editor.
   Before launching, the IDE exports the current in-memory spritesheet to a
   temporary PNG and passes it to the runtime. This lets the game use unsaved
   artwork without overwriting `sprites.png`; palette edits also remain
@@ -157,7 +157,7 @@ owns its own UI and section-specific behavior.
   into the project's `releases/` directory.
 - **Stop** to stop the running game process.
 
-At startup, the IDE also begins `:lwjgl3:compileKotlin` in the background so
+At startup, the IDE also begins `:konsole-runner:compileKotlin` in the background so
 Gradle can configure the project and compile while the developer is editing.
 If **Compile & Run** is pressed before this warm-up completes, the request is
 queued and the game starts after warm-up finishes. The Gradle daemon remains

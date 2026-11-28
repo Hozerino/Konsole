@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -36,6 +35,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -57,7 +57,6 @@ import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -67,13 +66,15 @@ import ide.compose.application.SpriteSheetEditorModel
 import ide.compose.application.SpriteTool
 import ide.compose.application.SpriteEditorState
 import konsole.Colors
-import kotlin.math.max
+import java.awt.Color as AwtColor
+import javax.swing.JColorChooser
 
 @Composable
 fun SpritesheetScreen(editor: SpriteSheetEditorModel?, error: String?) {
     if (editor == null) {
         Box(
             Modifier.fillMaxSize()
+                .clipToBounds()
                 .background(Color(0xFF151B23), RoundedCornerShape(8.dp))
                 .border(1.dp, Color(0xFF354354), RoundedCornerShape(8.dp))
                 .padding(20.dp),
@@ -190,7 +191,8 @@ private fun SpriteCanvas(
     }
 
     Canvas(
-        modifier.background(Color(0xFF111820), RoundedCornerShape(6.dp))
+        modifier.clipToBounds()
+            .background(Color(0xFF111820), RoundedCornerShape(6.dp))
             .border(1.dp, Color(0xFF354354), RoundedCornerShape(6.dp))
             .focusRequester(focusRequester)
             .onFocusChanged { if (!it.isFocused) spacePressed = false }
@@ -297,26 +299,6 @@ private fun SpriteCanvas(
         val top = (viewHeight - editor.height * state.zoom) / 2f + state.offsetY
         val sheetWidth = editor.width * state.zoom.toFloat()
         val sheetHeight = editor.height * state.zoom.toFloat()
-        val checkerCell = max(8f, state.zoom * 4f)
-        var checkerY = top
-        var row = 0
-        while (checkerY < top + sheetHeight) {
-            var checkerX = left
-            var column = 0
-            while (checkerX < left + sheetWidth) {
-                if ((row + column) % 2 == 0) {
-                    drawRect(
-                        Color(0xFF353941),
-                        Offset(checkerX, checkerY),
-                        Size(minOf(checkerCell, left + sheetWidth - checkerX), minOf(checkerCell, top + sheetHeight - checkerY)),
-                    )
-                }
-                checkerX += checkerCell
-                column++
-            }
-            checkerY += checkerCell
-            row++
-        }
 
         drawImage(
             image = bitmap,
@@ -365,7 +347,7 @@ private fun SpriteCanvas(
                 Color.White.copy(alpha = 0.9f),
                 Offset(left + state.hoverX * state.zoom, top + state.hoverY * state.zoom),
                 Size(state.zoom.toFloat(), state.zoom.toFloat()),
-                style = Stroke(width = max(1f, state.zoom / 4f)),
+                style = Stroke(width = maxOf(1f, state.zoom / 4f)),
             )
         }
     }
@@ -377,7 +359,6 @@ private fun PalettePanel(
     state: SpriteEditorState,
     modifier: Modifier,
 ) {
-    var colorInput by remember(editor) { mutableStateOf("") }
     Column(
         modifier.background(Color(0xFF111820), RoundedCornerShape(6.dp)).padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp),
@@ -398,29 +379,17 @@ private fun PalettePanel(
                 )
             }
         }
-        BasicTextField(
-            value = colorInput,
-            onValueChange = { colorInput = it },
-            modifier = Modifier.fillMaxWidth()
-                .background(Color(0xFF1B2430), RoundedCornerShape(5.dp))
-                .padding(8.dp),
-            singleLine = true,
-            textStyle = TextStyle(color = Color(0xFFD8DEE9), fontSize = 11.sp),
-            decorationBox = { inner ->
-                Box {
-                    if (colorInput.isEmpty()) Text("RRGGBB[AA]", color = Color(0xFF8492A3), fontSize = 11.sp)
-                    inner()
-                }
-            },
-        )
         Button(
             modifier = Modifier.fillMaxWidth(),
             onClick = {
-                val parsed = parseColorInput(colorInput)
-                if (parsed == null) editor.showStatus("Enter a color as RRGGBB or RRGGBBAA")
-                else {
-                    editor.addPaletteColor(parsed)
-                    colorInput = ""
+                val initialColor = state.selectedColor.toAwtColor()
+                val selectedColor = JColorChooser.showDialog(
+                    null,
+                    "Choose palette color",
+                    initialColor,
+                )
+                if (selectedColor != null) {
+                    editor.addPaletteColor(selectedColor.toRgba8888())
                 }
             },
         ) { Text("Add color", fontSize = 11.sp) }
@@ -473,16 +442,15 @@ private fun PaletteSwatch(color: Int, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-private fun parseColorInput(input: String): Int? {
-    val value = input.trim().removePrefix("#").removePrefix("0x")
-    if ((value.length != 6 && value.length != 8) || value.any { it.digitToIntOrNull(16) == null }) return null
-    return (if (value.length == 6) "${value}FF" else value)
-        .toLongOrNull(16)?.toInt()?.takeIf { it and 0xff != 0 }
-}
-
 private fun colorFromRgba(value: Int): Color = Color(
     red = (value ushr 24 and 0xff) / 255f,
     green = (value ushr 16 and 0xff) / 255f,
     blue = (value ushr 8 and 0xff) / 255f,
     alpha = (value and 0xff) / 255f,
 )
+
+private fun Int.toAwtColor(): AwtColor =
+    AwtColor(this ushr 24 and 0xff, this ushr 16 and 0xff, this ushr 8 and 0xff)
+
+private fun AwtColor.toRgba8888(): Int =
+    (red shl 24) or (green shl 16) or (blue shl 8) or 0xff

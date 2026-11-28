@@ -358,7 +358,7 @@ class IdeApp : ApplicationAdapter() {
         status.setText("Preparing project in background...")
         appendOutput("Starting background compile while you edit.\n")
         startGradle(
-            task = ":lwjgl3:compileKotlin",
+            task = ":konsole-runner:compileKotlin",
             processName = "konsole-gradle-warmup",
             onStarted = { warmupProcess = it },
             onFinished = { process, exitCode ->
@@ -411,7 +411,7 @@ class IdeApp : ApplicationAdapter() {
         stopButton.isDisabled = false
 
         startGradle(
-            task = ":lwjgl3:run",
+            task = ":konsole-runner:run",
             processName = "konsole-gradle-run",
             environment = mapOf("KONSOLE_SPRITESHEET" to stagedSheet.toString()),
             onStarted = { gameProcess = it },
@@ -471,7 +471,7 @@ class IdeApp : ApplicationAdapter() {
         output.text = "Generating game JAR...\n"
         status.setText("Generating release...")
         startGradle(
-            task = ":lwjgl3:jar",
+            task = ":konsole-runner:jar",
             processName = "konsole-gradle-release",
             environment = mapOf("KONSOLE_SPRITESHEET" to stagedSheet.toString()),
             onStarted = {},
@@ -501,7 +501,7 @@ class IdeApp : ApplicationAdapter() {
         Files.newInputStream(projectRoot.resolve("gradle.properties")).use(properties::load)
         val version = properties.getProperty("projectVersion")
             ?: error("projectVersion is missing from gradle.properties")
-        val jarFile = projectRoot.resolve("lwjgl3/build/libs/Konsole-$version.jar")
+        val jarFile = projectRoot.resolve("konsole-runner/build/libs/Konsole-$version.jar")
         check(Files.isRegularFile(jarFile)) { "Generated JAR was not found at $jarFile" }
 
         val releasesDirectory = projectRoot.resolve("releases")

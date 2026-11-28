@@ -25,7 +25,7 @@ import io.github.fourlastor.construo.Target
 sourceSets.main.resources.srcDirs += [ rootProject.file('assets').path ]
 application.mainClass = 'copps.engine.lwjgl3.Lwjgl3Launcher'
 application.applicationName = appName
-eclipse.project.name = appName + '-lwjgl3'
+eclipse.project.name = appName + '-runner'
 if (JavaVersion.current().isJava9Compatible()) {
         compileJava.options.release.set(11)
 }
@@ -239,7 +239,7 @@ distributions {
   }
 }
 
-startScripts.dependsOn(':lwjgl3:jar')
+startScripts.dependsOn(':konsole-runner:jar')
 startScripts.classpath = project.tasks.jar.outputs.files
 
 // Helps if debugging on Linux with an Nvidia GPU.

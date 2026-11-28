@@ -155,9 +155,9 @@ class IdeController(private val project: ProjectRepository) {
                     Files.createTempFile("fantasykonsole-compose-sheet-", ".png").also(it::exportTo)
                 }
                 val command = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
-                    listOf("cmd.exe", "/c", "gradlew.bat", ":lwjgl3:run", "--console=plain")
+                    listOf("cmd.exe", "/c", "gradlew.bat", ":konsole-runner:run", "--console=plain")
                 } else {
-                    listOf("./gradlew", ":lwjgl3:run", "--console=plain")
+                    listOf("./gradlew", ":konsole-runner:run", "--console=plain")
                 }
                 val builder = ProcessBuilder(command)
                     .directory(project.root.toFile())

@@ -17,7 +17,7 @@ fun main() {
     // joga arquivos .kt em core/src/main/kotlin/game/user_assets/code
     // (V2) joga sprites lá dentro
 
-    // o arquivo lwjgl3/src/main/kotlin/copps/engine/lwjgl3/Main.kt faz o resto
+    // o arquivo konsole-runner/src/main/kotlin/copps/engine/lwjgl3/Main.kt faz o resto
     startApp()
 }
 
@@ -39,14 +39,14 @@ fun startApp() {
 
 
         setWindowedMode(1024, 1024)
-        //// You can change these files; they are in lwjgl3/src/main/resources/ .
+        //// You can change these files; they are in konsole-runner/src/main/resources/ .
         //// They can also be loaded from the root of assets/ .
         setWindowIcon(*(arrayOf(128, 64, 32, 16).map { "libgdx$it.png" }.toTypedArray()))
 
         //// This could improve compatibility with Windows machines with buggy OpenGL drivers, Macs
         //// with Apple Silicon that have to emulate compatibility with OpenGL anyway, and more.
         //// This uses the dependency `com.badlogicgames.gdx:gdx-lwjgl3-angle` to function.
-        //// You would need to add this line to lwjgl3/build.gradle , below the dependency on `gdx-backend-lwjgl3`:
+        //// You would need to add this line to konsole-runner/build.gradle, below the dependency on `gdx-backend-lwjgl3`:
         ////     implementation "com.badlogicgames.gdx:gdx-lwjgl3-angle:$gdxVersion"
         //// You can choose to add the following line and the mentioned dependency if you want; they
         //// are not intended for games that use GL30 (which is compatibility with OpenGL ES 3.0).

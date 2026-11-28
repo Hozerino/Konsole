@@ -4,4 +4,4 @@ pluginManagement {
     }
 }
 
-include 'core', 'lwjgl3'
+include 'core', 'konsole-runner'

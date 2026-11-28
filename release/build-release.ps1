@@ -57,7 +57,7 @@ try {
     Push-Location $repositoryRoot
     try {
         Write-Host "Resolving and building IDE/game dependencies..."
-        & .\gradlew.bat :ide:installDist :lwjgl3:installDist :core:test :lwjgl3:compileKotlin --no-daemon --console=plain
+        & .\gradlew.bat :ide:installDist :konsole-runner:installDist :core:test :konsole-runner:compileKotlin --no-daemon --console=plain
         if ($LASTEXITCODE -ne 0) {
             throw "Gradle failed while preparing the IDE and dependency cache (exit $LASTEXITCODE)."
         }
@@ -88,7 +88,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "template\README.md") -Destination (Join-Path $templateRoot "README.md")
     Copy-Item -LiteralPath (Join-Path $repositoryRoot "gradle") -Destination $templateRoot -Recurse
     Copy-Item -LiteralPath (Join-Path $repositoryRoot "assets") -Destination $templateRoot -Recurse
-    foreach ($module in @("core", "lwjgl3")) {
+    foreach ($module in @("core", "konsole-runner")) {
         $moduleRoot = Join-Path $templateRoot $module
         New-Item -ItemType Directory -Path $moduleRoot -Force | Out-Null
         Copy-Item -LiteralPath (Join-Path $repositoryRoot "$module\build.gradle") -Destination $moduleRoot
@@ -129,7 +129,7 @@ try {
     $env:GRADLE_USER_HOME = $bundledGradleHome
     Push-Location $templateRoot
     try {
-        & .\gradlew.bat :lwjgl3:compileKotlin :lwjgl3:installDist :core:test --offline --no-daemon --console=plain
+        & .\gradlew.bat :konsole-runner:compileKotlin :konsole-runner:installDist :core:test --offline --no-daemon --console=plain
         if ($LASTEXITCODE -ne 0) {
             throw "The starter project did not build offline (exit $LASTEXITCODE)."
         }
@@ -140,7 +140,7 @@ try {
     Remove-Item -LiteralPath (Join-Path $templateRoot ".kotlin") -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath (Join-Path $templateRoot "build") -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath (Join-Path $templateRoot "core\build") -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath (Join-Path $templateRoot "lwjgl3\build") -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $templateRoot "konsole-runner\build") -Recurse -Force -ErrorAction SilentlyContinue
     foreach ($transientGradleDirectory in @("daemon", "kotlin-profile", ".tmp")) {
         Remove-Item -LiteralPath (Join-Path $bundledGradleHome $transientGradleDirectory) -Recurse -Force -ErrorAction SilentlyContinue
     }
