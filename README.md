@@ -213,6 +213,23 @@ the repository root with:
 .\gradlew.bat :compose-ide:run
 ```
 
+The Code screen has tabs for open Kotlin files and a restricted project tree
+showing game sources, game assets, bundled libraries, and project configuration.
+Use the tree's **+** action to create Kotlin files directly in the `game`
+package. Folder creation is not supported, keeping new source files in one
+package without requiring manual package management. Right-click other Kotlin
+files and source subfolders to rename or delete them; the required `FakeGame.kt`
+entry point and game source root are protected.
+Drag the divider above **Build Output** to resize it and give the code or
+spritesheet workspace more room. The API reference groups entries under their
+parent types, such as **Game**, **Graphics**, **Input**, and **Colors**.
+
+To run the IDE against the same JAR-based project layout used in the portable
+release, run `.\gradlew.bat :compose-ide:runWithBundledJars` from the repository
+root. This stages the starter project under `compose-ide/build/bundled-project`
+and launches the IDE using that directory; the ordinary `:compose-ide:run` task
+continues to use the editable source checkout.
+
 The Compose spritesheet tab supports pencil, fill, line, circle, and rectangular
 selection tools; palette editing; wheel zoom; space or middle-button panning;
 and Ctrl+Z/Y, Ctrl+X/C/V, Delete, and Escape shortcuts. **Save** persists its

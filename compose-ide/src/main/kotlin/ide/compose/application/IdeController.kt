@@ -1,6 +1,7 @@
 package ide.compose.application
 
 import ide.compose.domain.IdeScreen
+import ide.compose.domain.SourceDocument
 import ide.compose.domain.IdeUiState
 import ide.compose.infrastructure.ProjectRepository
 import kotlinx.coroutines.CancellationException
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.IOException
 import java.nio.file.Files
+import java.util.concurrent.ConcurrentHashMap
 
 class IdeController(private val project: ProjectRepository) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -25,14 +27,13 @@ class IdeController(private val project: ProjectRepository) {
             spritesheetPath = project.spritesheetPath.toString(),
         ),
     )
+    private val savedSources = ConcurrentHashMap<String, String>()
     val state: StateFlow<IdeUiState> = _state.asStateFlow()
     var spriteSheetEditor: SpriteSheetEditorModel? = null
         private set
 
     @Volatile
     private var process: Process? = null
-    @Volatile
-    private var savedSource = ""
     @Volatile
     private var stopRequested = false
 
@@ -47,11 +48,15 @@ class IdeController(private val project: ProjectRepository) {
             reportSpriteSheetLoadFailure(error)
         }
         try {
-            val source = project.readSource()
-            savedSource = source
+            val sourceFiles = project.sourceFiles()
+            val initialPath = project.root.relativize(project.sourcePath).toString().replace('\\', '/')
+            val source = project.readSource(initialPath)
+            savedSources[initialPath] = source
             _state.value = _state.value.copy(
-                source = source,
-                sourceLoaded = true,
+                sourceFiles = sourceFiles,
+                openSourceFiles = listOf(SourceDocument(initialPath, source)),
+                activeSourceFile = initialPath,
+                projectTree = project.projectTree(),
                 status = "Editing ${project.sourcePath.fileName}",
                 output = "Ready. Save your code, then click Compile & Run.\n",
             )
@@ -65,7 +70,13 @@ class IdeController(private val project: ProjectRepository) {
                 status = "Could not load project source",
                 output = "Access denied reading ${project.sourcePath}: ${error.message}\n",
             )
+        } catch (error: IllegalArgumentException) {
+            _state.value = _state.value.copy(
+                status = "Could not load project source",
+                output = "Could not read ${project.sourcePath}: ${error.message}\n",
+            )
         }
+
     }
 
     fun selectScreen(screen: IdeScreen) {
@@ -76,10 +87,164 @@ class IdeController(private val project: ProjectRepository) {
         _state.value = _state.value.copy(externalEditorEnabled = enabled)
     }
 
+    fun selectSourceFile(path: String) {
+        val current = _state.value
+        if (path !in current.sourceFiles) return
+        val alreadyOpen = current.openSourceFiles.any { it.path == path }
+        if (alreadyOpen) {
+            _state.value = current.copy(
+                activeSourceFile = path,
+                sourcePath = project.root.resolve(path).toString(),
+            )
+            return
+        }
+        try {
+            val source = project.readSource(path)
+            savedSources[path] = source
+            _state.value = current.copy(
+                openSourceFiles = current.openSourceFiles + SourceDocument(path, source),
+                activeSourceFile = path,
+                sourcePath = project.root.resolve(path).toString(),
+                status = "Editing ${project.root.resolve(path).fileName}",
+            )
+        } catch (error: IOException) {
+            reportFailure("Could not open source file", error)
+        } catch (error: SecurityException) {
+            reportFailure("Could not open source file", error)
+        } catch (error: IllegalArgumentException) {
+            reportFailure("Could not open source file", error)
+        }
+    }
+
+    fun createSourceFile(fileName: String): Boolean {
+        return try {
+            val path = project.createSourceFile(fileName)
+            val source = project.readSource(path)
+            savedSources[path] = source
+            _state.value = _state.value.copy(
+                sourceFiles = project.sourceFiles(),
+                openSourceFiles = _state.value.openSourceFiles + SourceDocument(path, source),
+                activeSourceFile = path,
+                sourcePath = project.root.resolve(path).toString(),
+                projectTree = project.projectTree(),
+                status = "Created ${fileName}",
+                output = _state.value.output,
+            )
+            true
+        } catch (error: IOException) {
+            reportFailure("Could not create source file", error)
+            false
+        } catch (error: SecurityException) {
+            reportFailure("Could not create source file", error)
+            false
+        } catch (error: IllegalArgumentException) {
+            reportFailure("Could not create source file", error)
+            false
+        }
+    }
+
+    fun renameSourceEntry(path: String, newName: String): Boolean {
+        return try {
+            val newPath = project.renameSourceEntry(path, newName)
+            val updatedDocuments = _state.value.openSourceFiles.map { document ->
+                if (document.path == path || document.path.startsWith("$path/")) {
+                    document.copy(path = newPath + document.path.removePrefix(path))
+                } else {
+                    document
+                }
+            }
+            val savedEntries = savedSources.entries.toList()
+            savedEntries.filter { it.key == path || it.key.startsWith("$path/") }.forEach { entry ->
+                savedSources.remove(entry.key)
+                savedSources[newPath + entry.key.removePrefix(path)] = entry.value
+            }
+            val activePath = if (_state.value.activeSourceFile == path ||
+                _state.value.activeSourceFile.startsWith("$path/")
+            ) {
+                newPath + _state.value.activeSourceFile.removePrefix(path)
+            } else {
+                _state.value.activeSourceFile
+            }
+            _state.value = _state.value.copy(
+                sourceFiles = project.sourceFiles(),
+                openSourceFiles = updatedDocuments,
+                activeSourceFile = activePath,
+                sourcePath = activePath.takeIf(String::isNotEmpty)
+                    ?.let { project.root.resolve(it).toString() }
+                    ?: _state.value.sourcePath,
+                projectTree = project.projectTree(),
+                status = "Renamed ${path.substringAfterLast('/')}",
+            )
+            true
+        } catch (error: IOException) {
+            reportFailure("Could not rename source entry", error)
+            false
+        } catch (error: SecurityException) {
+            reportFailure("Could not rename source entry", error)
+            false
+        } catch (error: IllegalArgumentException) {
+            reportFailure("Could not rename source entry", error)
+            false
+        }
+    }
+
+    fun deleteSourceEntry(path: String): Boolean {
+        return try {
+            project.deleteSourceEntry(path)
+            val current = _state.value
+            val updatedDocuments = current.openSourceFiles.filterNot {
+                it.path == path || it.path.startsWith("$path/")
+            }
+            savedSources.keys
+                .filter { it == path || it.startsWith("$path/") }
+                .forEach(savedSources::remove)
+            val activeWasDeleted = current.activeSourceFile == path ||
+                current.activeSourceFile.startsWith("$path/")
+            val nextPath = if (activeWasDeleted) {
+                updatedDocuments.firstOrNull()?.path ?: project.sourceFiles().firstOrNull().orEmpty()
+            } else {
+                current.activeSourceFile
+            }
+            _state.value = current.copy(
+                sourceFiles = project.sourceFiles(),
+                openSourceFiles = updatedDocuments,
+                activeSourceFile = nextPath,
+                sourcePath = nextPath.takeIf(String::isNotEmpty)
+                    ?.let { project.root.resolve(it).toString() }
+                    ?: project.sourcePath.toString(),
+                projectTree = project.projectTree(),
+                status = "Deleted ${path.substringAfterLast('/')}",
+            )
+            if (activeWasDeleted && nextPath.isNotEmpty() &&
+                updatedDocuments.none { it.path == nextPath }
+            ) {
+                selectSourceFile(nextPath)
+            }
+            true
+        } catch (error: IOException) {
+            reportFailure("Could not delete source entry", error)
+            false
+        } catch (error: SecurityException) {
+            reportFailure("Could not delete source entry", error)
+            false
+        } catch (error: IllegalArgumentException) {
+            reportFailure("Could not delete source entry", error)
+            false
+        }
+    }
+
     fun updateSource(source: String) {
-        _state.value = _state.value.copy(
-            source = source,
-            sourceDirty = source != savedSource,
+        val current = _state.value
+        val activePath = current.activeSourceFile
+        if (activePath.isEmpty()) return
+        _state.value = current.copy(
+            openSourceFiles = current.openSourceFiles.map { document ->
+                if (document.path == activePath) {
+                    document.copy(content = source, isDirty = source != savedSources[activePath])
+                } else {
+                    document
+                }
+            },
         )
     }
 
@@ -98,24 +263,13 @@ class IdeController(private val project: ProjectRepository) {
     fun save() {
         val current = _state.value
         val editor = spriteSheetEditor
-        if (!current.sourceLoaded && editor?.state?.value?.hasUnsavedChanges != true) {
+        if (!current.sourceDirty && editor?.state?.value?.hasUnsavedChanges != true) {
             _state.value = current.copy(status = "There are no loaded project files to save")
             return
         }
         scope.launch {
             var failed = false
-            if (current.sourceLoaded && current.sourceDirty) {
-                try {
-                    project.saveSource(current.source)
-                    savedSource = current.source
-                } catch (error: IOException) {
-                    failed = true
-                    reportFailure("Could not save source", error)
-                } catch (error: SecurityException) {
-                    failed = true
-                    reportFailure("Could not save source", error)
-                }
-            }
+            if (!saveSourceFiles(current.openSourceFiles)) failed = true
             if (editor?.state?.value?.hasUnsavedChanges == true) {
                 try {
                     editor.saveAssets()
@@ -131,12 +285,9 @@ class IdeController(private val project: ProjectRepository) {
                 }
             }
             if (!failed) {
-                _state.value = _state.value.copy(
-                    sourceDirty = _state.value.source != savedSource,
-                    status = "Saved project changes",
-                )
+                refreshSourceDirtyState("Saved project changes")
             } else {
-                _state.value = _state.value.copy(sourceDirty = _state.value.source != savedSource)
+                refreshSourceDirtyState()
             }
         }
     }
@@ -153,9 +304,14 @@ class IdeController(private val project: ProjectRepository) {
         scope.launch {
             var stagedSheet: java.nio.file.Path? = null
             try {
-                project.saveSource(current.source)
-                savedSource = current.source
-                _state.value = _state.value.copy(sourceDirty = _state.value.source != savedSource)
+                if (!saveSourceFiles(current.openSourceFiles)) {
+                    _state.value = _state.value.copy(
+                        isBuilding = false,
+                        status = "Could not save game source",
+                    )
+                    return@launch
+                }
+                refreshSourceDirtyState()
                 stagedSheet = spriteSheetEditor?.let {
                     Files.createTempFile("fantasykonsole-compose-sheet-", ".png").also(it::exportTo)
                 }
@@ -228,6 +384,36 @@ class IdeController(private val project: ProjectRepository) {
     private fun appendOutput(text: String) {
         val output = _state.value.output + text
         _state.value = _state.value.copy(output = output.takeLast(MAX_OUTPUT_LENGTH))
+    }
+
+    private fun saveSourceFiles(documents: List<SourceDocument>): Boolean {
+        var savedAll = true
+        documents.filter(SourceDocument::isDirty).forEach { document ->
+            try {
+                project.saveSource(document.path, document.content)
+                savedSources[document.path] = document.content
+            } catch (error: IOException) {
+                savedAll = false
+                reportFailure("Could not save ${document.path}", error)
+            } catch (error: SecurityException) {
+                savedAll = false
+                reportFailure("Could not save ${document.path}", error)
+            } catch (error: IllegalArgumentException) {
+                savedAll = false
+                reportFailure("Could not save ${document.path}", error)
+            }
+        }
+        return savedAll
+    }
+
+    private fun refreshSourceDirtyState(status: String? = null) {
+        val current = _state.value
+        _state.value = current.copy(
+            openSourceFiles = current.openSourceFiles.map { document ->
+                document.copy(isDirty = document.content != savedSources[document.path])
+            },
+            status = status ?: current.status,
+        )
     }
 
     private fun reportFailure(status: String, error: Exception) {

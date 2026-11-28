@@ -39,12 +39,17 @@ import ide.compose.domain.apiEntries
 fun ApiScreen(onInsertExample: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf(apiEntries.first()) }
+    var expandedGroups by remember {
+        mutableStateOf(apiEntries.map(ApiEntry::category).toSet())
+    }
     val filtered = remember(query) {
         apiEntries.filter { entry ->
             listOf(entry.category, entry.name, entry.signature, entry.description)
                 .any { it.contains(query, ignoreCase = true) }
         }
     }
+    val selectedEntry = apiEntries.firstOrNull { it == selected } ?: apiEntries.first()
+    val groups = filtered.groupBy(ApiEntry::category)
 
     BoxWithConstraints(
         Modifier.fillMaxSize()
@@ -56,18 +61,38 @@ fun ApiScreen(onInsertExample: (String) -> Unit) {
         if (narrowLayout) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ApiNavigation(
-                    query, { query = it }, filtered, selected,
+                    query, { query = it }, groups, selectedEntry, expandedGroups,
+                    { category ->
+                        expandedGroups = if (category in expandedGroups) {
+                            expandedGroups - category
+                        } else {
+                            expandedGroups + category
+                        }
+                    },
                     Modifier.fillMaxWidth().height(170.dp),
-                ) { selected = it }
-                ApiDetails(selected, onInsertExample, Modifier.weight(1f))
+                ) {
+                    selected = it
+                    expandedGroups = expandedGroups + it.category
+                }
+                ApiDetails(selectedEntry, onInsertExample, Modifier.weight(1f))
             }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ApiNavigation(
-                    query, { query = it }, filtered, selected,
+                    query, { query = it }, groups, selectedEntry, expandedGroups,
+                    { category ->
+                        expandedGroups = if (category in expandedGroups) {
+                            expandedGroups - category
+                        } else {
+                            expandedGroups + category
+                        }
+                    },
                     Modifier.width(250.dp).fillMaxHeight(),
-                ) { selected = it }
-                ApiDetails(selected, onInsertExample, Modifier.weight(1f))
+                ) {
+                    selected = it
+                    expandedGroups = expandedGroups + it.category
+                }
+                ApiDetails(selectedEntry, onInsertExample, Modifier.weight(1f))
             }
         }
     }
@@ -77,8 +102,10 @@ fun ApiScreen(onInsertExample: (String) -> Unit) {
 private fun ApiNavigation(
     query: String,
     onQueryChange: (String) -> Unit,
-    filtered: List<ApiEntry>,
+    groups: Map<String, List<ApiEntry>>,
     selected: ApiEntry,
+    expandedGroups: Set<String>,
+    onToggleGroup: (String) -> Unit,
     modifier: Modifier,
     onSelect: (ApiEntry) -> Unit,
 ) {
@@ -104,10 +131,54 @@ private fun ApiNavigation(
             )
             Spacer(Modifier.height(8.dp))
             LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                items(filtered) { entry ->
-                    ApiEntryRow(entry, selected == entry) { onSelect(entry) }
+                groups.forEach { (category, entries) ->
+                    item(key = "group-$category") {
+                        ApiGroupHeader(
+                            category = category,
+                            count = entries.size,
+                            expanded = category in expandedGroups || query.isNotBlank(),
+                            onClick = { onToggleGroup(category) },
+                        )
+                    }
+                    if (category in expandedGroups || query.isNotBlank()) {
+                        items(
+                            items = entries,
+                            key = { entry -> "entry-${entry.category}-${entry.name}" },
+                        ) { entry ->
+                            ApiEntryRow(entry, selected == entry) { onSelect(entry) }
+                        }
+                    }
                 }
             }
+    }
+}
+
+@Composable
+private fun ApiGroupHeader(
+    category: String,
+    count: Int,
+    expanded: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth()
+            .background(Color(0xFF1B2430), RoundedCornerShape(5.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (expanded) "▾" else "▸",
+            color = Color(0xFF8AB4F8),
+            fontSize = 11.sp,
+        )
+        Text(
+            category,
+            Modifier.weight(1f).padding(start = 7.dp),
+            color = Color(0xFFB5C0CD),
+            fontSize = 11.sp,
+        )
+        Text(count.toString(), color = Color(0xFF8492A3), fontSize = 10.sp)
     }
 }
 
@@ -152,6 +223,6 @@ private fun ApiEntryRow(entry: ApiEntry, selected: Boolean, onClick: () -> Unit)
             .padding(horizontal = 8.dp, vertical = 7.dp),
     ) {
         Text(entry.name, color = if (selected) Color(0xFF8AB4F8) else Color(0xFFD8DEE9), fontSize = 12.sp)
-        Text(entry.category, color = Color(0xFF8492A3), fontSize = 10.sp)
+        Text(entry.signature, color = Color(0xFF8492A3), fontSize = 10.sp)
     }
 }

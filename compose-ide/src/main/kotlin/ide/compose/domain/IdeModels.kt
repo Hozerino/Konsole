@@ -16,9 +16,10 @@ data class ApiEntry(
 
 data class IdeUiState(
     val screen: IdeScreen = IdeScreen.CODE,
-    val source: String = "",
-    val sourceLoaded: Boolean = false,
-    val sourceDirty: Boolean = false,
+    val sourceFiles: List<String> = emptyList(),
+    val openSourceFiles: List<SourceDocument> = emptyList(),
+    val activeSourceFile: String = "",
+    val projectTree: List<ProjectTreeNode> = emptyList(),
     val externalEditorEnabled: Boolean = false,
     val projectPath: String = "",
     val sourcePath: String = "",
@@ -27,6 +28,28 @@ data class IdeUiState(
     val status: String = "Loading project…",
     val output: String = "",
     val isBuilding: Boolean = false,
+) {
+    val activeSourceDocument: SourceDocument?
+        get() = openSourceFiles.find { it.path == activeSourceFile }
+    val source: String
+        get() = activeSourceDocument?.content.orEmpty()
+    val sourceLoaded: Boolean
+        get() = activeSourceDocument != null
+    val sourceDirty: Boolean
+        get() = openSourceFiles.any(SourceDocument::isDirty)
+}
+
+data class SourceDocument(
+    val path: String,
+    val content: String,
+    val isDirty: Boolean = false,
+)
+
+data class ProjectTreeNode(
+    val name: String,
+    val path: String,
+    val isDirectory: Boolean,
+    val children: List<ProjectTreeNode> = emptyList(),
 )
 
 val apiEntries = listOf(

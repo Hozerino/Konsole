@@ -1,0 +1,148 @@
+package ide.compose.infrastructure
+
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class ProjectRepositoryTest {
+    @Test
+    fun createsAndListsOnlyProjectKotlinSources() {
+        val root = Files.createTempDirectory("konsole-project")
+        try {
+            val gameSource = root.resolve("src/main/kotlin/game")
+            Files.createDirectories(gameSource)
+            Files.createDirectories(root.resolve("src/main/kotlin/game/entities"))
+            Files.createDirectories(root.resolve("src/main/resources"))
+            Files.createDirectories(root.resolve("assets/game"))
+            Files.createDirectories(root.resolve("libs"))
+            Files.writeString(gameSource.resolve("FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("src/main/kotlin/game/entities/Player.kt"), "package game.entities\n")
+            Files.writeString(root.resolve("src/main/resources/Secret.kt"), "not source")
+            Files.writeString(root.resolve("Outside.kt"), "not part of source root")
+            Files.writeString(root.resolve("assets/game/sprites.png"), "")
+            Files.writeString(root.resolve("libs/konsole.jar"), "")
+            Files.writeString(root.resolve("libs/notes.txt"), "not shown")
+
+            val repository = ProjectRepository.fromRoot(root)
+            assertEquals(
+                listOf(
+                    "src/main/kotlin/game/FakeGame.kt",
+                    "src/main/kotlin/game/entities/Player.kt",
+                ),
+                repository.sourceFiles(),
+            )
+
+            val newFile = repository.createSourceFile("World.kt")
+            assertEquals("src/main/kotlin/game/World.kt", newFile)
+            assertEquals("package game\n\n", repository.readSource(newFile))
+
+            val treePaths = repository.projectTree().flatMap(::flattenTreePaths)
+            assertTrue("src/main/kotlin/game/entities/Player.kt" in treePaths)
+            assertTrue("src/main/kotlin/game/World.kt" in treePaths)
+            assertTrue("assets/game/sprites.png" in treePaths)
+            assertTrue("libs/konsole.jar" in treePaths)
+            assertFalse("libs/notes.txt" in treePaths)
+            assertFalse("Outside.kt" in treePaths)
+            assertFalse("src/main/resources/Secret.kt" in treePaths)
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsInvalidNamesAndPathsOutsideKotlinSourceRoot() {
+        val root = Files.createTempDirectory("konsole-project-boundary")
+        try {
+            val gameSource = root.resolve("src/main/kotlin/game")
+            Files.createDirectories(gameSource)
+            Files.createDirectories(root.resolve("libs"))
+            Files.writeString(gameSource.resolve("FakeGame.kt"), "package game\n")
+
+            val repository = ProjectRepository.fromRoot(root)
+            assertFailsWith<IllegalArgumentException> {
+                repository.createSourceFile("../Escape.kt")
+            }
+            assertFailsWith<IllegalArgumentException> {
+                repository.readSource("build.gradle")
+            }
+            assertFalse(Files.exists(root.resolve("Escape.kt")))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun renamesAndDeletesGameSourcesAndFoldersButProtectsEntryPoint() {
+        val root = Files.createTempDirectory("konsole-project-actions")
+        try {
+            val gameSource = root.resolve("src/main/kotlin/game")
+            val nestedFolder = gameSource.resolve("entities")
+            Files.createDirectories(nestedFolder)
+            Files.createDirectories(root.resolve("libs"))
+            Files.writeString(gameSource.resolve("FakeGame.kt"), "package game\n")
+            Files.writeString(gameSource.resolve("Player.kt"), "package game\n")
+            Files.writeString(nestedFolder.resolve("Enemy.kt"), "package game\n")
+
+            val repository = ProjectRepository.fromRoot(root)
+            assertFailsWith<IllegalArgumentException> {
+                repository.renameSourceEntry("src/main/kotlin/game/FakeGame.kt", "Main.kt")
+            }
+            assertFailsWith<IllegalArgumentException> {
+                repository.deleteSourceEntry("src/main/kotlin/game")
+            }
+
+            val renamedFile = repository.renameSourceEntry(
+                "src/main/kotlin/game/Player.kt",
+                "Hero.kt",
+            )
+            assertEquals("src/main/kotlin/game/Hero.kt", renamedFile)
+            val renamedFolder = repository.renameSourceEntry(
+                "src/main/kotlin/game/entities",
+                "actors",
+            )
+            assertEquals("src/main/kotlin/game/actors", renamedFolder)
+            assertTrue(Files.exists(root.resolve("$renamedFolder/Enemy.kt")))
+
+            repository.deleteSourceEntry(renamedFolder)
+            repository.deleteSourceEntry(renamedFile)
+            assertFalse(Files.exists(root.resolve(renamedFolder)))
+            assertFalse(Files.exists(root.resolve(renamedFile)))
+            assertTrue(Files.exists(gameSource.resolve("FakeGame.kt")))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun keepsLegacyRepositoryPathsAndShowsItsGameAssets() {
+        val root = Files.createTempDirectory("konsole-legacy-project")
+        try {
+            val gameSource = root.resolve("core/src/main/kotlin/game")
+            val gameAssets = root.resolve("core/src/main/resources/game")
+            Files.createDirectories(gameSource)
+            Files.createDirectories(gameAssets)
+            Files.writeString(gameSource.resolve("FakeGame.kt"), "package game\n")
+            Files.writeString(gameAssets.resolve("sprites.png"), "")
+            Files.writeString(gameAssets.resolve("palette.txt"), "")
+
+            val repository = ProjectRepository.fromRoot(root)
+            assertFalse(repository.isJarBasedProject)
+            assertEquals(
+                listOf("core/src/main/kotlin/game/FakeGame.kt"),
+                repository.sourceFiles(),
+            )
+            val treePaths = repository.projectTree().flatMap(::flattenTreePaths)
+            assertTrue("core/src/main/resources/game/sprites.png" in treePaths)
+            assertTrue("core/src/main/resources/game/palette.txt" in treePaths)
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    private fun flattenTreePaths(
+        node: ide.compose.domain.ProjectTreeNode,
+    ): List<String> = listOf(node.path) + node.children.flatMap(::flattenTreePaths)
+}

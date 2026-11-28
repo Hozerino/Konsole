@@ -35,3 +35,43 @@ tasks.configureEach {
     workingDir = rootProject.projectDir
   }
 }
+
+def bundledProjectDirectory = layout.buildDirectory.dir("bundled-project")
+
+tasks.register("stageBundledProject", Sync) {
+  group = "application"
+  description = "Stages a starter project that uses the packaged core and runner JARs."
+  dependsOn(":konsole-runner:installDist")
+  into(bundledProjectDirectory)
+
+  from(rootProject.file("release/template"))
+  from(rootProject.file("gradle.properties"))
+  from(rootProject.file("gradlew"))
+  from(rootProject.file("gradlew.bat"))
+  from(rootProject.file("gradle")) {
+    into("gradle")
+  }
+  from(rootProject.file("assets")) {
+    into("assets")
+  }
+  from(rootProject.file("core/src/main/kotlin/game")) {
+    into("src/main/kotlin/game")
+  }
+  from(rootProject.file("core/src/main/resources/game")) {
+    into("assets/game")
+  }
+  from(rootProject.file("konsole-runner/build/install/Konsole/lib")) {
+    into("libs")
+  }
+}
+
+tasks.register("runWithBundledJars", JavaExec) {
+  group = "application"
+  description = "Runs the Compose IDE against a staged project that uses the packaged JARs."
+  dependsOn(tasks.named("classes"), tasks.named("stageBundledProject"))
+  classpath = sourceSets.main.runtimeClasspath
+  mainClass.set("ide.compose.IdeLauncherKt")
+  workingDir = rootProject.projectDir
+  systemProperty("konsole.projectDir", bundledProjectDirectory.get().asFile.absolutePath)
+  systemProperty("konsole.gradleUserHome", gradle.gradleUserHomeDir.absolutePath)
+}
