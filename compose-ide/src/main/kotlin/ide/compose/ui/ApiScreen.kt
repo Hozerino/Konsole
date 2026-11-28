@@ -1,0 +1,157 @@
+package ide.compose.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ide.compose.domain.ApiEntry
+import ide.compose.domain.apiEntries
+
+@Composable
+fun ApiScreen(onInsertExample: (String) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    var selected by remember { mutableStateOf(apiEntries.first()) }
+    val filtered = remember(query) {
+        apiEntries.filter { entry ->
+            listOf(entry.category, entry.name, entry.signature, entry.description)
+                .any { it.contains(query, ignoreCase = true) }
+        }
+    }
+
+    BoxWithConstraints(
+        Modifier.fillMaxSize()
+            .background(Color(0xFF151B23), RoundedCornerShape(8.dp))
+            .border(1.dp, Color(0xFF354354), RoundedCornerShape(8.dp))
+            .padding(8.dp),
+    ) {
+        val narrowLayout = maxWidth < 700.dp
+        if (narrowLayout) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ApiNavigation(
+                    query, { query = it }, filtered, selected,
+                    Modifier.fillMaxWidth().height(170.dp),
+                ) { selected = it }
+                ApiDetails(selected, onInsertExample, Modifier.weight(1f))
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ApiNavigation(
+                    query, { query = it }, filtered, selected,
+                    Modifier.width(250.dp).fillMaxHeight(),
+                ) { selected = it }
+                ApiDetails(selected, onInsertExample, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ApiNavigation(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    filtered: List<ApiEntry>,
+    selected: ApiEntry,
+    modifier: Modifier,
+    onSelect: (ApiEntry) -> Unit,
+) {
+    Column(
+        modifier
+                .background(Color(0xFF111820), RoundedCornerShape(6.dp))
+                .padding(8.dp),
+    ) {
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                modifier = Modifier.fillMaxWidth()
+                    .background(Color(0xFF1B2430), RoundedCornerShape(5.dp))
+                    .padding(9.dp),
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(color = Color(0xFFD8DEE9), fontSize = 12.sp),
+                decorationBox = { inner ->
+                    Box {
+                        if (query.isEmpty()) Text("Search API…", color = Color(0xFF8492A3), fontSize = 12.sp)
+                        inner()
+                    }
+                },
+            )
+            Spacer(Modifier.height(8.dp))
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                items(filtered) { entry ->
+                    ApiEntryRow(entry, selected == entry) { onSelect(entry) }
+                }
+            }
+    }
+}
+
+@Composable
+private fun ApiDetails(
+    selected: ApiEntry,
+    onInsertExample: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier.fillMaxWidth().fillMaxHeight()
+                .background(Color(0xFF111820), RoundedCornerShape(6.dp))
+                .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+            Text(selected.name, color = Color(0xFFD8DEE9), fontSize = 18.sp)
+            Text(selected.signature, color = Color(0xFF8AB4F8), fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+            Text(selected.description, color = Color(0xFFB5C0CD), fontSize = 13.sp, lineHeight = 19.sp)
+            Text("Example", color = Color(0xFF9AA7B7), fontSize = 11.sp)
+            Text(
+                selected.example,
+                Modifier.fillMaxWidth().weight(1f)
+                    .background(Color(0xFF151B23), RoundedCornerShape(5.dp))
+                    .padding(10.dp),
+                color = Color(0xFFD8DEE9),
+                fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+            )
+            Button(onClick = { onInsertExample(selected.example) }) {
+                Text("Insert example into Code")
+            }
+    }
+}
+
+@Composable
+private fun ApiEntryRow(entry: ApiEntry, selected: Boolean, onClick: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth()
+            .background(if (selected) Color(0xFF27384A) else Color.Transparent, RoundedCornerShape(5.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+    ) {
+        Text(entry.name, color = if (selected) Color(0xFF8AB4F8) else Color(0xFFD8DEE9), fontSize = 12.sp)
+        Text(entry.category, color = Color(0xFF8492A3), fontSize = 10.sp)
+    }
+}

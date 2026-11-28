@@ -1,6 +1,8 @@
 pluginManagement {
     plugins {
         id 'org.jetbrains.kotlin.jvm' version '2.4.21'
+        id 'org.jetbrains.kotlin.plugin.compose' version '2.4.21'
+        id 'org.jetbrains.compose' version '1.12.2'
     }
 }
 plugins {
@@ -10,4 +12,4 @@ plugins {
 // A list of which subprojects to load as part of the same larger project.
 // You can remove Strings from the list and reload the Gradle project
 // if you want to temporarily disable a subproject.
-include 'core', 'lwjgl3', 'ide'
+include 'core', 'lwjgl3', 'ide', 'compose-ide'

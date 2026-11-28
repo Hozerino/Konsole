@@ -180,6 +180,25 @@ selecting a project root. For example, the packaged launcher uses this to open
 its bundled `projects/Starter` project. The editor currently expects the
 starter project's `FakeGame.kt` path and Gradle task structure.
 
+## Compose Desktop IDE port
+
+The Compose Desktop port is being developed alongside the LibGDX prototype so
+the current editor remains usable during migration. It starts with the same
+Code, Spritesheet, and API screens, a responsive layout, editable source,
+project saving, and the Gradle Compile & Run loop. Run it from the repository
+root with:
+
+```powershell
+.\gradlew.bat :compose-ide:run
+```
+
+The Compose spritesheet tab supports pencil, fill, line, circle, and rectangular
+selection tools; palette editing; wheel zoom; space or middle-button panning;
+and Ctrl+Z/Y, Ctrl+X/C/V, Delete, and Escape shortcuts. **Save** persists its
+PNG and palette, while **Compile & Run** stages the current in-memory sheet
+without requiring an asset save. Release generation and the existing richer
+LibGDX spritesheet workflow remain available in the original IDE.
+
 ## Portable Windows release
 
 `release/build-release.ps1` builds a Windows x64 folder and ZIP containing the

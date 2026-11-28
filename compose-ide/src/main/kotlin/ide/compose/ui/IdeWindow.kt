@@ -1,0 +1,200 @@
+package ide.compose.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ide.compose.application.IdeController
+import ide.compose.domain.IdeScreen
+import ide.compose.domain.IdeUiState
+
+private val SurfaceColor = Color(0xFF10151C)
+private val PanelColor = Color(0xFF151B23)
+private val BorderColor = Color(0xFF354354)
+private val TextColor = Color(0xFFD8DEE9)
+private val AccentColor = Color(0xFF8AB4F8)
+
+@Composable
+fun IdeWindow(controller: IdeController) {
+    val state by controller.state.collectAsState()
+    val spriteEditor = controller.spriteSheetEditor
+    val spriteState = if (spriteEditor != null) spriteEditor.state.collectAsState().value else null
+    val hasUnsavedSprites = spriteState?.hasUnsavedChanges == true
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            background = SurfaceColor,
+            surface = PanelColor,
+            primary = AccentColor,
+            onBackground = TextColor,
+            onSurface = TextColor,
+        ),
+    ) {
+        Surface(Modifier.fillMaxSize(), color = SurfaceColor) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val wideLayout = maxWidth >= 900.dp
+                Column(Modifier.fillMaxSize().padding(if (wideLayout) 14.dp else 8.dp)) {
+                    Header(state, controller, wideLayout, hasUnsavedSprites)
+                    Spacer(Modifier.height(8.dp))
+                    Navigation(state, controller, wideLayout)
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        when (state.screen) {
+                            IdeScreen.CODE -> CodeScreen(state, controller::updateSource)
+                            IdeScreen.SPRITESHEET -> SpritesheetScreen(spriteEditor, state.spritesheetError)
+                            IdeScreen.API -> ApiScreen(controller::insertExample)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    BuildOutput(state, wideLayout)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header(
+    state: IdeUiState,
+    controller: IdeController,
+    wideLayout: Boolean,
+    hasUnsavedSprites: Boolean,
+) {
+    Column(
+        Modifier.fillMaxWidth()
+            .background(PanelColor, RoundedCornerShape(8.dp))
+            .border(1.dp, BorderColor, RoundedCornerShape(8.dp))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("KONSOLE", fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                Text("Fantasy console IDE", color = Color(0xFF9AA7B7), fontSize = 11.sp)
+            }
+            Text(
+                state.status,
+                Modifier.weight(if (wideLayout) 2f else 1f, fill = false),
+                color = if (state.sourceDirty) Color(0xFFE6B566) else Color(0xFF9AA7B7),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontSize = 12.sp,
+            )
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedButton(
+                onClick = controller::save,
+                enabled = (state.sourceLoaded && state.sourceDirty) || hasUnsavedSprites,
+            ) {
+                Text("Save")
+            }
+            Button(
+                onClick = controller::compileAndRun,
+                enabled = state.sourceLoaded && !state.isBuilding,
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF365D48)),
+            ) {
+                Text(if (state.isBuilding) "Running…" else "Compile & Run")
+            }
+            OutlinedButton(onClick = controller::stop, enabled = state.isBuilding) {
+                Text("Stop")
+            }
+            if (wideLayout) {
+                Spacer(Modifier.weight(1f))
+                Text(
+                    state.sourcePath,
+                    color = Color(0xFF8492A3),
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Navigation(state: IdeUiState, controller: IdeController, wideLayout: Boolean) {
+    Row(
+        Modifier.fillMaxWidth()
+            .background(PanelColor, RoundedCornerShape(8.dp))
+            .border(1.dp, BorderColor, RoundedCornerShape(8.dp))
+            .horizontalScroll(rememberScrollState())
+            .padding(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        IdeScreen.entries.forEach { screen ->
+            val selected = state.screen == screen
+            Box(
+                Modifier.background(
+                    if (selected) Color(0xFF27384A) else Color.Transparent,
+                    RoundedCornerShape(6.dp),
+                ).clickable { controller.selectScreen(screen) }
+                    .padding(horizontal = if (wideLayout) 18.dp else 14.dp, vertical = 9.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    screen.label,
+                    color = if (selected) AccentColor else Color(0xFFA9B6C5),
+                    fontSize = 13.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BuildOutput(state: IdeUiState, wideLayout: Boolean) {
+    Column(
+        Modifier.fillMaxWidth()
+            .height(if (wideLayout) 150.dp else 120.dp)
+            .background(PanelColor, RoundedCornerShape(8.dp))
+            .border(1.dp, BorderColor, RoundedCornerShape(8.dp))
+            .padding(9.dp),
+    ) {
+        Text("BUILD OUTPUT", color = Color(0xFF9AA7B7), fontSize = 11.sp)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            state.output.ifEmpty { "Build and Gradle messages will appear here." },
+            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+            color = TextColor,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+        )
+    }
+}
