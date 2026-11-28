@@ -1,97 +1,162 @@
-# Konsole
+# FantasyKonsole
 
-A [libGDX](https://libgdx.com/) project generated with [gdx-liftoff](https://github.com/libgdx/gdx-liftoff).
+FantasyKonsole is an early-stage fantasy console: a small, approachable game
+engine and creation environment inspired by tools such as PICO-8. The goal is
+to let a developer focus on a little game—its code, pixel art, and game feel—
+instead of having to assemble a full game-engine project by hand.
 
-## Architecture
+The project is organized around three pieces:
 
-The project is split so that game code never touches libGDX:
+- **`core`** contains the small Kotlin game API and software framebuffer. It
+  has no LibGDX dependency, so the game-facing drawing and input model stays
+  simple and portable.
+- **`lwjgl3`** is the LibGDX desktop runtime. It runs a game, translates
+  keyboard input, loads the sprite PNG, and presents the framebuffer in a
+  window.
+- **`ide`** is a LibGDX-based IDE prototype. It edits the sample game, starts
+  the Gradle build/run loop, and displays its output.
 
-- `core` is pure Kotlin. `Framebuffer` is a low-resolution RGBA8888 pixel matrix, and `Graphics` provides the drawing primitives (`cls`, `dot`, `line`, `circle`, `rect`). All drawing only changes pixels in that matrix.
-- `lwjgl3` is the libGDX desktop backend. It runs the fixed-step loop, maps the keyboard to console buttons, and uploads the framebuffer to a nearest-neighbour texture that is scaled to the window.
+The intended creation loop is: edit game code and pixel assets in a friendly
+studio, press **Compile & Run**, see the game, read errors in the same place,
+and iterate. The current IDE is an initial working prototype tied to the
+included starter game; it is not yet a general project manager or a full-featured
+Kotlin editor.
 
-A game implements `konsole.Game`:
+## How the mini-engine works
+
+A game implements `konsole.Game` with three entry points:
 
 ```kotlin
 class MyGame : Game {
     override fun initialize(graphics: Graphics) = Unit
-    override fun update(input: Input) = Unit
+
+    override fun update(input: Input) {
+        // Change game state in response to input.
+    }
+
     override fun draw(graphics: Graphics) {
         graphics.cls(Colors.BLACK)
-        graphics.dot(10, 10, Colors.RED)
+        graphics.dot(10, 10, Colors.WHITE)
     }
 }
 ```
 
-The framebuffer uses a bottom-left origin, so `y` grows upwards.
+The desktop runtime currently creates a **64×64** logical screen and advances
+`update` at a fixed **60 updates per second**. It calls `draw` each rendered
+frame. `Input` exposes console-style buttons; the desktop implementation maps
+them to keyboard keys. `Graphics` supplies pixel operations such as clearing
+the screen, drawing a pixel, line, circle, rectangle, and sprite.
 
-## Sprite sheets
+The game API writes to a CPU-side framebuffer rather than calling LibGDX
+directly. The desktop backend uploads changed pixels to a LibGDX texture with
+nearest-neighbour filtering and scales that texture to the window, keeping the
+low-resolution pixel-art look crisp.
 
-Place game PNG assets in `core/src/main/resources/game`, next to the game module.
-The desktop backend loads `game/sprites.png` as an 8x8-tile sheet and passes its
-pixels to the platform-independent `Graphics` API. Sprite numbers count
-left-to-right and top-to-bottom, like PICO-8; transparent pixels do not
-overwrite the screen.
+## Framebuffer
 
-```kotlin
-graphics.spr(0, x, y)                 // one 8x8 sprite
-graphics.spr(4, x, y, width = 2)      // two adjacent tiles
+`konsole.Framebuffer` is a width-by-height matrix backed by an `IntArray` of
+RGBA8888 pixels. Its origin is the bottom-left: `(0, 0)` is the lower-left
+pixel, and `y` increases upwards. Out-of-bounds pixel reads return transparent
+and writes are clipped.
+
+Drawing primitives update the framebuffer. A monotonically increasing
+`revision` changes when its contents change; the LibGDX renderer compares this
+revision to the last uploaded one and skips texture uploads when the frame has
+not changed. Before upload, the framebuffer can write pixels to an
+`IntBuffer`, optionally reversing row order to match LibGDX's image pipeline.
+
+Colors are RGBA8888 integer values provided by `konsole.Colors` and its `rgb`
+and `rgba` helpers. The current framebuffer stores full RGBA colors: the
+fantasy-console palette is a visual/design direction, not currently a hard
+runtime restriction.
+
+## Sprite sheet
+
+Game art is a PNG resource next to the game code:
+
+```text
+core/src/main/resources/game/sprites.png
 ```
 
-`FakeGame` uses sprite 0 from the sample sheet at
-`core/src/main/resources/game/sprites.png`. To use a different PNG or tile size,
-change the `SpriteSheetLoader.load` call in the desktop backend.
+The desktop-side `SpriteSheetLoader` decodes that PNG with LibGDX's `Pixmap`,
+converts it into platform-independent RGBA pixel data, and disposes the
+temporary Pixmap. The `core` `SpriteSheet` owns a copy of those pixels and
+draws tiles into the framebuffer; core game code never needs to know about
+LibGDX image classes.
+
+The sample sheet is **32×16 pixels**, arranged as eight **8×8** sprites. Sprite
+indices count left-to-right, then top-to-bottom, matching the familiar
+fantasy-console sheet layout. Screen coordinates still use the framebuffer's
+bottom-left origin. Transparent source pixels leave the destination unchanged.
+`SpriteSheet` also supports drawing a rectangular group of adjacent tiles and
+horizontal or vertical flips.
+
+```kotlin
+graphics.spr(0, x, y)                         // one 8×8 sprite
+graphics.spr(4, x, y, width = 2)              // two adjacent tiles
+graphics.spr(0, x, y, flipX = true)           // horizontal flip
+```
+
+`FakeGame` uses sprite 0 as its player. The sheet currently uses ordinary PNG
+RGBA colors; no indexed-palette conversion or palette-size enforcement is
+applied.
 
 ## IDE prototype
 
-Run `gradlew.bat :ide:run` on Windows or `./gradlew :ide:run` on macOS/Linux to
-open the LibGDX-based IDE prototype. It edits
-`core/src/main/kotlin/game/FakeGame.kt`; **Save** writes the file and
-**Compile & Run** invokes `:lwjgl3:run`, showing Gradle/compiler output in the
-IDE and opening the game in its own window. **Stop** closes the running game.
-This first prototype is intentionally wired to the included sample game.
+The IDE uses LibGDX and VisUI for its desktop window and controls. It opens the
+starter project's `core/src/main/kotlin/game/FakeGame.kt` in a text area and
+provides:
 
-## Building a portable Windows release
+- A **Code** tab with a persistent editor scrollbar.
+- A **Spritesheet** tab showing the project's PNG as one enlarged sheet, with
+  8×8 tile boundaries overlaid. It has a colour palette on the right and
+  pencil, bucket-fill, line, and circle tools. The mouse wheel zooms, and
+  holding **Space** while dragging pans the sheet.
+- A shared **Build output** panel below the editor tabs.
+- **Save** to write the editor contents and any spritesheet changes back to
+  their files.
+- **Compile & Run** to launch the project's `:lwjgl3:run` Gradle task. The game
+  opens in its own window, while Gradle/compiler output appears in the IDE.
+- **Stop** to stop the running game process.
 
-The Windows release bundle includes the IDE, a Java 17 JDK, the Gradle wrapper
-distribution and warmed dependency caches, and a starter game project. Build it
-from PowerShell on a Windows machine with:
+At startup, the IDE also begins `:lwjgl3:compileKotlin` in the background so
+Gradle can configure the project and compile while the developer is editing.
+If **Compile & Run** is pressed before this warm-up completes, the request is
+queued and the game starts after warm-up finishes. The Gradle daemon remains
+enabled so later builds can reuse it.
+
+For development, run from the repository root:
+
+```powershell
+.\gradlew.bat :ide:run
+```
+
+On macOS or Linux:
+
+```sh
+./gradlew :ide:run
+```
+
+The prototype accepts an optional `konsole.projectDir` JVM property for
+selecting a project root. For example, the packaged launcher uses this to open
+its bundled `projects/Starter` project. The editor currently expects the
+starter project's `FakeGame.kt` path and Gradle task structure.
+
+## Portable Windows release
+
+`release/build-release.ps1` builds a Windows x64 folder and ZIP containing the
+IDE, a Java 17 JDK, Gradle and its warmed dependency cache, and a starter game
+project. Build it on Windows from PowerShell with an extracted 64-bit JDK 17:
 
 ```powershell
 .\release\build-release.ps1 -JdkPath "C:\path\to\jdk-17"
 ```
 
-The script builds and tests the project, verifies the starter project can
-compile offline, then creates a folder and ZIP under `release`. The JDK path
-must point to an extracted 64-bit Java 17 JDK. Users launch `launch-studio.bat`;
-they do not need to install Java or Gradle or download build dependencies. The
-first release script targets Windows x64 only. Review
-`release/THIRD-PARTY-NOTICES.txt` and all bundled dependency licenses before
-redistributing a release.
+The script builds and tests the project, then verifies the starter game's
+compile and runtime distribution in offline mode. The resulting bundle is
+written under `release/`; developers launch it with `launch-studio.bat` and do
+not need to install Java or Gradle or download build dependencies. This release
+script currently targets Windows x64 only.
 
-## Platforms
-
-- `core`: Platform-independent game logic and the pixel framebuffer.
-- `lwjgl3`: Primary desktop platform using LWJGL3; was called 'desktop' in older docs.
-
-## Gradle
-
-This project uses [Gradle](https://gradle.org/) to manage dependencies.
-The Gradle wrapper was included, so you can run Gradle tasks using `gradlew.bat` or `./gradlew` commands.
-Useful Gradle tasks and flags:
-
-- `--continue`: when using this flag, errors will not stop the tasks from running.
-- `--daemon`: thanks to this flag, Gradle daemon will be used to run chosen tasks.
-- `--offline`: when using this flag, cached dependency archives will be used.
-- `--refresh-dependencies`: this flag forces validation of all dependencies. Useful for snapshot versions.
-- `build`: builds sources and archives of every project.
-- `cleanEclipse`: removes Eclipse project data.
-- `cleanIdea`: removes IntelliJ project data.
-- `clean`: removes `build` folders, which store compiled classes and built archives.
-- `eclipse`: generates Eclipse project data.
-- `idea`: generates IntelliJ project data.
-- `lwjgl3:jar`: builds application's runnable jar, which can be found at `lwjgl3/build/libs`.
-- `lwjgl3:run`: starts the application.
-- `test`: runs unit tests (if any).
-
-Note that most tasks that are not specific to a single project can be run with `name:` prefix, where the `name` should be replaced with the ID of a specific project.
-For example, `core:clean` removes `build` folder only from the `core` project.
+Review `release/THIRD-PARTY-NOTICES.txt` and all bundled dependency licenses
+before redistributing a release.

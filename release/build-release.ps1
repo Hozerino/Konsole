@@ -139,6 +139,9 @@ try {
     Remove-Item -LiteralPath (Join-Path $templateRoot "build") -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath (Join-Path $templateRoot "core\build") -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath (Join-Path $templateRoot "lwjgl3\build") -Recurse -Force -ErrorAction SilentlyContinue
+    foreach ($transientGradleDirectory in @("daemon", "kotlin-profile", ".tmp")) {
+        Remove-Item -LiteralPath (Join-Path $bundledGradleHome $transientGradleDirectory) -Recurse -Force -ErrorAction SilentlyContinue
+    }
 
     New-Item -ItemType Directory -Path (Split-Path $OutputDirectory -Parent) -Force | Out-Null
     Move-Item -LiteralPath $bundleRoot -Destination $OutputDirectory
