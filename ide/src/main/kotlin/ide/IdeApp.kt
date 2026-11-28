@@ -57,6 +57,7 @@ class IdeApp : ApplicationAdapter() {
     private val uiTextures = mutableListOf<Texture>()
     private var editorPreferredRows = 0
     private var paletteDirty = false
+    private var stagedSpritesheetPath: Path? = null
     private var warmupProcess: Process? = null
     private var gameProcess: Process? = null
     private var runQueued = false
@@ -388,7 +389,7 @@ class IdeApp : ApplicationAdapter() {
                 paletteColors.size <= 1
     }
 
-    private fun saveAll(): Boolean {
+    private fun saveAll(saveProjectAssets: Boolean = true): Boolean {
         var saved = true
         var sheetSaved = false
         try {
@@ -399,16 +400,18 @@ class IdeApp : ApplicationAdapter() {
             saved = false
         }
 
-        val sheetError = spriteEditor.save()
-        if (sheetError != null) {
-            status.setText("Could not save spritesheet")
-            appendOutput("Spritesheet save failed: ${sheetError.message}\n")
-            saved = false
-        } else {
-            sheetSaved = true
+        if (saveProjectAssets) {
+            val sheetError = spriteEditor.save()
+            if (sheetError != null) {
+                status.setText("Could not save spritesheet")
+                appendOutput("Spritesheet save failed: ${sheetError.message}\n")
+                saved = false
+            } else {
+                sheetSaved = true
+            }
         }
 
-        if (paletteDirty) {
+        if (saveProjectAssets && paletteDirty) {
             try {
                 PaletteStore.save(palettePath, paletteColors)
                 paletteDirty = false
@@ -421,8 +424,13 @@ class IdeApp : ApplicationAdapter() {
 
         if (saved) {
             status.setText(
-                if (sheetSaved) "Saved ${sourcePath.fileName}, ${sheetPath.fileName}, and palette"
-                else "Saved ${sourcePath.fileName} and palette"
+                when {
+                    sheetSaved -> "Saved ${sourcePath.fileName}, ${sheetPath.fileName}, and palette"
+                    saveProjectAssets -> "Saved ${sourcePath.fileName} and palette"
+                    spriteEditor.isDirty || paletteDirty ->
+                        "Saved ${sourcePath.fileName}; spritesheet and palette changes remain staged"
+                    else -> "Saved ${sourcePath.fileName} and palette"
+                }
             )
         }
         return saved
@@ -430,7 +438,7 @@ class IdeApp : ApplicationAdapter() {
 
     private fun compileAndRun() {
         if (gameProcess != null || runQueued) return
-        if (!saveAll()) return
+        if (!saveAll(saveProjectAssets = false)) return
 
         if (warmupProcess != null) {
             runQueued = true
@@ -468,11 +476,33 @@ class IdeApp : ApplicationAdapter() {
     }
 
     private fun launchGame() {
-        if (!saveAll()) {
+        if (!saveAll(saveProjectAssets = false)) {
             runButton.isDisabled = false
             return
         }
+        val stagedSheet = try {
+            Files.createTempFile("fantasykonsole-staged-spritesheet-", ".png")
+        } catch (error: Exception) {
+            status.setText("Could not stage spritesheet")
+            appendOutput("Could not create staged spritesheet: ${error.message}\n")
+            runButton.isDisabled = false
+            return
+        }
+        val sheetError = spriteEditor.exportTo(Gdx.files.absolute(stagedSheet.toString()))
+        if (sheetError != null) {
+            try {
+                Files.deleteIfExists(stagedSheet)
+            } catch (cleanupError: Exception) {
+                appendOutput("Could not remove temporary spritesheet: ${cleanupError.message}\n")
+            }
+            status.setText("Could not stage spritesheet")
+            appendOutput("Could not stage spritesheet: ${sheetError.message}\n")
+            runButton.isDisabled = false
+            return
+        }
+        stagedSpritesheetPath = stagedSheet
         output.text = "Starting Gradle: compile and run game...\n"
+        appendOutput("Using the current editor spritesheet for this run; Save to persist it.\n")
         status.setText("Building and launching...")
         runButton.isDisabled = true
         stopButton.isDisabled = false
@@ -480,8 +510,10 @@ class IdeApp : ApplicationAdapter() {
         startGradle(
             task = ":lwjgl3:run",
             processName = "konsole-gradle-run",
+            environment = mapOf("KONSOLE_SPRITESHEET" to stagedSheet.toString()),
             onStarted = { gameProcess = it },
             onFinished = { process, exitCode ->
+                deleteStagedSpritesheet()
                 if (gameProcess === process) {
                     gameProcess = null
                     runButton.isDisabled = false
@@ -495,6 +527,7 @@ class IdeApp : ApplicationAdapter() {
     private fun startGradle(
         task: String,
         processName: String,
+        environment: Map<String, String> = emptyMap(),
         onStarted: (Process?) -> Unit,
         onFinished: (Process?, Int) -> Unit
     ) {
@@ -510,6 +543,7 @@ class IdeApp : ApplicationAdapter() {
             val processBuilder = ProcessBuilder(command)
                 .directory(projectRoot.toFile())
                 .redirectErrorStream(true)
+            processBuilder.environment().putAll(environment)
             System.getProperty("konsole.gradleUserHome")?.let {
                 processBuilder.environment()["GRADLE_USER_HOME"] = it
             }
@@ -547,6 +581,16 @@ class IdeApp : ApplicationAdapter() {
         process.toHandle().descendants().forEach { child -> child.destroy() }
         process.destroy()
         stopButton.isDisabled = true
+    }
+
+    private fun deleteStagedSpritesheet() {
+        val path = stagedSpritesheetPath ?: return
+        stagedSpritesheetPath = null
+        try {
+            Files.deleteIfExists(path)
+        } catch (error: Exception) {
+            appendOutput("Could not remove temporary spritesheet: ${error.message}\n")
+        }
     }
 
     private fun appendOutput(text: String) {
@@ -651,6 +695,7 @@ class IdeApp : ApplicationAdapter() {
             process.toHandle().descendants().forEach { child -> child.destroy() }
             process.destroy()
         }
+        deleteStagedSpritesheet()
         if (::spriteEditor.isInitialized) spriteEditor.dispose()
         if (::palettePixel.isInitialized) palettePixel.dispose()
         stage.dispose()

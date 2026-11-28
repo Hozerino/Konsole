@@ -151,6 +151,10 @@ class SpriteSheetEditor(
                         }
                     }
                 }
+                if (keycode == Input.Keys.DEL || keycode == Input.Keys.FORWARD_DEL) {
+                    deleteSelection()
+                    return true
+                }
                 if (keycode == Input.Keys.ESCAPE && pasteMode) {
                     pasteMode = false
                     return true
@@ -301,14 +305,20 @@ class SpriteSheetEditor(
         allowedColors = colors.toSet()
     }
 
-    /** Writes the edited sheet back to disk. Returns null on success. */
-    fun save(): Exception? {
+    /** Writes the edited sheet without changing the saved/dirty state. */
+    fun exportTo(file: FileHandle): Exception? {
         return try {
-            PixmapIO.writePNG(sheetFile, pixmap)
-            isDirty = false
+            PixmapIO.writePNG(file, pixmap)
             null
         } catch (error: Exception) {
             error
+        }
+    }
+
+    /** Writes the edited sheet back to its project file. Returns null on success. */
+    fun save(): Exception? {
+        return exportTo(sheetFile).also { error ->
+            if (error == null) isDirty = false
         }
     }
 
@@ -613,6 +623,11 @@ class SpriteSheetEditor(
     private fun cutSelection() {
         val selection = currentSelection() ?: return
         copySelection()
+        deleteSelection()
+    }
+
+    private fun deleteSelection() {
+        val selection = currentSelection() ?: return
         performEdit {
             for (y in 0 until selection.height) {
                 for (x in 0 until selection.width) {
@@ -620,6 +635,8 @@ class SpriteSheetEditor(
                 }
             }
         }
+        selectionStart = null
+        selectionEnd = null
     }
 
     private fun pasteSelection() {

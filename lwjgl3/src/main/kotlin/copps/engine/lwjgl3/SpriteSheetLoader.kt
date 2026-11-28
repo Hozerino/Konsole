@@ -7,7 +7,12 @@ import konsole.SpriteSheet
 /** Loads a PNG asset into platform-independent RGBA8888 sprite data. */
 object SpriteSheetLoader {
     fun load(path: String, tileWidth: Int = 8, tileHeight: Int = 8): SpriteSheet {
-        val pixmap = Pixmap(Gdx.files.classpath(path))
+        val stagedPath = System.getProperty("konsole.spritesheet")
+        val pixmap = if (stagedPath == null) {
+            Pixmap(Gdx.files.classpath(path))
+        } else {
+            Pixmap(Gdx.files.absolute(stagedPath))
+        }
         try {
             val pixels = IntArray(pixmap.width * pixmap.height)
             for (y in 0 until pixmap.height) {

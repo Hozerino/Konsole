@@ -109,8 +109,8 @@ hex color per line. A new palette starts with the PICO-8 colors defined in
 `konsole.Colors.PICO8_PALETTE`; colors already present in the sheet are added
 automatically. In the editor, add colors with `RRGGBB` or `RRGGBBAA`, remove
 unused colors, and paint only with palette colors (transparent remains
-available as an eraser). **Save** persists palette changes. The named
-`Colors` constants remain convenient colors for game code; the project
+available as an eraser). **Save** persists spritesheet and palette changes. The
+named `Colors` constants remain convenient colors for game code; the project
 palette is an editable art constraint and does not rewrite those constants.
 
 ## IDE prototype
@@ -125,14 +125,17 @@ provides:
   the right and pencil, bucket-fill, line, and circle tools. The pixel under
   the pointer is outlined in white, and its pixel and 8×8 tile coordinates
   are shown. The mouse wheel zooms, and holding **Space** while dragging pans
-  the sheet. The **Select** tool supports rectangular selection and
-  **Ctrl+X/C/V** cut, copy, and paste; **Ctrl+Z/Y** undo and redo up to 10
-  editing steps.
+  the sheet. The **Select** tool supports rectangular selection,
+  **Ctrl+X/C/V** cut, copy, and paste, and **Delete** to clear a selection;
+  **Ctrl+Z/Y** undo and redo up to 10 editing steps.
 - A shared **Build output** panel below the editor tabs.
-- **Save** to write the editor contents and any spritesheet changes back to
-  their files.
-- **Compile & Run** to launch the project's `:lwjgl3:run` Gradle task. The game
-  opens in its own window, while Gradle/compiler output appears in the IDE.
+- **Save** to write the editor contents, spritesheet changes, and any palette
+  changes back to their files.
+- **Compile & Run** to save source changes and launch the project's
+  `:lwjgl3:run` Gradle task using the spritesheet currently shown in the editor.
+  The current spritesheet and palette edits remain staged and do not overwrite
+  project files; **Save** persists them. The game opens in its own window,
+  while Gradle/compiler output appears in the IDE.
 - **Stop** to stop the running game process.
 
 At startup, the IDE also begins `:lwjgl3:compileKotlin` in the background so

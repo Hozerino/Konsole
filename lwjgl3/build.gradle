@@ -91,6 +91,8 @@ def os = System.properties['os.name'].toLowerCase(Locale.ROOT)
 
 run {
   workingDir = rootProject.file('assets').path
+  def stagedSpritesheet = System.getenv('KONSOLE_SPRITESHEET')
+  if (stagedSpritesheet) systemProperty 'konsole.spritesheet', stagedSpritesheet
 // You can uncomment the next line if your IDE claims a build failure even when the app closed properly.
   //setIgnoreExitValue(true)
 // This export helps LWJGL3 on recent JDKs and is also supported by JDK 11.
