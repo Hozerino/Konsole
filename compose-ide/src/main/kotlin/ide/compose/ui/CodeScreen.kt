@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.clickable
@@ -39,20 +40,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import ide.compose.domain.IdeUiState
 import ide.compose.domain.ProjectTreeNode
 
-private val EditorBackground = androidx.compose.ui.graphics.Color(0xFF111820)
-private val EditorText = androidx.compose.ui.graphics.Color(0xFFD8DEE9)
+private val EditorBackground = StudioTheme.EditorBackground
+private val EditorText = StudioTheme.Text
 
 @Composable
 fun CodeScreen(
@@ -86,7 +97,7 @@ fun CodeScreen(
     Column(
         Modifier.fillMaxSize()
             .background(EditorBackground, RoundedCornerShape(8.dp))
-            .border(1.dp, androidx.compose.ui.graphics.Color(0xFF354354), RoundedCornerShape(8.dp))
+            .border(1.dp, StudioTheme.Border, RoundedCornerShape(8.dp))
             .padding(10.dp),
     ) {
         Row(
@@ -96,7 +107,7 @@ fun CodeScreen(
             Text(
                 if (state.sourceDirty) "${state.sourcePath}  •" else state.sourcePath,
                 Modifier.weight(1f),
-                color = Color(0xFF9AA7B7),
+                color = StudioTheme.TextMuted,
                 fontSize = 11.sp,
             )
             Row(
@@ -110,7 +121,7 @@ fun CodeScreen(
                 Text(
                     "External editor",
                     Modifier.clickable { onExternalEditorChange(!state.externalEditorEnabled) },
-                    color = Color(0xFFB5C0CD),
+                    color = StudioTheme.Text,
                     fontSize = 12.sp,
                 )
             }
@@ -120,7 +131,7 @@ fun CodeScreen(
             val clipboardManager = LocalClipboardManager.current
             Box(
                 Modifier.fillMaxSize()
-                    .background(Color(0xFF151B23), RoundedCornerShape(6.dp))
+                    .background(StudioTheme.Panel, RoundedCornerShape(6.dp))
                     .padding(20.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -128,7 +139,7 @@ fun CodeScreen(
                     SelectionContainer {
                         Text(
                             "External editor activated, import project from ${state.projectPath} or disable 'external editor' checkbox",
-                            color = Color(0xFFB5C0CD),
+                            color = StudioTheme.Text,
                             fontSize = 14.sp,
                             lineHeight = 21.sp,
                         )
@@ -146,7 +157,7 @@ fun CodeScreen(
             Row(Modifier.fillMaxSize()) {
                 Column(
                     Modifier.width(190.dp).fillMaxHeight()
-                        .background(Color(0xFF151B23), RoundedCornerShape(6.dp))
+                        .background(StudioTheme.Panel, RoundedCornerShape(6.dp))
                         .padding(6.dp),
                 ) {
                     Row(
@@ -156,14 +167,14 @@ fun CodeScreen(
                         Text(
                             "PROJECT",
                             Modifier.weight(1f),
-                            color = Color(0xFF9AA7B7),
+                            color = StudioTheme.TextMuted,
                             fontSize = 10.sp,
                         )
                         Text(
                             "+",
                             Modifier.clickable { showCreateDialog = true }
                                 .padding(horizontal = 8.dp, vertical = 3.dp),
-                            color = Color(0xFF8AB4F8),
+                            color = StudioTheme.Accent,
                             fontSize = 18.sp,
                         )
                     }
@@ -205,11 +216,11 @@ fun CodeScreen(
                                 document.path.substringAfterLast('/') +
                                     if (document.isDirty) " •" else "",
                                 Modifier.background(
-                                    if (selected) Color(0xFF27384A) else Color(0xFF151B23),
+                                    if (selected) StudioTheme.Selection else StudioTheme.Panel,
                                     RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp),
                                 ).clickable { onSourceFileSelect(document.path) }
                                     .padding(horizontal = 10.dp, vertical = 7.dp),
-                                color = if (selected) Color(0xFF8AB4F8) else Color(0xFFB5C0CD),
+                                color = if (selected) StudioTheme.TextBright else StudioTheme.Text,
                                 fontSize = 11.sp,
                                 maxLines = 1,
                             )
@@ -343,7 +354,7 @@ fun CodeScreen(
                         if (onSourceEntryDelete(node.path)) deleteTarget = null
                     },
                 ) {
-                    Text("Delete", color = Color(0xFFE28B86))
+                    Text("Delete", color = StudioTheme.Error)
                 }
             },
             dismissButton = {
@@ -373,9 +384,9 @@ private fun ProjectTreeItem(
         node.path != "$gameSourceDirectory/FakeGame.kt"
     val isProtectedGameDirectory = node.isDirectory && node.path == gameSourceDirectory
     val color = when {
-        isKotlinSource -> Color(0xFFB5C0CD)
-        node.isDirectory -> Color(0xFF9AA7B7)
-        else -> Color(0xFF667588)
+        isKotlinSource -> StudioTheme.Text
+        node.isDirectory -> StudioTheme.TextBright
+        else -> StudioTheme.TextMuted
     }
     Box(
         Modifier.fillMaxWidth().pointerInput(node.path, isEditableGameEntry) {
@@ -424,7 +435,7 @@ private fun ProjectTreeItem(
                 )
             }
             DropdownMenuItem(
-                text = { Text("Delete", color = Color(0xFFE28B86)) },
+                text = { Text("Delete", color = StudioTheme.Error) },
                 enabled = !isProtectedGameDirectory,
                 onClick = {
                     contextMenuExpanded = false
@@ -455,52 +466,163 @@ private fun SourceEditor(
     onSourceChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var text by remember { mutableStateOf(source) }
+    var editorValue by remember {
+        mutableStateOf(TextFieldValue(source, selection = TextRange(source.length)))
+    }
     LaunchedEffect(source) {
-        text = source
+        if (source != editorValue.text) {
+            editorValue = TextFieldValue(source, selection = TextRange(source.length))
+        }
     }
     val verticalScroll = rememberScrollState()
     val horizontalScroll = rememberScrollState()
-    val lineCount = text.count { it == '\n' } + 1
+    val lineCount = editorValue.text.count { it == '\n' } + 1
+    val cursor = editorValue.selection.start.coerceIn(0, editorValue.text.length)
+    val prefix = editorValue.text.substring(0, cursor)
+        .substringAfterLast('\n')
+        .takeWhileFromEnd { it.isLetterOrDigit() || it == '_' }
+    val completions = if (editorValue.selection.collapsed) {
+        kotlinCompletions(prefix, editorValue.text)
+    } else {
+        emptyList()
+    }
+    var selectedCompletionIndex by remember(prefix) { mutableStateOf(0) }
+    var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val selectedCompletion = if (completions.isEmpty()) {
+        0
+    } else {
+        selectedCompletionIndex.coerceIn(0, completions.lastIndex)
+    }
 
-    Row(
+    fun acceptCompletion(completion: String) {
+        val beforeCursor = editorValue.text.substring(0, cursor)
+        val tokenStart = beforeCursor.length - prefix.length
+        val updated = editorValue.text.replaceRange(tokenStart, cursor, completion)
+        editorValue = TextFieldValue(
+            updated,
+            selection = TextRange(tokenStart + completion.length),
+        )
+        onSourceChange(updated)
+    }
+
+    fun insertIndent() {
+        val selection = editorValue.selection
+        val updated = editorValue.text.replaceRange(selection.min, selection.max, "    ")
+        val cursorAfterIndent = selection.min + 4
+        editorValue = TextFieldValue(updated, selection = TextRange(cursorAfterIndent))
+        onSourceChange(updated)
+    }
+
+    Column(
         modifier
             .background(EditorBackground)
             .verticalScroll(verticalScroll)
             .horizontalScroll(horizontalScroll),
-        horizontalArrangement = Arrangement.Start,
-        verticalAlignment = Alignment.Top,
     ) {
-        Column(Modifier.padding(end = 14.dp), horizontalAlignment = Alignment.End) {
-            repeat(lineCount) { index ->
-                Text(
-                    (index + 1).toString(),
-                    color = androidx.compose.ui.graphics.Color(0xFF647386),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 13.sp,
-                    lineHeight = 20.sp,
+        Box {
+            Row {
+                Column(Modifier.padding(end = 14.dp), horizontalAlignment = Alignment.End) {
+                    repeat(lineCount) { index ->
+                        Text(
+                            (index + 1).toString(),
+                            color = StudioTheme.TextMuted,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 13.sp,
+                            lineHeight = 20.sp,
+                        )
+                    }
+                }
+                BasicTextField(
+                    value = editorValue,
+                    onValueChange = {
+                        editorValue = it
+                        onSourceChange(it.text)
+                    },
+                    modifier = Modifier.fillMaxWidth().fillMaxHeight()
+                        .onPreviewKeyEvent { event ->
+                            if (event.type != KeyEventType.KeyDown) {
+                                false
+                            } else {
+                                when (event.key) {
+                                    Key.DirectionDown -> {
+                                        if (completions.isNotEmpty()) {
+                                            selectedCompletionIndex =
+                                                (selectedCompletion + 1).coerceAtMost(completions.lastIndex)
+                                            true
+                                        } else false
+                                    }
+                                    Key.DirectionUp -> {
+                                        if (completions.isNotEmpty()) {
+                                            selectedCompletionIndex = (selectedCompletion - 1).coerceAtLeast(0)
+                                            true
+                                        } else false
+                                    }
+                                    Key.Tab -> {
+                                        if (completions.isNotEmpty()) {
+                                            acceptCompletion(completions[selectedCompletion])
+                                        } else {
+                                            insertIndent()
+                                        }
+                                        true
+                                    }
+                                    else -> false
+                                }
+                            }
+                        },
+                    textStyle = TextStyle(
+                        color = EditorText,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
+                    ),
+                    cursorBrush = SolidColor(StudioTheme.Accent),
+                    visualTransformation = KotlinSyntaxHighlighting(),
+                    onTextLayout = { textLayoutResult = it },
+                    decorationBox = { innerTextField ->
+                        Box(Modifier.width(1000.dp)) {
+                            innerTextField()
+                        }
+                    },
                 )
             }
-        }
-        BasicTextField(
-            value = text,
-            onValueChange = {
-                text = it
-                onSourceChange(it)
-            },
-            modifier = Modifier.fillMaxWidth().fillMaxHeight(),
-            textStyle = TextStyle(
-                color = EditorText,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 13.sp,
-                lineHeight = 20.sp,
-            ),
-            cursorBrush = SolidColor(androidx.compose.ui.graphics.Color(0xFF8AB4F8)),
-            decorationBox = { innerTextField ->
-                Box(Modifier.width(1000.dp)) {
-                    innerTextField()
+            val cursorRect = textLayoutResult?.getCursorRect(cursor)
+            if (completions.isNotEmpty() && cursorRect != null) {
+                Column(
+                    Modifier.offset {
+                        IntOffset(
+                            x = (48.dp.roundToPx() + cursorRect.left.roundToInt()),
+                            y = cursorRect.bottom.roundToInt(),
+                        )
+                    }
+                        .width(220.dp)
+                        .background(StudioTheme.PanelRaised, RoundedCornerShape(6.dp))
+                        .border(1.dp, StudioTheme.Border, RoundedCornerShape(6.dp))
+                        .padding(4.dp),
+                ) {
+                    completions.forEachIndexed { index, completion ->
+                        Text(
+                            completion,
+                            Modifier.fillMaxWidth()
+                                .background(
+                                    if (index == selectedCompletion) StudioTheme.Selection
+                                    else Color.Transparent,
+                                    RoundedCornerShape(4.dp),
+                                )
+                                .clickable { acceptCompletion(completion) }
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                            color = StudioTheme.TextBright,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                        )
+                    }
                 }
-            },
-        )
+            }
+        }
     }
+}
+
+private inline fun String.takeWhileFromEnd(predicate: (Char) -> Boolean): String {
+    var index = length
+    while (index > 0 && predicate(this[index - 1])) index--
+    return substring(index)
 }

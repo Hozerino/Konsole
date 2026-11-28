@@ -53,8 +53,8 @@ fun ApiScreen(onInsertExample: (String) -> Unit) {
 
     BoxWithConstraints(
         Modifier.fillMaxSize()
-            .background(Color(0xFF151B23), RoundedCornerShape(8.dp))
-            .border(1.dp, Color(0xFF354354), RoundedCornerShape(8.dp))
+            .background(StudioTheme.Panel, RoundedCornerShape(8.dp))
+            .border(1.dp, StudioTheme.Border, RoundedCornerShape(8.dp))
             .padding(8.dp),
     ) {
         val narrowLayout = maxWidth < 700.dp
@@ -111,20 +111,20 @@ private fun ApiNavigation(
 ) {
     Column(
         modifier
-                .background(Color(0xFF111820), RoundedCornerShape(6.dp))
+                .background(StudioTheme.EditorBackground, RoundedCornerShape(6.dp))
                 .padding(8.dp),
     ) {
             BasicTextField(
                 value = query,
                 onValueChange = onQueryChange,
                 modifier = Modifier.fillMaxWidth()
-                    .background(Color(0xFF1B2430), RoundedCornerShape(5.dp))
+                    .background(StudioTheme.InputBackground, RoundedCornerShape(5.dp))
                     .padding(9.dp),
                 singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(color = Color(0xFFD8DEE9), fontSize = 12.sp),
+                textStyle = androidx.compose.ui.text.TextStyle(color = StudioTheme.Text, fontSize = 12.sp),
                 decorationBox = { inner ->
                     Box {
-                        if (query.isEmpty()) Text("Search API…", color = Color(0xFF8492A3), fontSize = 12.sp)
+                        if (query.isEmpty()) Text("Search API…", color = StudioTheme.TextMuted, fontSize = 12.sp)
                         inner()
                     }
                 },
@@ -162,23 +162,23 @@ private fun ApiGroupHeader(
 ) {
     Row(
         Modifier.fillMaxWidth()
-            .background(Color(0xFF1B2430), RoundedCornerShape(5.dp))
+            .background(StudioTheme.InputBackground, RoundedCornerShape(5.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             if (expanded) "▾" else "▸",
-            color = Color(0xFF8AB4F8),
+            color = StudioTheme.Accent,
             fontSize = 11.sp,
         )
         Text(
             category,
             Modifier.weight(1f).padding(start = 7.dp),
-            color = Color(0xFFB5C0CD),
+            color = StudioTheme.Text,
             fontSize = 11.sp,
         )
-        Text(count.toString(), color = Color(0xFF8492A3), fontSize = 10.sp)
+        Text(count.toString(), color = StudioTheme.TextMuted, fontSize = 10.sp)
     }
 }
 
@@ -190,20 +190,20 @@ private fun ApiDetails(
 ) {
     Column(
         modifier.fillMaxWidth().fillMaxHeight()
-                .background(Color(0xFF111820), RoundedCornerShape(6.dp))
+                .background(StudioTheme.EditorBackground, RoundedCornerShape(6.dp))
                 .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-            Text(selected.name, color = Color(0xFFD8DEE9), fontSize = 18.sp)
-            Text(selected.signature, color = Color(0xFF8AB4F8), fontFamily = FontFamily.Monospace, fontSize = 12.sp)
-            Text(selected.description, color = Color(0xFFB5C0CD), fontSize = 13.sp, lineHeight = 19.sp)
-            Text("Example", color = Color(0xFF9AA7B7), fontSize = 11.sp)
+            Text(selected.name, color = StudioTheme.TextBright, fontSize = 18.sp)
+            Text(selected.signature, color = StudioTheme.Accent, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+            Text(selected.description, color = StudioTheme.Text, fontSize = 13.sp, lineHeight = 19.sp)
+            Text("Example", color = StudioTheme.TextMuted, fontSize = 11.sp)
             Text(
                 selected.example,
                 Modifier.fillMaxWidth().weight(1f)
-                    .background(Color(0xFF151B23), RoundedCornerShape(5.dp))
+                    .background(StudioTheme.Panel, RoundedCornerShape(5.dp))
                     .padding(10.dp),
-                color = Color(0xFFD8DEE9),
+                color = StudioTheme.Text,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 12.sp,
                 lineHeight = 18.sp,
@@ -218,11 +218,11 @@ private fun ApiDetails(
 private fun ApiEntryRow(entry: ApiEntry, selected: Boolean, onClick: () -> Unit) {
     Column(
         Modifier.fillMaxWidth()
-            .background(if (selected) Color(0xFF27384A) else Color.Transparent, RoundedCornerShape(5.dp))
+            .background(if (selected) StudioTheme.Selection else Color.Transparent, RoundedCornerShape(5.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 7.dp),
     ) {
-        Text(entry.name, color = if (selected) Color(0xFF8AB4F8) else Color(0xFFD8DEE9), fontSize = 12.sp)
-        Text(entry.signature, color = Color(0xFF8492A3), fontSize = 10.sp)
+        Text(entry.name, color = if (selected) StudioTheme.TextBright else StudioTheme.Text, fontSize = 12.sp)
+        Text(entry.signature, color = StudioTheme.TextMuted, fontSize = 10.sp)
     }
 }

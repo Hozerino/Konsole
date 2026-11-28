@@ -75,12 +75,12 @@ fun SpritesheetScreen(editor: SpriteSheetEditorModel?, error: String?) {
         Box(
             Modifier.fillMaxSize()
                 .clipToBounds()
-                .background(Color(0xFF151B23), RoundedCornerShape(8.dp))
-                .border(1.dp, Color(0xFF354354), RoundedCornerShape(8.dp))
+                .background(StudioTheme.Panel, RoundedCornerShape(8.dp))
+                .border(1.dp, StudioTheme.Border, RoundedCornerShape(8.dp))
                 .padding(20.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text("Could not load spritesheet: ${error ?: "No editor available"}", color = Color(0xFFE6B566))
+            Text("Could not load spritesheet: ${error ?: "No editor available"}", color = StudioTheme.Warning)
         }
         return
     }
@@ -89,8 +89,8 @@ fun SpritesheetScreen(editor: SpriteSheetEditorModel?, error: String?) {
     var canvasSize by remember(editor) { mutableStateOf(IntSize.Zero) }
     BoxWithConstraints(
         Modifier.fillMaxSize()
-            .background(Color(0xFF151B23), RoundedCornerShape(8.dp))
-            .border(1.dp, Color(0xFF354354), RoundedCornerShape(8.dp))
+            .background(StudioTheme.Panel, RoundedCornerShape(8.dp))
+            .border(1.dp, StudioTheme.Border, RoundedCornerShape(8.dp))
             .padding(8.dp),
     ) {
         val narrow = maxWidth < 720.dp
@@ -132,7 +132,7 @@ private fun EditorTools(
     onFit: () -> Unit,
 ) {
     Row(
-        modifier.background(Color(0xFF1B2430), RoundedCornerShape(6.dp))
+        modifier.background(StudioTheme.InputBackground, RoundedCornerShape(6.dp))
             .horizontalScroll(rememberScrollState())
             .padding(5.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -143,22 +143,22 @@ private fun EditorTools(
             OutlinedButton(
                 onClick = { editor.selectTool(tool) },
                 colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = if (selected) Color(0xFF27384A) else Color.Transparent,
-                    contentColor = if (selected) Color(0xFF8AB4F8) else Color(0xFFD8DEE9),
+                    containerColor = if (selected) StudioTheme.Selection else Color.Transparent,
+                    contentColor = if (selected) StudioTheme.TextBright else StudioTheme.Text,
                 ),
             ) {
                 Text(tool.label)
             }
         }
         OutlinedButton(onClick = onFit) { Text("Fit") }
-        Text("Zoom ${state.zoom}×", color = Color(0xFFB5C0CD), fontSize = 12.sp)
+        Text("Zoom ${state.zoom}×", color = StudioTheme.Text, fontSize = 12.sp)
         Text(
             if (state.hoverX == null || state.hoverY == null) {
                 "Pixel: —  Tile: —"
             } else {
                 "Pixel: ${state.hoverX}, ${state.hoverY}  Tile: ${state.hoverX / 8}, ${state.hoverY / 8}"
             },
-            color = Color(0xFF9AA7B7),
+            color = StudioTheme.TextMuted,
             fontSize = 11.sp,
             maxLines = 1,
         )
@@ -192,8 +192,8 @@ private fun SpriteCanvas(
 
     Canvas(
         modifier.clipToBounds()
-            .background(Color(0xFF111820), RoundedCornerShape(6.dp))
-            .border(1.dp, Color(0xFF354354), RoundedCornerShape(6.dp))
+            .background(StudioTheme.EditorBackground, RoundedCornerShape(6.dp))
+            .border(1.dp, StudioTheme.Border, RoundedCornerShape(6.dp))
             .focusRequester(focusRequester)
             .onFocusChanged { if (!it.isFocused) spacePressed = false }
             .onPreviewKeyEvent { event ->
@@ -360,10 +360,10 @@ private fun PalettePanel(
     modifier: Modifier,
 ) {
     Column(
-        modifier.background(Color(0xFF111820), RoundedCornerShape(6.dp)).padding(8.dp),
+        modifier.background(StudioTheme.EditorBackground, RoundedCornerShape(6.dp)).padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Text("PALETTE", color = Color(0xFF9AA7B7), fontSize = 11.sp)
+        Text("PALETTE", color = StudioTheme.TextMuted, fontSize = 11.sp)
         androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
             columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(4),
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -410,13 +410,13 @@ private fun PalettePanel(
             state.palette.size <= 1 -> "Keep at least one paint color"
             else -> "#${String.format("%08X", selected)} is unused"
         }
-        Text(paletteInfo, color = Color(0xFFB5C0CD), fontSize = 10.sp, lineHeight = 14.sp)
+        Text(paletteInfo, color = StudioTheme.Text, fontSize = 10.sp, lineHeight = 14.sp)
         if (state.status.isNotEmpty()) {
-            Text(state.status, color = Color(0xFFE6B566), fontSize = 10.sp, lineHeight = 14.sp)
+            Text(state.status, color = StudioTheme.Warning, fontSize = 10.sp, lineHeight = 14.sp)
         }
         Text(
             "Wheel: zoom\nSpace/middle drag: pan\nCtrl+Z/Y: undo/redo\nCtrl+X/C/V: cut/copy/paste\nDelete: clear selection\nEsc: cancel paste",
-            color = Color(0xFF8492A3),
+            color = StudioTheme.TextMuted,
             fontSize = 9.sp,
             lineHeight = 13.sp,
         )

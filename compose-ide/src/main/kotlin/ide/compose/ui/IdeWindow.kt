@@ -50,11 +50,11 @@ import ide.compose.domain.IdeScreen
 import ide.compose.domain.IdeUiState
 import java.awt.Cursor
 
-private val SurfaceColor = Color(0xFF10151C)
-private val PanelColor = Color(0xFF151B23)
-private val BorderColor = Color(0xFF354354)
-private val TextColor = Color(0xFFD8DEE9)
-private val AccentColor = Color(0xFF8AB4F8)
+private val SurfaceColor = StudioTheme.Window
+private val PanelColor = StudioTheme.Panel
+private val BorderColor = StudioTheme.Border
+private val TextColor = StudioTheme.Text
+private val AccentColor = StudioTheme.Accent
 
 @Composable
 fun IdeWindow(controller: IdeController) {
@@ -115,7 +115,7 @@ fun IdeWindow(controller: IdeController) {
                     ) {
                         Spacer(
                             Modifier.width(42.dp).height(2.dp)
-                                .background(Color(0xFF354354), RoundedCornerShape(1.dp)),
+                                .background(StudioTheme.Border, RoundedCornerShape(1.dp)),
                         )
                     }
                     BuildOutput(state, visibleOutputHeight)
@@ -142,12 +142,12 @@ private fun Header(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("KONSOLE", fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                Text("Fantasy console IDE", color = Color(0xFF9AA7B7), fontSize = 11.sp)
+                Text("Fantasy console IDE", color = StudioTheme.TextMuted, fontSize = 11.sp)
             }
             Text(
                 state.status,
                 Modifier.weight(if (wideLayout) 2f else 1f, fill = false),
-                color = if (state.sourceDirty) Color(0xFFE6B566) else Color(0xFF9AA7B7),
+                color = if (state.sourceDirty) StudioTheme.Warning else StudioTheme.TextMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 fontSize = 12.sp,
@@ -167,7 +167,7 @@ private fun Header(
             Button(
                 onClick = controller::compileAndRun,
                 enabled = state.sourceLoaded && !state.isBuilding,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF365D48)),
+                colors = ButtonDefaults.buttonColors(containerColor = StudioTheme.Success),
             ) {
                 Text(if (state.isBuilding) "Running…" else "Compile & Run")
             }
@@ -178,7 +178,7 @@ private fun Header(
                 Spacer(Modifier.weight(1f))
                 Text(
                     state.sourcePath,
-                    color = Color(0xFF8492A3),
+                    color = StudioTheme.TextMuted,
                     fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -202,7 +202,7 @@ private fun Navigation(state: IdeUiState, controller: IdeController, wideLayout:
             val selected = state.screen == screen
             Box(
                 Modifier.background(
-                    if (selected) Color(0xFF27384A) else Color.Transparent,
+                    if (selected) StudioTheme.Selection else Color.Transparent,
                     RoundedCornerShape(6.dp),
                 ).clickable { controller.selectScreen(screen) }
                     .padding(horizontal = if (wideLayout) 18.dp else 14.dp, vertical = 9.dp),
@@ -210,7 +210,7 @@ private fun Navigation(state: IdeUiState, controller: IdeController, wideLayout:
             ) {
                 Text(
                     screen.label,
-                    color = if (selected) AccentColor else Color(0xFFA9B6C5),
+                    color = if (selected) AccentColor else StudioTheme.Text,
                     fontSize = 13.sp,
                 )
             }
@@ -227,7 +227,7 @@ private fun BuildOutput(state: IdeUiState, height: androidx.compose.ui.unit.Dp) 
             .border(1.dp, BorderColor, RoundedCornerShape(8.dp))
             .padding(9.dp),
     ) {
-        Text("BUILD OUTPUT", color = Color(0xFF9AA7B7), fontSize = 11.sp)
+        Text("BUILD OUTPUT", color = StudioTheme.TextMuted, fontSize = 11.sp)
         Spacer(Modifier.height(6.dp))
         Text(
             state.output.ifEmpty { "Build and Gradle messages will appear here." },

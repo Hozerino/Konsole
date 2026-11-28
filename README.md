@@ -213,6 +213,12 @@ the repository root with:
 .\gradlew.bat :compose-ide:run
 ```
 
+The UI uses a shared Darcula-inspired dark palette. The code editor highlights
+common Kotlin keywords, strings, comments, numbers, and types; typing an
+identifier shows a completion tooltip with Kotlin and Konsole API names. Use
+the **Up**/**Down** arrows to choose a suggestion and **Tab** to accept it;
+when no suggestions are shown, **Tab** inserts four spaces.
+
 The Code screen has tabs for open Kotlin files and a restricted project tree
 showing game sources, game assets, bundled libraries, and project configuration.
 Use the tree's **+** action to create Kotlin files directly in the `game`
