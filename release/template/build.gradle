@@ -1,0 +1,45 @@
+buildscript {
+    ext.kotlin_version = '2.4.21'
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+    }
+    dependencies {
+        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
+    }
+}
+
+apply plugin: 'org.jetbrains.kotlin.jvm'
+apply plugin: 'application'
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation fileTree(dir: 'libs', include: ['*.jar'])
+}
+
+application {
+    mainClass = 'copps.engine.lwjgl3.Lwjgl3Launcher'
+}
+
+sourceSets.main.resources.srcDir 'assets'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
+}
+
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
+    }
+}
+
+run {
+    workingDir = file('assets')
+    systemProperty 'konsole.gameClass', 'game.FakeGame'
+    def stagedSpritesheet = System.getenv('KONSOLE_SPRITESHEET')
+    if (stagedSpritesheet) systemProperty 'konsole.spritesheet', stagedSpritesheet
+}
