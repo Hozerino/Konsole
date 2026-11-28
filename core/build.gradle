@@ -19,6 +19,7 @@ java {
 
 jar {
   duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+  exclude 'game/**'
 }
 kotlin {
     jvmToolchain(21)

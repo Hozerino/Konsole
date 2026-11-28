@@ -13,7 +13,9 @@ The project separates the game API, desktop runtime, and authoring tools:
   does not depend on LibGDX.
 - **`konsole-runner`** is the LibGDX desktop backend. It loads a game and its
   sprite sheet, maps desktop keyboard input to the console controls, advances
-  the game loop, and displays the framebuffer in a resizable window.
+  the game loop, and displays the framebuffer in a resizable window. The
+  packaged runner instantiates the game class from the project classpath,
+  keeping game code separate from the runtime.
 - **`compose-ide`** is the current Compose for Desktop editor. It edits the
   starter project's game source and pixel-art assets, and runs that project
   through Gradle.
@@ -21,12 +23,14 @@ The project separates the game API, desktop runtime, and authoring tools:
   alternative workflow. The portable Windows release now packages
   `compose-ide`.
 
-The starter game lives in `core/src/main/kotlin/game/FakeGame.kt`, with its
-sprite sheet and palette in `core/src/main/resources/game/`. The IDEs work with
-this Gradle project layout: they edit the game files, then ask
+In the development repository, the starter game lives in
+`core/src/main/kotlin/game/FakeGame.kt`, with its sprite sheet and palette in
+`core/src/main/resources/game/`. The IDE edits those files and asks
 `:konsole-runner:run` to compile and launch the game. The runner depends on
-`core`, while the IDEs use `core` for the starter project and API references;
-the game-facing code does not need to use LibGDX directly.
+`core`; game-facing code does not need to use LibGDX directly. The portable
+release separates the user game from the engine: the starter project contains
+editable game source and assets, while the game API and desktop runner are
+provided as JAR dependencies under `projects/Starter/libs/`.
 
 The intended creation loop is to edit game code and pixel assets in the IDE,
 press **Compile & Run**, see the game, read build output, and iterate. The
@@ -230,10 +234,12 @@ PowerShell with `JAVA_HOME` set to an extracted 64-bit JDK 21:
 You can override `JAVA_HOME` by passing `-JdkPath "C:\path\to\jdk-21"`.
 
 The script builds and tests the project, then verifies the starter game's
-compile and runtime distribution in offline mode. The resulting bundle is
-written under `release/`; developers launch it with `launch-studio.bat` and do
-not need to install Java or Gradle or download build dependencies. This release
-script currently targets Windows x64 only.
+compile in offline mode. In `projects/Starter`, game source is under
+`src/main/kotlin/game/`, assets are under `assets/game/`, and the engine and
+runner implementations are binary JARs in `libs/` rather than editable source
+trees. The resulting bundle is written under `release/`; developers launch it
+with `launch-studio.bat` and do not need to install Java or Gradle or download
+build dependencies. This release script currently targets Windows x64 only.
 
 Review `release/THIRD-PARTY-NOTICES.txt` and all bundled dependency licenses
 before redistributing a release.

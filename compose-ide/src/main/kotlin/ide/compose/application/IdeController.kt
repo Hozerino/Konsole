@@ -160,9 +160,9 @@ class IdeController(private val project: ProjectRepository) {
                     Files.createTempFile("fantasykonsole-compose-sheet-", ".png").also(it::exportTo)
                 }
                 val command = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
-                    listOf("cmd.exe", "/c", "gradlew.bat", ":konsole-runner:run", "--console=plain")
+                    listOf("cmd.exe", "/c", "gradlew.bat", runTask(), "--console=plain")
                 } else {
-                    listOf("./gradlew", ":konsole-runner:run", "--console=plain")
+                    listOf("./gradlew", runTask(), "--console=plain")
                 }
                 val builder = ProcessBuilder(command)
                     .directory(project.root.toFile())
@@ -251,6 +251,8 @@ class IdeController(private val project: ProjectRepository) {
         running.toHandle().descendants().forEach { it.destroy() }
         running.destroy()
     }
+
+    private fun runTask(): String = if (project.isJarBasedProject) "run" else ":konsole-runner:run"
 
     private companion object {
         const val MAX_OUTPUT_LENGTH = 50_000

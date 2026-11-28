@@ -5,9 +5,24 @@ import java.nio.file.Path
 import java.nio.file.Paths
 
 class ProjectRepository private constructor(val root: Path) {
-    val sourcePath: Path = root.resolve("core/src/main/kotlin/game/FakeGame.kt")
-    val spritesheetPath: Path = root.resolve("core/src/main/resources/game/sprites.png")
-    val palettePath: Path = root.resolve("core/src/main/resources/game/palette.txt")
+    val isJarBasedProject: Boolean =
+        Files.isRegularFile(root.resolve("src/main/kotlin/game/FakeGame.kt")) &&
+            Files.isDirectory(root.resolve("libs"))
+    val sourcePath: Path = if (isJarBasedProject) {
+        root.resolve("src/main/kotlin/game/FakeGame.kt")
+    } else {
+        root.resolve("core/src/main/kotlin/game/FakeGame.kt")
+    }
+    val spritesheetPath: Path = if (isJarBasedProject) {
+        root.resolve("assets/game/sprites.png")
+    } else {
+        root.resolve("core/src/main/resources/game/sprites.png")
+    }
+    val palettePath: Path = if (isJarBasedProject) {
+        root.resolve("assets/game/palette.txt")
+    } else {
+        root.resolve("core/src/main/resources/game/palette.txt")
+    }
 
     fun readSource(): String = Files.readString(sourcePath)
 

@@ -8,16 +8,7 @@ import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
 
 /** Launches the desktop (LWJGL3) application. */
 
-// antes de  iniciar a aplicação
 fun main() {
-    // pega código do usuario que implementa os metodos update draw e init
-    val userFiles = "pegar arquivos"
-    val userSpritesheet = "pegar spritesheet em png"
-
-    // joga arquivos .kt em core/src/main/kotlin/game/user_assets/code
-    // (V2) joga sprites lá dentro
-
-    // o arquivo konsole-runner/src/main/kotlin/copps/engine/lwjgl3/Main.kt faz o resto
     startApp()
 }
 

@@ -8,7 +8,6 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch
 import com.badlogic.gdx.utils.ScreenUtils
 import com.badlogic.gdx.utils.viewport.FitViewport
 import com.badlogic.gdx.utils.viewport.Viewport
-import game.FakeGame
 import konsole.Framebuffer
 import konsole.Game
 import konsole.Graphics
@@ -23,7 +22,7 @@ import kotlin.math.min
 class Main : ApplicationAdapter() {
     private val framebuffer = Framebuffer(WIDTH, HEIGHT)
     private lateinit var graphics: Graphics
-    private val game: Game = FakeGame()
+    private val game: Game = createGame()
     private val input = KeyboardInput()
 
     private lateinit var viewport: Viewport
@@ -32,6 +31,13 @@ class Main : ApplicationAdapter() {
     private lateinit var renderer: FramebufferRenderer
 
     private var accumulator = 0f
+
+    private fun createGame(): Game {
+        val gameClassName = System.getProperty("konsole.gameClass", "game.FakeGame")
+        val gameInstance = Class.forName(gameClassName).getDeclaredConstructor().newInstance()
+        return gameInstance as? Game
+            ?: throw IllegalArgumentException("$gameClassName does not implement konsole.Game")
+    }
 
     companion object {
         const val WIDTH = 64

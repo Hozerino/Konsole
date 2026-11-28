@@ -81,21 +81,26 @@ try {
 
     $templateRoot = Join-Path $bundleRoot "projects\Starter"
     New-Item -ItemType Directory -Path $templateRoot -Force | Out-Null
-    foreach ($file in @("build.gradle", "gradle.properties", "gradlew", "gradlew.bat")) {
+    foreach ($file in @("gradle.properties", "gradlew", "gradlew.bat")) {
         Copy-Item -LiteralPath (Join-Path $repositoryRoot $file) -Destination $templateRoot
     }
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "template\build.gradle") -Destination $templateRoot
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "template\settings.gradle") -Destination (Join-Path $templateRoot "settings.gradle")
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "template\README.md") -Destination (Join-Path $templateRoot "README.md")
     Copy-Item -LiteralPath (Join-Path $repositoryRoot "gradle") -Destination $templateRoot -Recurse
     Copy-Item -LiteralPath (Join-Path $repositoryRoot "assets") -Destination $templateRoot -Recurse
-    foreach ($module in @("core", "konsole-runner")) {
-        $moduleRoot = Join-Path $templateRoot $module
-        New-Item -ItemType Directory -Path $moduleRoot -Force | Out-Null
-        Copy-Item -LiteralPath (Join-Path $repositoryRoot "$module\build.gradle") -Destination $moduleRoot
-        $sourceRoot = Join-Path $moduleRoot "src\main"
-        New-Item -ItemType Directory -Path $sourceRoot -Force | Out-Null
-        Copy-Item -Path (Join-Path $repositoryRoot "$module\src\main\*") -Destination $sourceRoot -Recurse
+    $gameSourceRoot = Join-Path $templateRoot "src\main\kotlin\game"
+    New-Item -ItemType Directory -Path $gameSourceRoot -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $repositoryRoot "core\src\main\kotlin\game\FakeGame.kt") -Destination $gameSourceRoot
+    Copy-Item -LiteralPath (Join-Path $repositoryRoot "core\src\main\resources\game") -Destination (Join-Path $templateRoot "assets") -Recurse
+
+    $runnerLibraries = Join-Path $repositoryRoot "konsole-runner\build\install\Konsole\lib"
+    foreach ($libraryJar in @("Konsole-1.0.0.jar", "core-1.0.0.jar")) {
+        if (-not (Test-Path (Join-Path $runnerLibraries $libraryJar))) {
+            throw "The runner distribution is missing required library $libraryJar."
+        }
     }
+    Copy-Item -LiteralPath $runnerLibraries -Destination (Join-Path $templateRoot "libs") -Recurse
 
     $licensesRoot = Join-Path $bundleRoot "licenses"
     $gradleLicenses = Join-Path $licensesRoot "gradle"
@@ -129,7 +134,11 @@ try {
     $env:GRADLE_USER_HOME = $bundledGradleHome
     Push-Location $templateRoot
     try {
-        & .\gradlew.bat :konsole-runner:compileKotlin :konsole-runner:installDist :core:test --offline --no-daemon --console=plain
+        if ((Test-Path (Join-Path $templateRoot "core\src")) -or
+            (Test-Path (Join-Path $templateRoot "konsole-runner\src"))) {
+            throw "The starter project must not contain core or runner source files."
+        }
+        & .\gradlew.bat compileKotlin jar --offline --no-daemon --console=plain
         if ($LASTEXITCODE -ne 0) {
             throw "The starter project did not build offline (exit $LASTEXITCODE)."
         }
@@ -139,8 +148,6 @@ try {
     Remove-Item -LiteralPath (Join-Path $templateRoot ".gradle") -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath (Join-Path $templateRoot ".kotlin") -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath (Join-Path $templateRoot "build") -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath (Join-Path $templateRoot "core\build") -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath (Join-Path $templateRoot "konsole-runner\build") -Recurse -Force -ErrorAction SilentlyContinue
     foreach ($transientGradleDirectory in @("daemon", "kotlin-profile", ".tmp")) {
         Remove-Item -LiteralPath (Join-Path $bundledGradleHome $transientGradleDirectory) -Recurse -Force -ErrorAction SilentlyContinue
     }

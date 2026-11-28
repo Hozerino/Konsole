@@ -1,8 +1,11 @@
 # Konsole game project
 
-This folder is a regular Gradle project. The Konsole Studio launcher opens this
-project by default; edit `core/src/main/kotlin/game/FakeGame.kt` and click
-**Compile & Run**.
+This Gradle project contains your game source at
+`src/main/kotlin/game/FakeGame.kt` and its spritesheet and palette under
+`assets/game/`. Import this folder into your external editor to edit the game.
 
-The project includes its Gradle wrapper and is configured for offline builds
-when launched from the bundled Studio distribution.
+The Konsole game API and desktop runner are distributed as JAR files in
+`libs/`; their implementation source is not part of this project. The included
+Gradle wrapper and cached dependencies support offline builds when launched
+from the bundled Studio distribution. In Konsole Studio, use **Compile & Run**
+to build and launch the game.
