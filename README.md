@@ -136,6 +136,10 @@ provides:
   The current spritesheet and palette edits remain staged and do not overwrite
   project files; **Save** persists them. The game opens in its own window,
   while Gradle/compiler output appears in the IDE.
+- **Generate Release** to confirm and build a runnable game JAR from the current
+  source and editor spritesheet. The JAR is copied into the project's
+  `releases/` directory; staged spritesheet and palette edits are not saved to
+  the project.
 - **Stop** to stop the running game process.
 
 At startup, the IDE also begins `:lwjgl3:compileKotlin` in the background so
@@ -164,12 +168,15 @@ starter project's `FakeGame.kt` path and Gradle task structure.
 ## Portable Windows release
 
 `release/build-release.ps1` builds a Windows x64 folder and ZIP containing the
-IDE, a Java 17 JDK, Gradle and its warmed dependency cache, and a starter game
-project. Build it on Windows from PowerShell with an extracted 64-bit JDK 17:
+IDE, a Java 21 JDK, Gradle and its warmed dependency cache, and a starter game
+project. Build it on Windows from PowerShell with `JAVA_HOME` set to an
+extracted 64-bit JDK 21:
 
 ```powershell
-.\release\build-release.ps1 -JdkPath "C:\path\to\jdk-17"
+.\release\build-release.ps1
 ```
+
+You can override `JAVA_HOME` by passing `-JdkPath "C:\path\to\jdk-21"`.
 
 The script builds and tests the project, then verifies the starter game's
 compile and runtime distribution in offline mode. The resulting bundle is

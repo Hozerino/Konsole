@@ -21,7 +21,7 @@ jar {
   duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
 kotlin {
-    jvmToolchain(17)
+    jvmToolchain(21)
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
     }

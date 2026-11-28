@@ -11,6 +11,7 @@ import com.badlogic.gdx.graphics.g2d.NinePatch
 import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.scenes.scene2d.Stage
 import com.badlogic.gdx.scenes.scene2d.ui.ButtonGroup
+import com.badlogic.gdx.scenes.scene2d.ui.Dialog
 import com.badlogic.gdx.scenes.scene2d.ui.Stack
 import com.badlogic.gdx.scenes.scene2d.utils.Drawable
 import com.badlogic.gdx.scenes.scene2d.utils.NinePatchDrawable
@@ -32,6 +33,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.util.Locale
+import java.util.Properties
 
 class IdeApp : ApplicationAdapter() {
     private lateinit var stage: Stage
@@ -45,6 +47,7 @@ class IdeApp : ApplicationAdapter() {
     private lateinit var removePaletteColorButton: VisTextButton
     private lateinit var runButton: VisTextButton
     private lateinit var stopButton: VisTextButton
+    private lateinit var releaseButton: VisTextButton
     private lateinit var spriteEditor: SpriteSheetEditor
     private lateinit var palettePixel: Texture
     private lateinit var projectRoot: Path
@@ -115,6 +118,7 @@ class IdeApp : ApplicationAdapter() {
         val saveButton = VisTextButton("Save")
         runButton = VisTextButton("Compile & Run")
         stopButton = VisTextButton("Stop").apply { isDisabled = true }
+        releaseButton = VisTextButton("Generate Release")
         val toolbar = VisTable()
         toolbar.background(panelDrawable("1B2430", "354354"))
         toolbar.pad(6f)
@@ -122,6 +126,7 @@ class IdeApp : ApplicationAdapter() {
         toolbar.add(runButton).padRight(8f)
         toolbar.add(stopButton).padRight(16f)
         toolbar.add(status).growX().left()
+        toolbar.add(releaseButton).right()
 
         val codeTab = VisTextButton("Code", "toggle")
         val sheetTab = VisTextButton("Spritesheet", "toggle")
@@ -221,6 +226,11 @@ class IdeApp : ApplicationAdapter() {
         stopButton.addListener(object : ChangeListener() {
             override fun changed(event: ChangeEvent?, actor: Actor?) {
                 stopGame()
+            }
+        })
+        releaseButton.addListener(object : ChangeListener() {
+            override fun changed(event: ChangeEvent?, actor: Actor?) {
+                confirmGenerateRelease()
             }
         })
 
@@ -522,6 +532,90 @@ class IdeApp : ApplicationAdapter() {
                 }
             }
         )
+    }
+
+    private fun confirmGenerateRelease() {
+        val dialog = object : Dialog("Generate Release", VisUI.getSkin()) {
+            override fun result(obj: Any?) {
+                if (obj == true) generateRelease()
+            }
+        }
+        dialog.text("Generate a runnable JAR from the current game code and spritesheet?")
+        dialog.button("Generate", true)
+        dialog.button("Cancel", false)
+        dialog.show(stage)
+    }
+
+    private fun generateRelease() {
+        if (gameProcess != null || runQueued || warmupProcess != null) {
+            status.setText("Wait for the current Gradle task or game to finish")
+            return
+        }
+        if (!saveAll(saveProjectAssets = false)) return
+
+        val stagedSheet = try {
+            Files.createTempFile("fantasykonsole-release-spritesheet-", ".png")
+        } catch (error: Exception) {
+            status.setText("Could not stage spritesheet")
+            appendOutput("Could not create staged spritesheet: ${error.message}\n")
+            return
+        }
+        val sheetError = spriteEditor.exportTo(Gdx.files.absolute(stagedSheet.toString()))
+        if (sheetError != null) {
+            try {
+                Files.deleteIfExists(stagedSheet)
+            } catch (cleanupError: Exception) {
+                appendOutput("Could not remove temporary spritesheet: ${cleanupError.message}\n")
+            }
+            status.setText("Could not stage spritesheet")
+            appendOutput("Could not stage spritesheet: ${sheetError.message}\n")
+            return
+        }
+
+        stagedSpritesheetPath = stagedSheet
+        releaseButton.isDisabled = true
+        runButton.isDisabled = true
+        output.text = "Generating game JAR...\n"
+        status.setText("Generating release...")
+        startGradle(
+            task = ":lwjgl3:jar",
+            processName = "konsole-gradle-release",
+            environment = mapOf("KONSOLE_SPRITESHEET" to stagedSheet.toString()),
+            onStarted = {},
+            onFinished = { _, exitCode ->
+                deleteStagedSpritesheet()
+                releaseButton.isDisabled = false
+                runButton.isDisabled = false
+                if (exitCode == 0) {
+                    try {
+                        val releaseJar = copyReleaseJar()
+                        status.setText("Release JAR copied to ${releaseJar.parent.fileName}")
+                        appendOutput("Release JAR copied to $releaseJar\n")
+                    } catch (error: Exception) {
+                        status.setText("Could not copy release JAR")
+                        appendOutput("JAR built, but copying it to the project releases folder failed: ${error.message}\n")
+                    }
+                } else {
+                    status.setText("Release generation failed (exit $exitCode)")
+                    appendOutput("Release generation failed (exit $exitCode).\n")
+                }
+            }
+        )
+    }
+
+    private fun copyReleaseJar(): Path {
+        val properties = Properties()
+        Files.newInputStream(projectRoot.resolve("gradle.properties")).use(properties::load)
+        val version = properties.getProperty("projectVersion")
+            ?: error("projectVersion is missing from gradle.properties")
+        val jarFile = projectRoot.resolve("lwjgl3/build/libs/Konsole-$version.jar")
+        check(Files.isRegularFile(jarFile)) { "Generated JAR was not found at $jarFile" }
+
+        val releasesDirectory = projectRoot.resolve("releases")
+        Files.createDirectories(releasesDirectory)
+        val destination = releasesDirectory.resolve(jarFile.fileName)
+        Files.copy(jarFile, destination, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        return destination
     }
 
     private fun startGradle(

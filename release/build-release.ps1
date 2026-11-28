@@ -1,6 +1,5 @@
 param(
-    [Parameter(Mandatory = $true)]
-    [string]$JdkPath,
+    [string]$JdkPath = $env:JAVA_HOME,
     [string]$OutputDirectory,
     [switch]$Force
 )
@@ -11,6 +10,9 @@ if (-not $OutputDirectory) {
     $OutputDirectory = Join-Path $repositoryRoot "release\KonsoleStudio-1.0.0-windows-x64"
 }
 $OutputDirectory = [System.IO.Path]::GetFullPath($OutputDirectory)
+if ([string]::IsNullOrWhiteSpace($JdkPath)) {
+    throw "Set JAVA_HOME to an extracted 64-bit JDK 21, or pass -JdkPath <path>."
+}
 $jdkRoot = (Resolve-Path $JdkPath).Path
 
 if (-not (Test-Path (Join-Path $jdkRoot "bin\java.exe"))) {
@@ -21,8 +23,8 @@ if (-not (Test-Path $jdkRelease)) {
     throw "The selected Java runtime is missing its JDK release metadata."
 }
 $jdkMetadata = Get-Content $jdkRelease -Raw
-if ($jdkMetadata -notmatch 'JAVA_VERSION="17(?:\.|")' -or $jdkMetadata -notmatch 'OS_ARCH="(?:amd64|x86_64)"') {
-    throw "This release currently requires a 64-bit JDK 17 distribution."
+if ($jdkMetadata -notmatch 'JAVA_VERSION="21(?:\.|")' -or $jdkMetadata -notmatch 'OS_ARCH="(?:amd64|x86_64)"') {
+    throw "This release currently requires a 64-bit JDK 21 distribution."
 }
 
 $archivePath = "$OutputDirectory.zip"

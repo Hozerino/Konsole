@@ -102,11 +102,19 @@ run {
 }
 
 jar {
+  def stagedSpritesheet = System.getenv('KONSOLE_SPRITESHEET')
 // sets the name of the .jar file this produces to the name of the game or app, with the version after.
   archiveFileName.set("${appName}-${projectVersion}.jar")
 // the duplicatesStrategy matters starting in Gradle 7.0; this setting works.
   duplicatesStrategy = DuplicatesStrategy.EXCLUDE
   dependsOn configurations.runtimeClasspath
+  if (stagedSpritesheet) {
+    exclude('game/sprites.png')
+    from(stagedSpritesheet) {
+      into 'game'
+      rename { 'sprites.png' }
+    }
+  }
   from { configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) } }
 // these "exclude" lines remove some unnecessary duplicate files in the output JAR.
   exclude('META-INF/INDEX.LIST', 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA')
@@ -254,7 +262,7 @@ java {
   targetCompatibility = JavaVersion.VERSION_11
 }
 kotlin {
-    jvmToolchain(17)
+    jvmToolchain(21)
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
     }
