@@ -6,8 +6,82 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.test.assertNull
+import kotlin.test.assertNotNull
 
 class ProjectRepositoryTest {
+    @Test
+    fun validatesJarBasedProjectsAndReportsMissingRequirements() {
+        val root = Files.createTempDirectory("konsole-valid-project")
+        try {
+            Files.writeString(root.resolve("build.gradle"), "")
+            Files.writeString(root.resolve("settings.gradle"), "")
+            Files.writeString(root.resolve("gradlew.bat"), "")
+            Files.createDirectories(root.resolve("src/main/kotlin/game"))
+            Files.createDirectories(root.resolve("assets/game"))
+            Files.createDirectories(root.resolve("libs"))
+            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("assets/game/sprites.png"), "png")
+            Files.writeString(root.resolve("libs/core-1.0.0.jar"), "")
+            Files.writeString(root.resolve("libs/Konsole-1.0.0.jar"), "")
+
+            assertNull(ProjectRepository.validateProjectRoot(root))
+            assertTrue(ProjectRepository.openProject(root).isJarBasedProject)
+
+            Files.delete(root.resolve("assets/game/sprites.png"))
+            assertEquals(
+                "Missing required spritesheet: assets/game/sprites.png",
+                ProjectRepository.validateProjectRoot(root),
+            )
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun validatesSourceProjectsAndRejectsFoldersWithoutProjectFiles() {
+        val root = Files.createTempDirectory("konsole-source-project")
+        try {
+            Files.writeString(root.resolve("build.gradle"), "")
+            Files.writeString(root.resolve("settings.gradle"), "")
+            Files.writeString(root.resolve("gradlew"), "")
+            Files.createDirectories(root.resolve("core/src/main/kotlin/game"))
+            Files.createDirectories(root.resolve("core/src/main/resources/game"))
+            Files.createDirectories(root.resolve("konsole-runner/src/main/kotlin/copps/engine/lwjgl3"))
+            Files.writeString(root.resolve("core/src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("core/src/main/resources/game/sprites.png"), "png")
+            Files.writeString(root.resolve("konsole-runner/build.gradle"), "")
+            Files.writeString(
+                root.resolve("konsole-runner/src/main/kotlin/copps/engine/lwjgl3/KonsoleRunnerLauncher.kt"),
+                "package copps.engine.lwjgl3\n",
+            )
+
+            assertNull(ProjectRepository.validateProjectRoot(root))
+            assertFalse(ProjectRepository.openProject(root).isJarBasedProject)
+
+            Files.delete(root.resolve("build.gradle"))
+            assertEquals(
+                "Missing required Gradle file: build.gradle or build.gradle.kts",
+                ProjectRepository.validateProjectRoot(root),
+            )
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun explainsMissingProjectEntryPoint() {
+        val root = Files.createTempDirectory("konsole-incomplete-project")
+        try {
+            assertNotNull(ProjectRepository.validateProjectRoot(root))
+            assertFailsWith<IllegalArgumentException> {
+                ProjectRepository.openProject(root)
+            }
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
     @Test
     fun createsAndListsOnlyProjectKotlinSources() {
         val root = Files.createTempDirectory("konsole-project")

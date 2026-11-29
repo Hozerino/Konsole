@@ -16,9 +16,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.Paths
 import java.util.concurrent.ConcurrentHashMap
 
-class IdeController(private val project: ProjectRepository) {
+class IdeController(private var project: ProjectRepository) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _state = MutableStateFlow(
         IdeUiState(
@@ -81,6 +82,60 @@ class IdeController(private val project: ProjectRepository) {
 
     fun selectScreen(screen: IdeScreen) {
         _state.value = _state.value.copy(screen = screen)
+    }
+
+    fun switchProject(projectPath: String): Boolean {
+        val current = _state.value
+        if (current.isBuilding) {
+            reportProjectSwitchBlocked("Stop the current build before opening another project.")
+            return false
+        }
+        if (current.sourceDirty || spriteSheetEditor?.state?.value?.hasUnsavedChanges == true) {
+            reportProjectSwitchBlocked("Save project changes before opening another project.")
+            return false
+        }
+
+        return try {
+            val newProject = ProjectRepository.openProject(Paths.get(projectPath))
+            val newSpriteEditor = SpriteSheetEditorModel(
+                newProject.spritesheetPath,
+                newProject.palettePath,
+            )
+            val sourceFiles = newProject.sourceFiles()
+            val initialPath = newProject.root.relativize(newProject.sourcePath)
+                .toString().replace('\\', '/')
+            val source = newProject.readSource(initialPath)
+            val newTree = newProject.projectTree()
+
+            project = newProject
+            spriteSheetEditor = newSpriteEditor
+            savedSources.clear()
+            savedSources[initialPath] = source
+            _state.value = current.copy(
+                sourceFiles = sourceFiles,
+                openSourceFiles = listOf(SourceDocument(initialPath, source)),
+                activeSourceFile = initialPath,
+                projectTree = newTree,
+                externalEditorEnabled = false,
+                projectPath = newProject.root.toString(),
+                sourcePath = newProject.sourcePath.toString(),
+                spritesheetPath = newProject.spritesheetPath.toString(),
+                spritesheetError = null,
+                status = "Opened project ${newProject.root.fileName}",
+                output = "Project opened: ${newProject.root}\n",
+                isBuilding = false,
+            )
+            true
+        } catch (error: IOException) {
+            reportProjectSwitchFailure(error.message ?: "Could not read the selected project.")
+            false
+        } catch (error: SecurityException) {
+            reportProjectSwitchFailure(error.message ?: "Access denied to the selected project.")
+            false
+        } catch (error: IllegalArgumentException) {
+            reportProjectSwitchFailure(error.message ?: "The selected folder is not a valid project.")
+            false
+        }
     }
 
     fun setExternalEditorEnabled(enabled: Boolean) {
@@ -430,6 +485,21 @@ class IdeController(private val project: ProjectRepository) {
             status = "Could not load spritesheet",
             output = (_state.value.output + "Could not load spritesheet: ${error.message}\n")
                 .takeLast(MAX_OUTPUT_LENGTH),
+        )
+    }
+
+    private fun reportProjectSwitchFailure(reason: String) {
+        val message = "Invalid project: $reason"
+        _state.value = _state.value.copy(
+            status = "Invalid project",
+            output = (_state.value.output + "$message\n").takeLast(MAX_OUTPUT_LENGTH),
+        )
+    }
+
+    private fun reportProjectSwitchBlocked(reason: String) {
+        _state.value = _state.value.copy(
+            status = "Cannot open project",
+            output = (_state.value.output + "$reason\n").takeLast(MAX_OUTPUT_LENGTH),
         )
     }
 

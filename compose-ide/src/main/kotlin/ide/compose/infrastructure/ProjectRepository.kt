@@ -208,6 +208,66 @@ class ProjectRepository private constructor(val root: Path) {
     }
 
     companion object {
+        fun openProject(projectPath: Path): ProjectRepository {
+            val root = projectPath.toAbsolutePath().normalize()
+            val validationError = validateProjectRoot(root)
+            if (validationError != null) throw IllegalArgumentException(validationError)
+            return ProjectRepository(root)
+        }
+
+        fun validateProjectRoot(root: Path): String? {
+            if (!Files.isDirectory(root)) return "Selected folder does not exist."
+            for (required in listOf(
+                listOf("build.gradle", "build.gradle.kts"),
+                listOf("settings.gradle", "settings.gradle.kts"),
+            )) {
+                if (required.none { Files.isRegularFile(root.resolve(it)) }) {
+                    return "Missing required Gradle file: ${required.joinToString(" or ")}"
+                }
+            }
+            if (!Files.isRegularFile(root.resolve("gradlew.bat")) &&
+                !Files.isRegularFile(root.resolve("gradlew"))
+            ) {
+                return "Missing Gradle wrapper (gradlew.bat or gradlew)."
+            }
+
+            val jarGame = root.resolve("src/main/kotlin/game/FakeGame.kt")
+            val jarSprites = root.resolve("assets/game/sprites.png")
+            if (Files.isRegularFile(jarGame) || Files.isDirectory(root.resolve("libs"))) {
+                if (!Files.isRegularFile(jarGame)) {
+                    return "Missing required game source: src/main/kotlin/game/FakeGame.kt"
+                }
+                if (!Files.isRegularFile(jarSprites)) {
+                    return "Missing required spritesheet: assets/game/sprites.png"
+                }
+                val libraries = root.resolve("libs")
+                if (!Files.isDirectory(libraries)) return "Missing required folder: libs"
+                for (library in listOf("core-1.0.0.jar", "Konsole-1.0.0.jar")) {
+                    if (!Files.isRegularFile(libraries.resolve(library))) {
+                        return "Missing required library: libs/$library"
+                    }
+                }
+                return null
+            }
+
+            val sourceGame = root.resolve("core/src/main/kotlin/game/FakeGame.kt")
+            val sourceSprites = root.resolve("core/src/main/resources/game/sprites.png")
+            if (!Files.isRegularFile(sourceGame)) {
+                return "Missing required game source: core/src/main/kotlin/game/FakeGame.kt"
+            }
+            if (!Files.isRegularFile(sourceSprites)) {
+                return "Missing required spritesheet: core/src/main/resources/game/sprites.png"
+            }
+            val runnerBuild = root.resolve("konsole-runner/build.gradle")
+            val runnerEntry = root.resolve(
+                "konsole-runner/src/main/kotlin/copps/engine/lwjgl3/KonsoleRunnerLauncher.kt",
+            )
+            if (!Files.isRegularFile(runnerBuild) || !Files.isRegularFile(runnerEntry)) {
+                return "Missing required Konsole runner build or launcher source."
+            }
+            return null
+        }
+
         fun fromSystemProperties(): ProjectRepository {
             val configuredRoot = System.getProperty("konsole.projectDir")
                 ?: System.getProperty("user.dir")

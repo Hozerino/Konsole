@@ -229,6 +229,10 @@ entry point and game source root are protected.
 Drag the divider above **Build Output** to resize it and give the code or
 spritesheet workspace more room. The API reference groups entries under their
 parent types, such as **Game**, **Graphics**, **Input**, and **Colors**.
+Use **Open Project** to switch projects. The IDE accepts either the bundled
+JAR-based layout or the repository's source layout, and reports missing
+required Gradle, game-source, spritesheet, runner, or engine files as an
+invalid project. Save source and spritesheet changes before switching.
 
 To run the IDE against the same JAR-based project layout used in the portable
 release, run `.\gradlew.bat :compose-ide:runWithBundledJars` from the repository
@@ -245,8 +249,8 @@ LibGDX spritesheet workflow remain available in the original IDE.
 
 ## Portable Windows release
 
-`release/build-release.ps1` builds a Windows x64 folder and ZIP containing the
-Compose Desktop IDE, a Java 21 JDK for building games, Gradle and its warmed
+`release/build-release.ps1` builds a single Windows x64 executable containing
+the Compose Desktop IDE, a Java 21 JDK for building games, Gradle and its warmed
 dependency cache, and a starter game project. Build it on Windows from
 PowerShell with `JAVA_HOME` set to an extracted 64-bit JDK 21:
 
@@ -257,12 +261,19 @@ PowerShell with `JAVA_HOME` set to an extracted 64-bit JDK 21:
 You can override `JAVA_HOME` by passing `-JdkPath "C:\path\to\jdk-21"`.
 
 The script builds and tests the project, then verifies the starter game's
-compile in offline mode. In `projects/Starter`, game source is under
-`src/main/kotlin/game/`, assets are under `assets/game/`, and the engine and
-runner implementations are binary JARs in `libs/` rather than editable source
-trees. The resulting bundle is written under `release/`; developers launch it
-with `launch-studio.bat` and do not need to install Java or Gradle or download
-build dependencies. This release script currently targets Windows x64 only.
+compile in offline mode. The output folder contains `FantasyKonsoleIDE.exe`.
+On first launch, it extracts the runtime and IDE support files into
+`%LOCALAPPDATA%\FKS` and creates the editable starter project in a
+`Projects\Starter` folder beside `FantasyKonsoleIDE.exe`. This keeps the game
+source and assets portable with the executable and accessible to external
+editors. The project includes `src/main/kotlin/game/FakeGame.kt` and the
+spritesheet and palette under `assets/game/`; the game API and runner
+implementations are binary JARs in `libs/`, not editable source. If an older
+`%USERPROFILE%\FantasyKonsole\Projects\Starter` project exists, its files are
+copied into the portable project on first launch. Existing portable project
+files are preserved on later launches. Users do not need to install Java or
+Gradle or download dependencies. This release script currently targets Windows
+x64 only.
 
 Review `release/THIRD-PARTY-NOTICES.txt` and all bundled dependency licenses
 before redistributing a release.
