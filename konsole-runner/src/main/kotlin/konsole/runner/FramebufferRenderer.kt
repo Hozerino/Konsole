@@ -1,4 +1,4 @@
-package copps.engine.lwjgl3
+package konsole.runner
 
 import com.badlogic.gdx.graphics.Pixmap
 import com.badlogic.gdx.graphics.Texture

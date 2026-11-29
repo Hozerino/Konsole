@@ -1,6 +1,6 @@
 @file:JvmName("Lwjgl3Launcher")
 
-package copps.engine.lwjgl3
+package konsole.runner
 
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
