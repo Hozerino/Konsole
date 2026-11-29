@@ -370,10 +370,17 @@ class IdeController(private var project: ProjectRepository) {
                 stagedSheet = spriteSheetEditor?.let {
                     Files.createTempFile("fantasykonsole-compose-sheet-", ".png").also(it::exportTo)
                 }
+                val gradleArguments = buildList {
+                    add(runTask())
+                    add("--console=plain")
+                    if (System.getProperty("konsole.offline")?.toBoolean() == true) {
+                        add("--offline")
+                    }
+                }
                 val command = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
-                    listOf("cmd.exe", "/c", "gradlew.bat", runTask(), "--console=plain")
+                    listOf("cmd.exe", "/c", "gradlew.bat") + gradleArguments
                 } else {
-                    listOf("./gradlew", runTask(), "--console=plain")
+                    listOf("./gradlew") + gradleArguments
                 }
                 val builder = ProcessBuilder(command)
                     .directory(project.root.toFile())
