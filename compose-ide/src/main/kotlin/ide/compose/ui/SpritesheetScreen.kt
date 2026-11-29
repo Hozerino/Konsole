@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,6 +28,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,7 +47,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -57,10 +62,14 @@ import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.runtime.collectAsState
 import ide.compose.application.SpriteSheetEditorModel
 import ide.compose.application.SpriteTool
@@ -140,14 +149,43 @@ private fun EditorTools(
     ) {
         SpriteTool.entries.forEach { tool ->
             val selected = state.tool == tool
-            OutlinedButton(
-                onClick = { editor.selectTool(tool) },
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = if (selected) StudioTheme.Selection else Color.Transparent,
-                    contentColor = if (selected) StudioTheme.TextBright else StudioTheme.Text,
-                ),
-            ) {
-                Text(tool.label)
+            val interactionSource = remember { MutableInteractionSource() }
+            val hovered by interactionSource.collectIsHoveredAsState()
+            Box {
+                OutlinedButton(
+                    onClick = { editor.selectTool(tool) },
+                    modifier = Modifier.size(40.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                    interactionSource = interactionSource,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (selected) StudioTheme.Selection else Color.Transparent,
+                        contentColor = if (selected) StudioTheme.TextBright else StudioTheme.Text,
+                    ),
+                ) {
+                    SpriteToolIcon(tool, selected)
+                }
+                if (hovered) {
+                    Popup(
+                        alignment = Alignment.TopCenter,
+                        offset = with(LocalDensity.current) {
+                            IntOffset(0, 40.dp.roundToPx())
+                        },
+                        properties = PopupProperties(focusable = false),
+                    ) {
+                    Surface(
+                        color = StudioTheme.PanelRaised,
+                        contentColor = StudioTheme.TextBright,
+                        shape = RoundedCornerShape(5.dp),
+                        shadowElevation = 4.dp,
+                    ) {
+                        Text(
+                            tool.label,
+                            Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            fontSize = 12.sp,
+                        )
+                    }
+                    }
+                }
             }
         }
         OutlinedButton(onClick = onFit) { Text("Fit") }
@@ -162,6 +200,72 @@ private fun EditorTools(
             fontSize = 11.sp,
             maxLines = 1,
         )
+    }
+}
+
+@Composable
+private fun SpriteToolIcon(tool: SpriteTool, selected: Boolean) {
+    val color = if (selected) StudioTheme.TextBright else StudioTheme.Text
+    Canvas(Modifier.size(20.dp)) {
+        val stroke = 1.8.dp.toPx()
+        val start = Offset(size.width * 0.22f, size.height * 0.78f)
+        val end = Offset(size.width * 0.76f, size.height * 0.24f)
+        when (tool) {
+            SpriteTool.PENCIL -> {
+                drawLine(color, start, end, strokeWidth = stroke, cap = StrokeCap.Round)
+                drawLine(
+                    color,
+                    Offset(start.x - stroke * 0.3f, start.y + stroke * 0.3f),
+                    Offset(start.x + stroke * 0.7f, start.y - stroke * 0.7f),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color,
+                    Offset(end.x - stroke * 0.45f, end.y + stroke * 0.45f),
+                    Offset(end.x + stroke * 0.45f, end.y - stroke * 0.45f),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round,
+                )
+            }
+            SpriteTool.FILL -> {
+                val bucket = Path().apply {
+                    moveTo(size.width * 0.2f, size.height * 0.45f)
+                    lineTo(size.width * 0.68f, size.height * 0.45f)
+                    lineTo(size.width * 0.58f, size.height * 0.82f)
+                    lineTo(size.width * 0.3f, size.height * 0.82f)
+                    close()
+                    moveTo(size.width * 0.28f, size.height * 0.4f)
+                    lineTo(size.width * 0.53f, size.height * 0.16f)
+                    lineTo(size.width * 0.78f, size.height * 0.41f)
+                }
+                drawPath(bucket, color, style = Stroke(width = stroke, cap = StrokeCap.Round))
+                drawLine(
+                    color,
+                    Offset(size.width * 0.74f, size.height * 0.68f),
+                    Offset(size.width * 0.84f, size.height * 0.8f),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round,
+                )
+            }
+            SpriteTool.LINE -> {
+                drawLine(color, start, end, strokeWidth = stroke, cap = StrokeCap.Round)
+                drawCircle(color, radius = stroke * 1.2f, center = start)
+                drawCircle(color, radius = stroke * 1.2f, center = end)
+            }
+            SpriteTool.CIRCLE -> drawCircle(
+                color,
+                radius = size.minDimension * 0.32f,
+                center = Offset(size.width / 2f, size.height / 2f),
+                style = Stroke(width = stroke),
+            )
+            SpriteTool.SELECT -> drawRect(
+                color,
+                topLeft = Offset(size.width * 0.2f, size.height * 0.2f),
+                size = Size(size.width * 0.6f, size.height * 0.6f),
+                style = Stroke(width = stroke),
+            )
+        }
     }
 }
 

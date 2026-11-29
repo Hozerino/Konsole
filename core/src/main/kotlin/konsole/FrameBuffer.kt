@@ -8,6 +8,11 @@ import java.nio.IntBuffer
  * `(0, 0)` is the bottom-left pixel and `y` grows upwards, matching libGDX's
  * coordinate system. This class has no libGDX dependency.
  */
+@ApiDoc(
+    category = "Framebuffer",
+    description = "A low-resolution RGBA8888 pixel matrix. Coordinates start at the bottom-left.",
+    example = "val framebuffer = Framebuffer(128, 128)",
+)
 class Framebuffer(
     val width: Int,
     val height: Int
@@ -26,11 +31,13 @@ class Framebuffer(
     var revision: Long = 0L
         private set
 
+    @ApiDoc(description = "Fills the framebuffer with one color.", example = "graphics.framebuffer.clear(Colors.BLACK)")
     fun clear(color: Int) {
         pixels.fill(color)
         revision++
     }
 
+    @ApiDoc(description = "Sets one pixel. Coordinates outside the framebuffer are ignored.", example = "graphics.framebuffer.setPixel(4, 8, Colors.WHITE)")
     fun setPixel(x: Int, y: Int, color: Int) {
         if (x !in 0 until width || y !in 0 until height)
             return
@@ -42,6 +49,7 @@ class Framebuffer(
         }
     }
 
+    @ApiDoc(description = "Returns a pixel color, or transparent for coordinates outside the framebuffer.", example = "val color = graphics.framebuffer.getPixel(4, 8)")
     fun getPixel(x: Int, y: Int): Int {
         if (x !in 0 until width || y !in 0 until height)
             return Colors.TRANSPARENT

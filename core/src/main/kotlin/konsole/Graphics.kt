@@ -7,16 +7,27 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** Drawing primitives that write pixels into a [Framebuffer]. */
+@ApiDoc(
+    category = "Graphics",
+    description = "Pixel-art drawing operations available to a game.",
+    example = "override fun draw(graphics: Graphics) { graphics.cls(Colors.BLACK) }",
+)
 class Graphics(
+    @field:ApiDoc(
+        description = "The framebuffer being drawn to.",
+        example = "graphics.framebuffer.getPixel(10, 12)",
+    )
     val framebuffer: Framebuffer,
     private val spriteSheet: SpriteSheet? = null
 ) {
     /** Clears the whole screen. */
+    @ApiDoc(description = "Clears the whole screen to an RGBA8888 color.", example = "graphics.cls(Colors.BLACK)")
     fun cls(color: Int) {
         framebuffer.clear(color)
     }
 
     /** Sets a single pixel. */
+    @ApiDoc(description = "Sets one pixel at the given screen coordinates.", example = "graphics.dot(10, 12, Colors.WHITE)")
     fun dot(x: Int, y: Int, color: Int) {
         framebuffer.setPixel(x, y, color)
     }
@@ -25,6 +36,10 @@ class Graphics(
      * Draws a pixel region from the sheet. Source coordinates use a top-left
      * origin; the destination `(x, y)` uses framebuffer pixel coordinates.
      */
+    @ApiDoc(
+        description = "Draws a pixel region from the sprite sheet. Source coordinates start at the sheet's top-left.",
+        example = "graphics.spr(0, 0, 16, 16)",
+    )
     fun spr(
         sourceX: Int,
         sourceY: Int,
@@ -40,6 +55,10 @@ class Graphics(
     }
 
     /** Draws tiles addressed from the sheet's top-left; dimensions are tile counts. */
+    @ApiDoc(
+        description = "Draws one or more tiles from the sprite sheet using tile coordinates.",
+        example = "graphics.sprTile(0, 0, 16, 16)",
+    )
     fun sprTile(
         tileX: Int,
         tileY: Int,
@@ -55,6 +74,7 @@ class Graphics(
     }
 
     /** Draws a one-pixel-wide line from `(x0, y0)` to `(x1, y1)`. */
+    @ApiDoc(description = "Draws a one-pixel-wide line between two points.", example = "graphics.line(2, 2, 20, 12, Colors.WHITE)")
     fun line(x0: Int, y0: Int, x1: Int, y1: Int, color: Int) {
         var x = x0
         var y = y0
@@ -80,6 +100,7 @@ class Graphics(
     }
 
     /** Draws a filled circle with an integer radius. */
+    @ApiDoc(description = "Draws a filled circle with an integer radius.", example = "graphics.circle(32, 32, 8, Colors.RED)")
     fun circle(x: Int, y: Int, radius: Int, color: Int) {
         if (radius < 0) return
 
@@ -110,6 +131,7 @@ class Graphics(
     }
 
     /** Draws a filled circle with a fractional radius. */
+    @ApiDoc(description = "Draws a filled circle with a fractional radius.", example = "graphics.circle(32, 32, 8.5f, Colors.RED)")
     fun circle(cx: Int, cy: Int, radius: Float, color: Int) {
         if (radius < 0f) return
 
@@ -132,6 +154,7 @@ class Graphics(
     }
 
     /** Draws a filled rectangle. Both corners are inclusive. */
+    @ApiDoc(description = "Draws a filled rectangle. Both corners are inclusive.", example = "graphics.rect(4, 4, 20, 12, Colors.BLUE)")
     fun rect(x1: Int, y1: Int, x2: Int, y2: Int, color: Int) {
         fillRect(x1, y1, x2, y2, color)
     }
@@ -142,6 +165,7 @@ class Graphics(
      * Both corners are inclusive. Coordinates may be supplied in any order;
      * the rectangle is normalised internally and clipped to the screen.
      */
+    @ApiDoc(description = "Draws a rectangle with an outline and optional fill. Both corners are inclusive.", example = "graphics.rect(4, 4, 20, 12, Colors.WHITE, Colors.BLUE)")
     fun rect(
         x1: Int,
         y1: Int,
@@ -180,6 +204,7 @@ class Graphics(
     }
 
     /** Draws a filled rectangle. Both corners are inclusive. */
+    @ApiDoc(description = "Draws a filled rectangle. Both corners are inclusive.", example = "graphics.fillRect(4, 4, 20, 12, Colors.BLUE)")
     fun fillRect(x1: Int, y1: Int, x2: Int, y2: Int, color: Int) {
         val left = min(x1, x2)
         val right = max(x1, x2)

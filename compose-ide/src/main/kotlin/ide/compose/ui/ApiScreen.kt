@@ -143,7 +143,7 @@ private fun ApiNavigation(
                     if (category in expandedGroups || query.isNotBlank()) {
                         items(
                             items = entries,
-                            key = { entry -> "entry-${entry.category}-${entry.name}" },
+                            key = { entry -> "entry-${entry.category}-${entry.name}-${entry.signature}" },
                         ) { entry ->
                             ApiEntryRow(entry, selected == entry) { onSelect(entry) }
                         }

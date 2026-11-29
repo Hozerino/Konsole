@@ -228,7 +228,9 @@ files and source subfolders to rename or delete them; the required `FakeGame.kt`
 entry point and game source root are protected.
 Drag the divider above **Build Output** to resize it and give the code or
 spritesheet workspace more room. The API reference groups entries under their
-parent types, such as **Game**, **Graphics**, **Input**, and **Colors**.
+parent types, such as **Game**, **Graphics**, **Input**, and **Colors**. Its
+entries are discovered from the engine's runtime `@ApiDoc` annotations, so
+signatures, descriptions, and examples are maintained alongside the API.
 Use **Open Project** to switch projects. The IDE accepts either the bundled
 JAR-based layout or the repository's source layout, and reports missing
 required Gradle, game-source, spritesheet, runner, or engine files as an
