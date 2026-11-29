@@ -1,0 +1,281 @@
+# FantasyKonsole
+
+FantasyKonsole is an early-stage fantasy console: a small, approachable Kotlin
+game framework and creation environment inspired by tools such as PICO-8. Its
+goal is to let developers focus on a small game's code, pixel art, and game
+feel, rather than assembling a full game-engine project by hand.
+
+The project separates the game API, desktop runtime, and authoring tools:
+
+- **`core`** is the game base: a platform-independent Kotlin API and software
+  framebuffer. Games implement `konsole.Game` and draw through `Graphics`;
+  `Input`, colors, and sprite-sheet support are also provided here. This module
+  does not depend on LibGDX.
+- **`konsole-runner`** is the LibGDX desktop backend. It loads a game and its
+  sprite sheet, maps desktop keyboard input to the console controls, advances
+  the game loop, and displays the framebuffer in a resizable window. The
+  packaged runner instantiates the game class from the project classpath,
+  keeping game code separate from the runtime.
+- **`compose-ide`** is the current Compose for Desktop editor. It edits the
+  starter project's game source and pixel-art assets, and runs that project
+  through Gradle.
+- **`ide`** is the earlier LibGDX/VisUI editor, retained as a prototype and
+  alternative workflow. The portable Windows release now packages
+  `compose-ide`.
+
+In the development repository, the starter game lives in
+`core/src/main/kotlin/game/FakeGame.kt`, with its sprite sheet and palette in
+`core/src/main/resources/game/`. The IDE edits those files and asks
+`:konsole-runner:run` to compile and launch the game. The runner depends on
+`core`; game-facing code does not need to use LibGDX directly. The portable
+release separates the user game from the engine: the starter project contains
+editable game source and assets, while the game API and desktop runner are
+provided as JAR dependencies under `projects/Starter/libs/`.
+
+The intended creation loop is to edit game code and pixel assets in the IDE,
+press **Compile & Run**, see the game, read build output, and iterate. The
+Compose editor is still an early-stage tool rather than a general project
+manager or a full-featured Kotlin IDE, and currently expects the starter
+project's file layout.
+
+## How the mini-engine works
+
+A game implements `konsole.Game` with three entry points:
+
+```kotlin
+class MyGame : Game {
+    override fun initialize(graphics: Graphics) = Unit
+
+    override fun update(input: Input) {
+        // Change game state in response to input.
+    }
+
+    override fun draw(graphics: Graphics) {
+        graphics.cls(Colors.BLACK)
+        graphics.dot(10, 10, Colors.WHITE)
+    }
+}
+```
+
+The desktop runtime currently creates a **64×64** logical screen and advances
+`update` at a fixed **60 updates per second**. It calls `draw` each rendered
+frame. `Input` exposes console-style buttons; the desktop implementation maps
+them to keyboard keys. `Graphics` supplies pixel operations such as clearing
+the screen, drawing a pixel, line, circle, rectangle, and sprite.
+
+The game API writes to a CPU-side framebuffer rather than calling LibGDX
+directly. The desktop backend uploads changed pixels to a LibGDX texture with
+nearest-neighbour filtering and scales that texture to the window, keeping the
+low-resolution pixel-art look crisp.
+
+## Framebuffer
+
+`konsole.Framebuffer` is a width-by-height matrix backed by an `IntArray` of
+RGBA8888 pixels. Its origin is the bottom-left: `(0, 0)` is the lower-left
+pixel, and `y` increases upwards. Out-of-bounds pixel reads return transparent
+and writes are clipped.
+
+Drawing primitives update the framebuffer. A monotonically increasing
+`revision` changes when its contents change; the LibGDX renderer compares this
+revision to the last uploaded one and skips texture uploads when the frame has
+not changed. Before upload, the framebuffer can write pixels to an
+`IntBuffer`, optionally reversing row order to match LibGDX's image pipeline.
+
+Colors are RGBA8888 integer values provided by `konsole.Colors` and its `rgb`
+and `rgba` helpers. The current framebuffer stores full RGBA colors: the
+fantasy-console palette is a visual/design direction, not currently a hard
+runtime restriction.
+
+## Sprite sheet
+
+Game art is a PNG resource next to the game code:
+
+```text
+core/src/main/resources/game/sprites.png
+```
+
+The desktop-side `SpriteSheetLoader` decodes that PNG with LibGDX's `Pixmap`,
+converts it into platform-independent RGBA pixel data, and disposes the
+temporary Pixmap. The `core` `SpriteSheet` owns a copy of those pixels and
+draws tiles into the framebuffer; core game code never needs to know about
+LibGDX image classes.
+
+The sample sheet is **512×512 pixels**, arranged as 4,096 **8×8** tiles
+(64 columns by 64 rows). Tile coordinates count left-to-right, then
+top-to-bottom, matching the familiar fantasy-console sheet layout. `spr`
+addresses the source sheet in pixels from its top-left, and its width and
+height are pixel dimensions. `sprTile` addresses tiles by tile coordinates
+and uses tile counts for its optional width and height. Destination
+coordinates still use the framebuffer's bottom-left origin. Transparent
+source pixels leave the destination unchanged; both calls support horizontal
+and vertical flips.
+
+```kotlin
+graphics.spr(sourceX = 0, sourceY = 0, x = x, y = y) // 8×8 pixels from origin
+graphics.spr(8, 0, x, y, width = 16, height = 8)     // pixel-sized source region
+graphics.sprTile(tileX = 1, tileY = 0, x = x, y = y) // one 8×8 tile
+graphics.sprTile(0, 0, x, y, width = 2)              // two adjacent tiles
+```
+
+`FakeGame` uses sprite 0 as its player. The sheet currently uses ordinary PNG
+RGBA colors; no indexed-palette conversion or palette-size enforcement is
+applied by the game runtime. The IDE's spritesheet editor separately uses a
+project palette in `core/src/main/resources/game/palette.txt`: one `RRGGBBAA`
+hex color per line. A new palette starts with the PICO-8 colors defined in
+`konsole.Colors.PICO8_PALETTE`; colors already present in the sheet are added
+automatically. In the editor, add colors with `RRGGBB` or `RRGGBBAA`, remove
+unused colors, and paint only with palette colors (transparent remains
+available as an eraser). **Save** persists spritesheet and palette changes. The
+named `Colors` constants remain convenient colors for game code; the project
+palette is an editable art constraint and does not rewrite those constants.
+
+## LibGDX IDE prototype
+
+This is the original LibGDX/VisUI editor. It remains available for development
+and includes a separate spritesheet workflow; it is not the IDE shipped by the
+portable Windows release.
+
+The IDE uses LibGDX and VisUI for its desktop window and controls. It opens the
+starter project's `core/src/main/kotlin/game/FakeGame.kt` in a text area and
+provides a shared header, tab bar, and build-output panel around three
+independent sections. Their UI implementations live under
+`ide/src/main/kotlin/ide/sections/`: `code/CodeSection.kt`,
+`api/ApiSection.kt`, and `spritesheet/SpriteSheetSection.kt`. `IdeApp` owns
+the shared window, section switching, and project/build lifecycle; each section
+owns its own UI and section-specific behavior.
+
+- A **Code** tab with a persistent editor scrollbar.
+- The Code tab's **External editor** checkbox hides the embedded editor and
+  displays the project folder path to import into an external editor.
+- An **API** tab with searchable, categorized references for the game lifecycle,
+  graphics, input, colors, and sprites. Select an entry to read its signature,
+  explanation, and example; insert an example into the code editor with one
+  click.
+- A **Spritesheet** tab showing the project's PNG as one enlarged sheet, with
+  8×8 tile boundaries overlaid. It has an editable project colour palette on
+  the right and pencil, bucket-fill, line, and circle tools. The pixel under
+  the pointer is outlined in white, and its pixel and 8×8 tile coordinates
+  are shown. The mouse wheel zooms, and holding **Space** while dragging pans
+  the sheet. The **Select** tool supports rectangular selection,
+  **Ctrl+X/C/V** cut, copy, and paste, and **Delete** to clear a selection;
+  **Ctrl+Z/Y** undo and redo up to 10 editing steps.
+- A shared **Build output** panel below the editor tabs.
+- **Save** to write the editor contents, spritesheet changes, and any palette
+  changes back to their project files. Until saved, spritesheet pixels and
+  palette edits remain in the IDE's in-memory editor state.
+- **Compile & Run** to save source changes and launch the project's
+  `:konsole-runner:run` Gradle task using the spritesheet currently shown in the editor.
+  Before launching, the IDE exports the current in-memory spritesheet to a
+  temporary PNG and passes it to the runtime. This lets the game use unsaved
+  artwork without overwriting `sprites.png`; palette edits also remain
+  in-memory. Source code is saved to its project file before compiling. The
+  temporary image is removed when the run ends, and **Save** persists the
+  spritesheet and palette. The game opens in its own window, while
+  Gradle/compiler output appears in the IDE.
+- **Generate Release** to confirm and build a runnable game JAR from the current
+  source and editor spritesheet. As with **Compile & Run**, source is saved and
+  the current spritesheet is staged as a temporary build input; this does not
+  save the spritesheet or palette to the project. The resulting JAR is copied
+  into the project's `releases/` directory.
+- **Stop** to stop the running game process.
+
+At startup, the IDE also begins `:konsole-runner:compileKotlin` in the background so
+Gradle can configure the project and compile while the developer is editing.
+If **Compile & Run** is pressed before this warm-up completes, the request is
+queued and the game starts after warm-up finishes. The Gradle daemon remains
+enabled so later builds can reuse it.
+
+For development, run from the repository root:
+
+```powershell
+.\gradlew.bat :ide:run
+```
+
+On macOS or Linux:
+
+```sh
+./gradlew :ide:run
+```
+
+The prototype accepts an optional `konsole.projectDir` JVM property for
+selecting a project root. For example, the packaged launcher uses this to open
+its bundled `projects/Starter` project. The editor currently expects the
+starter project's `FakeGame.kt` path and Gradle task structure.
+
+## Compose Desktop IDE
+
+The Compose Desktop IDE is the current editor and is developed alongside the
+original LibGDX prototype. It has responsive Code, Spritesheet, and API screens,
+editable source, project saving, and the Gradle Compile & Run loop. Run it from
+the repository root with:
+
+```powershell
+.\gradlew.bat :compose-ide:run
+```
+
+The UI uses a shared Darcula-inspired dark palette. The code editor highlights
+common Kotlin keywords, strings, comments, numbers, and types; typing an
+identifier shows a completion tooltip with Kotlin and Konsole API names. Use
+the **Up**/**Down** arrows to choose a suggestion and **Tab** to accept it;
+when no suggestions are shown, **Tab** inserts four spaces.
+
+The Code screen has tabs for open Kotlin files and a restricted project tree
+showing game sources, game assets, bundled libraries, and project configuration.
+Use the tree's **+** action to create Kotlin files directly in the `game`
+package. Folder creation is not supported, keeping new source files in one
+package without requiring manual package management. Right-click other Kotlin
+files and source subfolders to rename or delete them; the required `FakeGame.kt`
+entry point and game source root are protected.
+Drag the divider above **Build Output** to resize it and give the code or
+spritesheet workspace more room. The API reference groups entries under their
+parent types, such as **Game**, **Graphics**, **Input**, and **Colors**. Its
+entries are discovered from the engine's runtime `@ApiDoc` annotations, so
+signatures, descriptions, and examples are maintained alongside the API.
+Use **Open Project** to switch projects. The IDE accepts either the bundled
+JAR-based layout or the repository's source layout, and reports missing
+required Gradle, game-source, spritesheet, runner, or engine files as an
+invalid project. Save source and spritesheet changes before switching.
+
+To run the IDE against the same JAR-based project layout used in the portable
+release, run `.\gradlew.bat :compose-ide:runWithBundledJars` from the repository
+root. This stages the starter project under `compose-ide/build/bundled-project`
+and launches the IDE using that directory; the ordinary `:compose-ide:run` task
+continues to use the editable source checkout.
+
+The Compose spritesheet tab supports pencil, fill, line, circle, and rectangular
+selection tools; palette editing; wheel zoom; space or middle-button panning;
+and Ctrl+Z/Y, Ctrl+X/C/V, Delete, and Escape shortcuts. **Save** persists its
+PNG and palette, while **Compile & Run** stages the current in-memory sheet
+without requiring an asset save. Release generation and the existing richer
+LibGDX spritesheet workflow remain available in the original IDE.
+
+## Portable Windows release
+
+`release/build-release.ps1` builds a single Windows x64 executable containing
+the Compose Desktop IDE, a Java 21 JDK for building games, Gradle and its warmed
+dependency cache, and a starter game project. Build it on Windows from
+PowerShell with `JAVA_HOME` set to an extracted 64-bit JDK 21:
+
+```powershell
+.\release\build-release.ps1
+```
+
+You can override `JAVA_HOME` by passing `-JdkPath "C:\path\to\jdk-21"`.
+
+The script builds and tests the project, then verifies the starter game's
+compile in offline mode. The output folder contains `FantasyKonsoleIDE.exe`.
+On first launch, it extracts the runtime and IDE support files into
+`%LOCALAPPDATA%\FKS` and creates the editable starter project in a
+`Projects\Starter` folder beside `FantasyKonsoleIDE.exe`. This keeps the game
+source and assets portable with the executable and accessible to external
+editors. The project includes `src/main/kotlin/game/FakeGame.kt` and the
+spritesheet and palette under `assets/game/`; the game API and runner
+implementations are binary JARs in `libs/`, not editable source. If an older
+`%USERPROFILE%\FantasyKonsole\Projects\Starter` project exists, its files are
+copied into the portable project on first launch. Existing portable project
+files are preserved on later launches. Users do not need to install Java or
+Gradle or download dependencies. This release script currently targets Windows
+x64 only.
+
+Review `release/THIRD-PARTY-NOTICES.txt` and all bundled dependency licenses
+before redistributing a release.
