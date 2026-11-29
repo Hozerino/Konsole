@@ -41,18 +41,32 @@ internal class KotlinSyntaxHighlighting : VisualTransformation {
     }
 }
 
-internal fun kotlinCompletions(prefix: String, source: String): List<String> {
+internal fun kotlinCompletions(
+    prefix: String,
+    source: String,
+    cursor: Int,
+): List<String> {
     if (prefix.isBlank()) return emptyList()
-    val sourceIdentifiers = Regex("""[A-Za-z_][A-Za-z0-9_]*""")
+    val identifiers = Regex("""[A-Za-z_][A-Za-z0-9_]*""")
         .findAll(source)
-        .map { it.value }
         .toList()
+    val currentMatch = identifiers.firstOrNull {
+        cursor >= it.range.first && cursor <= it.range.last + 1
+    }
+    val currentIdentifier = currentMatch?.value
+    val sourceIdentifiers = identifiers
+        .filterNot { it == currentMatch }
+        .map { it.value }
     return (completionCandidates + sourceIdentifiers).asSequence()
-        .filter { it.startsWith(prefix) && it != prefix }
+        .filter { it.startsWith(prefix) && it != prefix && it != currentIdentifier }
         .distinct()
         .take(6)
         .toList()
 }
+
+internal fun hasCompletionSpaceAfterCursor(source: String, cursor: Int): Boolean =
+    cursor in 0..source.length &&
+        (cursor == source.length || source[cursor].isWhitespace())
 
 private val completionCandidates = listOf(
     "abstract", "as", "break", "Button", "catch", "class", "Colors", "companion",

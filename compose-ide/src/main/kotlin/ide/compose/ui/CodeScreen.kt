@@ -469,9 +469,11 @@ private fun SourceEditor(
     var editorValue by remember {
         mutableStateOf(TextFieldValue(source, selection = TextRange(source.length)))
     }
+    var completionCursor by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(source) {
         if (source != editorValue.text) {
             editorValue = TextFieldValue(source, selection = TextRange(source.length))
+            completionCursor = null
         }
     }
     val verticalScroll = rememberScrollState()
@@ -481,8 +483,13 @@ private fun SourceEditor(
     val prefix = editorValue.text.substring(0, cursor)
         .substringAfterLast('\n')
         .takeWhileFromEnd { it.isLetterOrDigit() || it == '_' }
-    val completions = if (editorValue.selection.collapsed) {
-        kotlinCompletions(prefix, editorValue.text)
+    val hasSpaceAfterCursor = hasCompletionSpaceAfterCursor(editorValue.text, cursor)
+    val completions = if (
+        editorValue.selection.collapsed &&
+        completionCursor == cursor &&
+        hasSpaceAfterCursor
+    ) {
+        kotlinCompletions(prefix, editorValue.text, cursor)
     } else {
         emptyList()
     }
@@ -502,6 +509,7 @@ private fun SourceEditor(
             updated,
             selection = TextRange(tokenStart + completion.length),
         )
+        completionCursor = null
         onSourceChange(updated)
     }
 
@@ -510,6 +518,7 @@ private fun SourceEditor(
         val updated = editorValue.text.replaceRange(selection.min, selection.max, "    ")
         val cursorAfterIndent = selection.min + 4
         editorValue = TextFieldValue(updated, selection = TextRange(cursorAfterIndent))
+        completionCursor = null
         onSourceChange(updated)
     }
 
@@ -535,6 +544,9 @@ private fun SourceEditor(
                 BasicTextField(
                     value = editorValue,
                     onValueChange = {
+                        if (it.text != editorValue.text) {
+                            completionCursor = it.selection.start
+                        }
                         editorValue = it
                         onSourceChange(it.text)
                     },
@@ -554,6 +566,12 @@ private fun SourceEditor(
                                     Key.DirectionUp -> {
                                         if (completions.isNotEmpty()) {
                                             selectedCompletionIndex = (selectedCompletion - 1).coerceAtLeast(0)
+                                            true
+                                        } else false
+                                    }
+                                    Key.Escape -> {
+                                        if (completions.isNotEmpty()) {
+                                            completionCursor = null
                                             true
                                         } else false
                                     }
