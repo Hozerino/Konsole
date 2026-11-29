@@ -157,6 +157,7 @@ Thumbs.db
 /assets/assets.txt
 /release/KonsoleStudio-*/
 /release/KonsoleStudio-*.zip
+/release/dist/
 
 ## Special cases:
 

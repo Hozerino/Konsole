@@ -6,15 +6,23 @@ param(
 
 $ErrorActionPreference = "Stop"
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$usesDefaultOutputDirectory = -not $OutputDirectory
 if (-not $OutputDirectory) {
-    $OutputDirectory = Join-Path $repositoryRoot "release\KonsoleStudio-1.0.0-windows-x64"
+    $OutputDirectory = Join-Path $repositoryRoot "release\dist"
 }
 $OutputDirectory = [System.IO.Path]::GetFullPath($OutputDirectory)
+$executablePath = Join-Path $OutputDirectory "FantasyKonsoleIDE.exe"
+if ((Test-Path $executablePath) -and -not $Force) {
+    throw "Release executable already exists. Choose another OutputDirectory or pass -Force to replace it."
+}
+$csharpCompiler = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+if (-not (Test-Path $csharpCompiler)) {
+    throw "The built-in .NET Framework 4.x C# compiler was not found at $csharpCompiler."
+}
 if ([string]::IsNullOrWhiteSpace($JdkPath)) {
     throw "Set JAVA_HOME to an extracted 64-bit JDK 21, or pass -JdkPath <path>."
 }
 $jdkRoot = (Resolve-Path $JdkPath).Path
-
 if (-not (Test-Path (Join-Path $jdkRoot "bin\java.exe"))) {
     throw "JdkPath must point to an extracted Windows JDK (bin\java.exe was not found)."
 }
@@ -27,22 +35,10 @@ if ($jdkMetadata -notmatch 'JAVA_VERSION="21(?:\.|")' -or $jdkMetadata -notmatch
     throw "This release currently requires a 64-bit JDK 21 distribution."
 }
 
-$archivePath = "$OutputDirectory.zip"
-if ((Test-Path $OutputDirectory) -or (Test-Path $archivePath)) {
-    if (-not $Force) {
-        throw "Release output already exists. Choose another OutputDirectory or pass -Force to replace it."
-    }
-    if (Test-Path $OutputDirectory) {
-        Remove-Item -LiteralPath $OutputDirectory -Recurse -Force
-    }
-    if (Test-Path $archivePath) {
-        Remove-Item -LiteralPath $archivePath -Force
-    }
-}
-
 $scratchRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("konsole-release-" + [guid]::NewGuid().ToString("N"))
 $warmGradleHome = Join-Path $scratchRoot "gradle-home"
 $bundleRoot = Join-Path $scratchRoot "bundle"
+$payloadArchive = Join-Path $scratchRoot "payload.zip"
 New-Item -ItemType Directory -Path $warmGradleHome -Force | Out-Null
 New-Item -ItemType Directory -Path $bundleRoot -Force | Out-Null
 
@@ -118,8 +114,6 @@ try {
         }
     }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "THIRD-PARTY-NOTICES.txt") -Destination $licensesRoot
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "launch-studio.bat") -Destination $bundleRoot
-
     if (-not (Test-Path (Join-Path $warmGradleHome "caches\modules-2"))) {
         throw "Gradle did not populate its dependency cache."
     }
@@ -153,10 +147,39 @@ try {
     }
 
     New-Item -ItemType Directory -Path (Split-Path $OutputDirectory -Parent) -Force | Out-Null
-    Move-Item -LiteralPath $bundleRoot -Destination $OutputDirectory
-    Compress-Archive -Path (Join-Path $OutputDirectory "*") -DestinationPath $archivePath -CompressionLevel Optimal
-    Write-Host "Release folder: $OutputDirectory"
-    Write-Host "Release archive: $archivePath"
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [System.IO.Compression.ZipFile]::CreateFromDirectory(
+        $bundleRoot,
+        $payloadArchive,
+        [System.IO.Compression.CompressionLevel]::Optimal,
+        $false
+    )
+    Write-Host "Compiling portable launcher with embedded IDE, runtime, dependencies, and starter project..."
+    New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
+    $bootstrapSource = Join-Path $PSScriptRoot "bootstrapper\Program.cs"
+    $compressionAssembly = Join-Path (Split-Path $csharpCompiler -Parent) "System.IO.Compression.dll"
+    $zipAssembly = Join-Path (Split-Path $csharpCompiler -Parent) "System.IO.Compression.ZipFile.dll"
+    foreach ($assembly in @($compressionAssembly, $zipAssembly)) {
+        if (-not (Test-Path $assembly)) {
+            throw "Required .NET Framework assembly is missing: $assembly"
+        }
+    }
+    & $csharpCompiler /nologo /target:winexe "/out:$executablePath" `
+        "/resource:$payloadArchive,payload.zip" "/reference:$compressionAssembly" `
+        "/reference:$zipAssembly" $bootstrapSource
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to compile the Windows launcher (exit $LASTEXITCODE)."
+    }
+    if ($usesDefaultOutputDirectory -and
+        (Test-Path (Join-Path $OutputDirectory ".fantasykonsole-payload"))) {
+        foreach ($legacySupportDirectory in @("compose-ide", "gradle-home", "licenses", "runtime")) {
+            Remove-Item -LiteralPath (Join-Path $OutputDirectory $legacySupportDirectory) `
+                -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        Remove-Item -LiteralPath (Join-Path $OutputDirectory ".fantasykonsole-payload") `
+            -Force -ErrorAction SilentlyContinue
+    }
+    Write-Host "Portable executable: $executablePath"
 } finally {
     $env:JAVA_HOME = $previousJavaHome
     $env:GRADLE_USER_HOME = $previousGradleHome
