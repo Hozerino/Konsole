@@ -17,12 +17,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.widthIn
 import ide.compose.infrastructure.ProjectRepository
+import java.nio.file.Files
 import java.nio.file.Paths
 import javax.swing.JColorChooser
 import javax.swing.JFileChooser
@@ -82,6 +85,8 @@ fun ProjectStartScreen(
     var sheetHeight by remember { mutableStateOf("128") }
     var paletteText by remember { mutableStateOf(defaultPalette) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showOpenExistingProjectDialog by remember { mutableStateOf(false) }
+    var pendingProjectPath by remember { mutableStateOf<String?>(null) }
 
     Column(
         Modifier.fillMaxSize()
@@ -285,20 +290,31 @@ fun ProjectStartScreen(
                     Button(
                         onClick = {
                             errorMessage = null
-                            runCatching {
-                                val colors = parsePalette(paletteText)
-                                ProjectRepository.createProject(
-                                    projectsDirectory = Paths.get(projectsPath.trim()),
-                                    projectName = projectName,
-                                    templateDirectory = Paths.get(templateDirectory),
-                                    screenWidth = screenWidth.toInt(),
-                                    screenHeight = screenHeight.toInt(),
-                                    sheetWidth = sheetWidth.toInt(),
-                                    sheetHeight = sheetHeight.toInt(),
-                                    palette = colors,
-                                )
-                            }.onSuccess(onProjectReady)
-                                .onFailure { errorMessage = it.message ?: "Could not create project." }
+                            val targetPath = Paths.get(projectsPath.trim()).resolve(projectName).normalize()
+                            if (Files.exists(targetPath)) {
+                                val validationError = ProjectRepository.validateProjectRoot(targetPath)
+                                if (validationError == null) {
+                                    pendingProjectPath = targetPath.toString()
+                                    showOpenExistingProjectDialog = true
+                                } else {
+                                    errorMessage = "Directory already exists and is not a valid Konsole project."
+                                }
+                            } else {
+                                runCatching {
+                                    val colors = parsePalette(paletteText)
+                                    ProjectRepository.createProject(
+                                        projectsDirectory = Paths.get(projectsPath.trim()),
+                                        projectName = projectName,
+                                        templateDirectory = Paths.get(templateDirectory),
+                                        screenWidth = screenWidth.toInt(),
+                                        screenHeight = screenHeight.toInt(),
+                                        sheetWidth = sheetWidth.toInt(),
+                                        sheetHeight = sheetHeight.toInt(),
+                                        palette = colors,
+                                    )
+                                }.onSuccess(onProjectReady)
+                                    .onFailure { errorMessage = it.message ?: "Could not create project." }
+                            }
                         },
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -311,6 +327,40 @@ fun ProjectStartScreen(
                 }
             }
         }
+    }
+
+    if (showOpenExistingProjectDialog) {
+        AlertDialog(
+            onDismissRequest = { showOpenExistingProjectDialog = false },
+            title = { Text("Project detected") },
+            text = { Text("A valid Konsole project already exists at this location. Do you want to open it?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showOpenExistingProjectDialog = false
+                        pendingProjectPath?.let { path ->
+                            runCatching { ProjectRepository.openProject(Paths.get(path)) }
+                                .onSuccess(onProjectReady)
+                                .onFailure { errorMessage = it.message ?: "Could not open this project." }
+                        }
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = StartAccent),
+                ) {
+                    Text("Open")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showOpenExistingProjectDialog = false },
+                    colors = ButtonDefaults.textButtonColors(contentColor = StartText),
+                ) {
+                    Text("Cancel")
+                }
+            },
+            containerColor = StartCard,
+            titleContentColor = StartText,
+            textContentColor = StartMuted,
+        )
     }
 }
 

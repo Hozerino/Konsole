@@ -158,6 +158,8 @@ Thumbs.db
 /release/KonsoleStudio-*/
 /release/KonsoleStudio-*.zip
 /release/dist/
+/tmp/
+/Projects/
 
 ## Special cases:
 

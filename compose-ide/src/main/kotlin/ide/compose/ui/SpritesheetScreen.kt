@@ -411,11 +411,11 @@ private fun SpriteCanvas(
             filterQuality = FilterQuality.None,
         )
 
-        for (x in 8 until editor.width step 8) {
+        for (x in 0..editor.width step 8) {
             val gridX = left + x * state.zoom
             drawLine(Color.White.copy(alpha = 0.16f), Offset(gridX, top), Offset(gridX, top + sheetHeight))
         }
-        for (y in 8 until editor.height step 8) {
+        for (y in 0..editor.height step 8) {
             val gridY = top + y * state.zoom
             drawLine(Color.White.copy(alpha = 0.16f), Offset(left, gridY), Offset(left + sheetWidth, gridY))
         }
