@@ -74,5 +74,7 @@ tasks.register("runWithBundledJars", JavaExec) {
   mainClass.set("ide.compose.IdeLauncherKt")
   workingDir = rootProject.projectDir
   systemProperty("konsole.projectDir", bundledProjectDirectory.get().asFile.absolutePath)
+  systemProperty("konsole.projectsDir", rootProject.file("Projects").absolutePath)
+  systemProperty("konsole.templateDir", bundledProjectDirectory.get().asFile.absolutePath)
   systemProperty("konsole.gradleUserHome", gradle.gradleUserHomeDir.absolutePath)
 }

@@ -12,6 +12,7 @@ import konsole.Framebuffer
 import konsole.Game
 import konsole.Graphics
 import kotlin.math.min
+import java.util.Properties
 
 /**
  * libGDX adapter for the fantasy console.
@@ -20,7 +21,8 @@ import kotlin.math.min
  * loop, and hands the pixel matrix to [FramebufferRenderer] once per frame.
  */
 class Main : ApplicationAdapter() {
-    private val framebuffer = Framebuffer(WIDTH, HEIGHT)
+    private val gameResolution = readGameResolution()
+    private val framebuffer = Framebuffer(gameResolution.first, gameResolution.second)
     private lateinit var graphics: Graphics
     private val game: Game = createGame()
     private val input = KeyboardInput()
@@ -47,11 +49,40 @@ class Main : ApplicationAdapter() {
         private const val FIXED_STEP_SECONDS = 1f / TARGET_FPS
         private const val MAX_FRAME_TIME = 0.25f
         private const val MAX_UPDATES_PER_FRAME = 5
+
+        private fun readGameResolution(): Pair<Int, Int> {
+            val configuration = Properties()
+            Main::class.java.getResourceAsStream("/game/konsole.properties")?.use {
+                configuration.load(it)
+            }
+            return resolveGameResolution(
+                configuration,
+                System.getProperty("konsole.width"),
+                System.getProperty("konsole.height"),
+            )
+        }
+
+        internal fun resolveGameResolution(
+            configuration: Properties,
+            widthOverride: String? = null,
+            heightOverride: String? = null,
+        ): Pair<Int, Int> {
+            val width = (widthOverride ?: configuration.getProperty("screen.width") ?: WIDTH.toString())
+                .toIntOrNull()
+                ?: throw IllegalArgumentException("Game resolution width must be an integer.")
+            val height = (heightOverride ?: configuration.getProperty("screen.height") ?: HEIGHT.toString())
+                .toIntOrNull()
+                ?: throw IllegalArgumentException("Game resolution height must be an integer.")
+            require(width in 1..8192 && height in 1..8192) {
+                "Game resolution must be between 1 and 8192 pixels."
+            }
+            return width to height
+        }
     }
 
     override fun create() {
         camera = OrthographicCamera()
-        viewport = FitViewport(WIDTH.toFloat(), HEIGHT.toFloat(), camera)
+        viewport = FitViewport(framebuffer.width.toFloat(), framebuffer.height.toFloat(), camera)
         batch = SpriteBatch()
         renderer = FramebufferRenderer(framebuffer)
         graphics = Graphics(framebuffer, SpriteSheetLoader.load("game/sprites.png"))

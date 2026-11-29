@@ -75,7 +75,7 @@ try {
         throw "Failed to copy the bundled JDK (robocopy exit $LASTEXITCODE)."
     }
 
-    $templateRoot = Join-Path $bundleRoot "projects\Starter"
+    $templateRoot = Join-Path $bundleRoot "project-template"
     New-Item -ItemType Directory -Path $templateRoot -Force | Out-Null
     foreach ($file in @("gradle.properties", "gradlew", "gradlew.bat")) {
         Copy-Item -LiteralPath (Join-Path $repositoryRoot $file) -Destination $templateRoot

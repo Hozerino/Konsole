@@ -3,7 +3,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.IO;
-using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -11,8 +10,6 @@ using Microsoft.Win32.SafeHandles;
 
 internal static class Program
 {
-    private const string ProjectPrefix = "projects/Starter/";
-
     [STAThread]
     private static int Main()
     {
@@ -35,9 +32,7 @@ internal static class Program
         {
             try
             {
-                var logPath = Path.Combine(
-                    supportDirectory,
-                    "FantasyKonsoleIDE-startup.log");
+                    var logPath = Path.Combine(supportDirectory, "FantasyKonsoleIDE-startup.log");
                 Directory.CreateDirectory(supportDirectory);
                 File.AppendAllText(logPath, exception.ToString() + Environment.NewLine);
             }
@@ -78,12 +73,7 @@ internal static class Program
 
             using (var archive = new ZipArchive(payload, ZipArchiveMode.Read))
             {
-                var executableRoot = Path.GetFullPath(installDirectory);
                 var supportRoot = Path.GetFullPath(supportDirectory);
-                var projectsDirectory = Path.Combine(executableRoot, "Projects");
-                var projectRoot = Path.Combine(executableRoot, "Projects", "Starter");
-                CreateDirectoryIfMissing(projectsDirectory);
-                CreateDirectoryIfMissing(projectRoot);
 
                 foreach (var entry in archive.Entries)
                 {
@@ -100,17 +90,13 @@ internal static class Program
                     }
 
                     var relativePath = String.Join(Path.DirectorySeparatorChar.ToString(), segments);
-                    var isStarterProject = entry.FullName.Replace('\\', '/').StartsWith(
-                        ProjectPrefix, StringComparison.OrdinalIgnoreCase);
-                    var targetRoot = isStarterProject ? projectRoot : supportRoot;
-                    var targetSegments = isStarterProject ? segments.Skip(2).ToArray() : segments;
+                    var targetRoot = supportRoot;
+                    var targetSegments = segments;
                     if (targetSegments.Length == 0)
                         throw new InvalidDataException("Invalid path in embedded payload: " + entry.FullName);
                     relativePath = String.Join(Path.DirectorySeparatorChar.ToString(), targetSegments);
                     var destination = Path.Combine(targetRoot, relativePath);
-                    if (isStarterProject && FileExists(destination))
-                        continue;
-                    if (!isStarterProject && payloadIsCurrent && FileExists(destination))
+                    if (payloadIsCurrent && FileExists(destination))
                         continue;
 
                     var longDestination = ToExtendedPath(destination);
@@ -128,7 +114,7 @@ internal static class Program
                             GenericWrite,
                             0,
                             IntPtr.Zero,
-                            isStarterProject ? CreateNew : CreateAlways,
+                            CreateAlways,
                             FileAttributeNormal,
                             IntPtr.Zero);
                         if (handle.IsInvalid)
@@ -210,13 +196,14 @@ internal static class Program
     {
         var runtimeDirectory = Path.Combine(supportDirectory, "runtime");
         var gradleHome = Path.Combine(supportDirectory, "gradle-home");
-        var projectDirectory = Path.Combine(installDirectory, "Projects", "Starter");
+        var projectsDirectory = Path.Combine(installDirectory, "Projects");
         var ideExecutable = Path.Combine(supportDirectory, "compose-ide", "compose-ide.exe");
         if (!File.Exists(ideExecutable))
             throw new FileNotFoundException(
                 "The embedded Compose IDE executable was not extracted.", ideExecutable);
 
         Environment.SetEnvironmentVariable("KONSOLE_HOME", supportDirectory);
+        Environment.SetEnvironmentVariable("KONSOLE_PROJECTS_DIR", projectsDirectory);
         Environment.SetEnvironmentVariable("JAVA_HOME", runtimeDirectory);
         Environment.SetEnvironmentVariable(
             "PATH",
@@ -224,7 +211,9 @@ internal static class Program
         Environment.SetEnvironmentVariable("GRADLE_USER_HOME", gradleHome);
 
         var javaOptions = Environment.GetEnvironmentVariable("JAVA_TOOL_OPTIONS") ?? String.Empty;
-        var portableOptions = "-Dkonsole.projectDir=\"" + projectDirectory +
+        var templateDirectory = Path.Combine(supportDirectory, "project-template");
+        var portableOptions = "-Dkonsole.projectsDir=\"" + projectsDirectory +
+            "\" -Dkonsole.templateDir=\"" + templateDirectory +
             "\" -Dkonsole.gradleUserHome=\"" + gradleHome + "\" -Dkonsole.offline=true";
         Environment.SetEnvironmentVariable(
             "JAVA_TOOL_OPTIONS",

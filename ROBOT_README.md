@@ -263,18 +263,19 @@ from PowerShell with `JAVA_HOME` set to an extracted 64-bit JDK 21 and the
 
 You can override `JAVA_HOME` by passing `-JdkPath "C:\path\to\jdk-21"`.
 
-The script builds and tests the project, then verifies the starter game's
-compile in offline mode. By default, its only output is
+The script builds and tests the IDE and runner, then verifies that its
+project template compiles offline. By default, its only output is
 `release\dist\FantasyKonsoleIDE.exe`. The IDE, Java runtime, Gradle cache, and
-other support files remain embedded in that executable; on first launch, they
-are unpacked under `%LOCALAPPDATA%\FKS`. The editable project alone is
-bootstrapped into a `Projects\Starter` folder beside the executable, keeping
-game source and assets portable and accessible to external editors. The
-project includes `src/main/kotlin/game/FakeGame.kt` and the spritesheet and
-palette under `assets/game/`; the game API and runner implementations are
-binary JARs in `libs/`, not editable source. Existing project files are
-preserved on later launches. Users do not need to install Java or Gradle or
-download dependencies. This release script currently targets Windows x64 only.
+project template are embedded in that executable; runtime support files are
+unpacked under `%LOCALAPPDATA%\FKS`. On startup, choose an existing project or
+create one. New projects default to the `Projects` folder beside the EXE, and
+the location can be changed in the IDE. Creation lets you set the game
+resolution, spritesheet dimensions, and starting RGBA palette. A project
+contains `src/main/kotlin/game/FakeGame.kt` and its spritesheet, palette, and
+resolution configuration under `assets/game/`; engine and runner
+implementations are binary JARs in `libs/`. Existing project files are
+preserved when opened. Users do not need to install Java or Gradle or download
+dependencies. This release script currently targets Windows x64 only.
 
 Review `release/THIRD-PARTY-NOTICES.txt` and all bundled dependency licenses
 before redistributing a release.

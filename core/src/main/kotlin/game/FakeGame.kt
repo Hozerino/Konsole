@@ -14,20 +14,24 @@ class Player(
 )
 
 class FakeGame : Game {
-    private val player = Player(x = 28, y = 28)
-
-    private val MAX_X = 56
-    private val MAX_Y = 56
+    private val player = Player(x = 0, y = 0)
+    private var maxX = 56
+    private var maxY = 56
     private var shoot = false
 
-    override fun initialize(g: Graphics) {}
+    override fun initialize(g: Graphics) {
+        maxX = (g.framebuffer.width - 8).coerceAtLeast(0)
+        maxY = (g.framebuffer.height - 8).coerceAtLeast(0)
+        player.x = maxX / 2
+        player.y = maxY / 2
+    }
 
     override fun update(input: Input) {
         shoot = false
-        if (input.isPressed(Button.UP)) player.y = (player.y + 1).coerceAtMost(MAX_Y)
+        if (input.isPressed(Button.UP)) player.y = (player.y + 1).coerceAtMost(maxY)
         if (input.isPressed(Button.DOWN)) player.y = (player.y - 1).coerceAtLeast(0)
         if (input.isPressed(Button.LEFT)) player.x = (player.x - 1).coerceAtLeast(0)
-        if (input.isPressed(Button.RIGHT)) player.x = (player.x + 1).coerceAtMost(MAX_X)
+        if (input.isPressed(Button.RIGHT)) player.x = (player.x + 1).coerceAtMost(maxX)
 
         if (input.isPressed(Button.A)) {
             shoot = true
