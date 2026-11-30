@@ -77,4 +77,8 @@ private val completionCandidates = listOf(
     "isPressed",
     "super", "suspend", "this", "throw", "true", "try", "Unit", "update", "val",
     "var", "when", "while",
+    "cls", "dot", "line", "circle", "rect", "fillRect", "framebuffer",
+    "TRANSPARENT", "BLACK", "WHITE", "RED", "GREEN", "BLUE", "YELLOW", "CYAN", "MAGENTA", "ORANGE", "GRAY", "DARK_GRAY", "LIGHT_GRAY", "PICO8_PALETTE", "rgb", "rgba",
+    "UP", "DOWN", "LEFT", "RIGHT", "A", "B",
+    "clear", "setPixel", "getPixel", "width", "height",
 )

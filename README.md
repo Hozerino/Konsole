@@ -1,6 +1,24 @@
 # FantasyKonsole
 
-FantasyKonsole is a pseudo-fantasy console, if I can say that, the idea is to bring the restraints of a fantasy console (fixed FPS, fixed resolution, limited color palette, integrated tools etc), but as I'm not the best hardware-to-software dev, I built these restraints on top of LibGDX and Kotlin. After all I wish it is fun to use.
+FantasyKonsole is a pseudo-fantasy console. It brings the restraints of a fantasy console (fixed FPS, fixed resolution, limited color palette, integrated tools etc) built on top of LibGDX and Kotlin.
+
+## Quick Start: The Game API
+
+To create a game, implement the `Game` interface. The runner manages the game loop, calling these methods in order:
+
+### 1. `initialize(graphics: Graphics)`
+Called once when the game starts. Use this to set up your game state, clear the screen, or load initial data.
+*   **Example:** `override fun initialize(graphics: Graphics) { graphics.cls(Colors.BLACK) }`
+
+### 2. `update(input: Input)`
+Called at a fixed rate. This is where your game logic lives. You should only change the state of your game here based on user input.
+*   **Example:** `if (input.isPressed(Button.A)) { player.jump() }`
+
+### 3. `draw(graphics: Graphics)`
+Called once per frame. This is the only place where you should write pixels to the screen using the `Graphics` API.
+*   **Example:** `graphics.dot(player.x, player.y, Colors.WHITE)`
+
+---
 
 ## Multi-project
 This project is subdivided into 3 parts:
@@ -12,8 +30,7 @@ This project is subdivided into 3 parts:
     - Uses a FramebufferRenderer to read the Framebuffer output of the game and render using LibGDX
     - Reads the game configuration and runs the game loop, calling initialize, update and draw.
 - The IDE
-    - The whole idea was to make a PICO-8 inspired IDE, so this is the mostly AI-coded part as I suck with UI and mainly code-declared UI, but I will revisit that! 
-    - The IDE is a Kotlin Compose project that knows how to compile the user's game code, edit the spritesheet and run the game using the embedded runner. It also builds the project and exports it as a runnable jar file.
+    - A PICO-8 inspired IDE built with Kotlin Compose. It handles compilation, spritesheet editing, and runs the game using the embedded runner.
 
 ## Overall architecture
 This is not a real fantasy console, so there isn't a CPU, Memory, GPU etc, the most "low-level" part we got are the APIs for each "in/out" device, those being:
@@ -23,6 +40,9 @@ This is not a real fantasy console, so there isn't a CPU, Memory, GPU etc, the m
 - SpriteSheet
 - FrameBuffer
 - Color
+
+## AI use in this project
+(Rest of the content...)
 
 ## AI use in this project
 My end-goal was to have a PICO-8 inspired environment but merged together with the JVM and Kotlin ecosystem; but as sometimes I'm lazy to build the tools from scratch, I relied on assistants to prototype my tools.

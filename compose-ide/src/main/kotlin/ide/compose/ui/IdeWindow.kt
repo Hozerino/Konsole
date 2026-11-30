@@ -170,7 +170,7 @@ private fun Header(
                 enabled = state.sourceLoaded && !state.isBuilding,
                 colors = ButtonDefaults.buttonColors(containerColor = StudioTheme.Success),
             ) {
-                Text(if (state.isBuilding) "Running…" else "Compile & Run")
+                Text(if (state.isBuilding) "Running…" else if (state.sourceDirty) "Compile & Run" else "Run")
             }
             OutlinedButton(onClick = controller::stop, enabled = state.isBuilding) {
                 Text("Stop")

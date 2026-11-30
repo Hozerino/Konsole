@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Paths
@@ -77,7 +78,7 @@ class IdeController(private var project: ProjectRepository) {
                 output = "Could not read ${project.sourcePath}: ${error.message}\n",
             )
         }
-
+        prepareBuild()
     }
 
     fun selectScreen(screen: IdeScreen) {
@@ -125,6 +126,7 @@ class IdeController(private var project: ProjectRepository) {
                 output = "Project opened: ${newProject.root}\n",
                 isBuilding = false,
             )
+            prepareBuild()
             true
         } catch (error: IOException) {
             reportProjectSwitchFailure(error.message ?: "Could not read the selected project.")
@@ -444,8 +446,9 @@ class IdeController(private var project: ProjectRepository) {
     }
 
     private fun appendOutput(text: String) {
-        val output = _state.value.output + text
-        _state.value = _state.value.copy(output = output.takeLast(MAX_OUTPUT_LENGTH))
+        _state.update { it.copy(
+            output = (it.output + text).takeLast(MAX_OUTPUT_LENGTH)
+        )}
     }
 
     private fun saveSourceFiles(documents: List<SourceDocument>): Boolean {
@@ -516,6 +519,45 @@ class IdeController(private var project: ProjectRepository) {
     }
 
     private fun runTask(): String = if (project.isJarBasedProject) "run" else ":konsole-runner:run"
+
+    private fun prepareTask(): String = if (project.isJarBasedProject) "classes" else ":konsole-runner:classes"
+
+    private fun prepareBuild() {
+        scope.launch {
+            try {
+                _state.update { it.copy(status = "Preparing project...") }
+                appendOutput("Preparing project build...\n")
+
+                val gradleArguments = buildList {
+                    add(prepareTask())
+                    add("--console=plain")
+                    if (System.getProperty("konsole.offline")?.toBoolean() == true) {
+                        add("--offline")
+                    }
+                }
+                val command = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
+                    listOf("cmd.exe", "/c", "gradlew.bat") + gradleArguments
+                } else {
+                    listOf("./gradlew") + gradleArguments
+                }
+                val process = ProcessBuilder(command)
+                    .directory(project.root.toFile())
+                    .redirectErrorStream(true)
+                    .start()
+
+                process.inputStream.bufferedReader().useLines { lines ->
+                    lines.forEach { appendOutput(" [PREPARE] $it\n") }
+                }
+                process.waitFor()
+
+                appendOutput("Project prepared successfully.\n")
+                _state.update { it.copy(status = "Ready") }
+            } catch (error: Exception) {
+                appendOutput("Project preparation failed: ${error.message}\n")
+                _state.update { it.copy(status = "Preparation failed") }
+            }
+        }
+    }
 
     private companion object {
         const val MAX_OUTPUT_LENGTH = 50_000

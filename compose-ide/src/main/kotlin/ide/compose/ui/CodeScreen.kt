@@ -583,6 +583,12 @@ private fun SourceEditor(
                                         }
                                         true
                                     }
+                                    Key.Enter -> {
+                                        if (completions.isNotEmpty()) {
+                                            acceptCompletion(completions[selectedCompletion])
+                                            true
+                                        } else false
+                                    }
                                     else -> false
                                 }
                             }
