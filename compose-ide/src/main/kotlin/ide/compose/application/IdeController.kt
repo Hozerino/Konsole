@@ -440,6 +440,85 @@ class IdeController(private var project: ProjectRepository) {
         process?.let(::terminate)
     }
 
+    fun generateRelease() {
+        val current = _state.value
+        if (current.isBuilding || !current.sourceLoaded) return
+        _state.value = current.copy(
+            isBuilding = true,
+            status = "Generating release...",
+            output = "",
+        )
+        scope.launch {
+            try {
+                if (!saveSourceFiles(current.openSourceFiles)) {
+                    _state.value = _state.value.copy(
+                        isBuilding = false,
+                        status = "Could not save game source",
+                    )
+                    return@launch
+                }
+                refreshSourceDirtyState()
+
+                val jarTask = if (project.isJarBasedProject) "jar" else ":konsole-runner:jar"
+                val gradleArguments = buildList {
+                    add(jarTask)
+                    add("--console=plain")
+                    if (System.getProperty("konsole.offline")?.toBoolean() == true) {
+                        add("--offline")
+                    }
+                }
+                val command = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
+                    listOf("cmd.exe", "/c", "gradlew.bat") + gradleArguments
+                } else {
+                    listOf("./gradlew") + gradleArguments
+                }
+                val builder = ProcessBuilder(command)
+                    .directory(project.root.toFile())
+                    .redirectErrorStream(true)
+
+                val process = builder.start()
+                process.inputStream.bufferedReader().useLines { lines ->
+                    lines.forEach { appendOutput("$it\n") }
+                }
+                val exitCode = process.waitFor()
+
+                if (exitCode == 0) {
+                    val releaseDir = project.root.resolve("release")
+                    Files.createDirectories(releaseDir)
+
+                    val buildLibsDir = if (project.isJarBasedProject) {
+                        project.root.resolve("build/libs")
+                    } else {
+                        project.root.resolve("konsole-runner/build/libs")
+                    }
+
+                    val jarFile = Files.list(buildLibsDir).use { stream ->
+                        stream.filter {
+                            it.fileName.toString().endsWith(".jar") &&
+                            !it.fileName.toString().contains("-plain")
+                        }.findFirst().orElseThrow { IOException("Could not find generated JAR file") }
+                    }
+
+                    val destination = releaseDir.resolve(jarFile.fileName)
+                    Files.copy(jarFile, destination, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+
+                    _state.value = _state.value.copy(
+                        isBuilding = false,
+                        status = "Release generated: ${destination.fileName}",
+                        output = (_state.value.output + "Release saved to ${releaseDir}\n"),
+                    )
+                } else {
+                    _state.value = _state.value.copy(
+                        isBuilding = false,
+                        status = "Release failed (exit $exitCode)",
+                    )
+                }
+            } catch (error: Exception) {
+                reportFailure("Could not generate release", error)
+            }
+        }
+    }
+
     fun dispose() {
         stop()
         scope.cancel()

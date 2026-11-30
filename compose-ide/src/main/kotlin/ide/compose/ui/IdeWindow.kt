@@ -172,6 +172,12 @@ private fun Header(
             ) {
                 Text(if (state.isBuilding) "Running…" else if (state.sourceDirty) "Compile & Run" else "Run")
             }
+            OutlinedButton(
+                onClick = controller::generateRelease,
+                enabled = state.sourceLoaded && !state.isBuilding,
+            ) {
+                Text("Generate Release")
+            }
             OutlinedButton(onClick = controller::stop, enabled = state.isBuilding) {
                 Text("Stop")
             }
