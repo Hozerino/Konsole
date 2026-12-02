@@ -214,10 +214,22 @@ the repository root with:
 ```
 
 The UI uses a shared Darcula-inspired dark palette. The code editor highlights
-common Kotlin keywords, strings, comments, numbers, and types; typing an
-identifier shows a completion tooltip with Kotlin and Konsole API names. Use
-the **Up**/**Down** arrows to choose a suggestion and **Tab** to accept it;
-when no suggestions are shown, **Tab** inserts four spaces.
+common Kotlin keywords, strings, comments, numbers, and types. Its compact
+completion popup appears while typing an identifier or immediately after a dot,
+such as `graphics.`. On a plain line it only suggests names declared earlier in
+the file, such as parameters and local variables; it does not suggest API type
+names. After a dot it suggests members of the receiver's type using the engine's
+runtime `@ApiDoc` annotations and reflection, along with members already used
+after a dot in the current file. The receiver type is inferred from explicit
+declarations, constructor calls, casts, the enclosing class, API type names, or
+the members used after it; the popup shows which hint won. A document icon marks
+names from the file and a circular icon marks engine API members, and the
+selected item's description and example appear below the list. The selected row
+stays visible while moving through the list with the keyboard. The API index is
+built on a background thread when the IDE starts, so opening the popup does not
+scan the classpath on the UI thread. Use the **Up**/**Down** arrows to choose a
+suggestion and **Tab** or **Enter** to accept it; when no suggestions are shown,
+**Tab** inserts four spaces.
 
 The Code screen has tabs for open Kotlin files and a restricted project tree
 showing game sources, game assets, bundled libraries, and project configuration.
@@ -234,7 +246,9 @@ signatures, descriptions, and examples are maintained alongside the API.
 Use **Open Project** to switch projects. The IDE accepts either the bundled
 JAR-based layout or the repository's source layout, and reports missing
 required Gradle, game-source, spritesheet, runner, or engine files as an
-invalid project. Save source and spritesheet changes before switching.
+invalid project. Save source and spritesheet changes before switching. Closing
+the editor with unsaved spritesheet or palette changes asks whether to save them
+first.
 
 To run the IDE against the same JAR-based project layout used in the portable
 release, run `.\gradlew.bat :compose-ide:runWithBundledJars` from the repository

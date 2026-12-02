@@ -519,6 +519,34 @@ class IdeController(private var project: ProjectRepository) {
         }
     }
 
+    fun hasUnsavedSpritesheetChanges(): Boolean =
+        spriteSheetEditor?.state?.value?.hasUnsavedChanges == true
+
+    /**
+     * Saves the spritesheet and palette for the close prompt. This is a
+     * suspend function so the window can close only after the files are
+     * actually written.
+     */
+    suspend fun saveSpritesheetBeforeClosing(): Boolean {
+        val editor = spriteSheetEditor ?: return true
+        if (!editor.state.value.hasUnsavedChanges) return true
+        return withContext(Dispatchers.IO) {
+            try {
+                editor.saveAssets()
+                true
+            } catch (error: IOException) {
+                reportFailure("Could not save spritesheet or palette", error)
+                false
+            } catch (error: SecurityException) {
+                reportFailure("Could not save spritesheet or palette", error)
+                false
+            } catch (error: IllegalStateException) {
+                reportFailure("Could not save spritesheet or palette", error)
+                false
+            }
+        }
+    }
+
     fun dispose() {
         stop()
         scope.cancel()

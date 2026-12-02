@@ -41,44 +41,4 @@ internal class KotlinSyntaxHighlighting : VisualTransformation {
     }
 }
 
-internal fun kotlinCompletions(
-    prefix: String,
-    source: String,
-    cursor: Int,
-): List<String> {
-    if (prefix.isBlank()) return emptyList()
-    val identifiers = Regex("""[A-Za-z_][A-Za-z0-9_]*""")
-        .findAll(source)
-        .toList()
-    val currentMatch = identifiers.firstOrNull {
-        cursor >= it.range.first && cursor <= it.range.last + 1
-    }
-    val currentIdentifier = currentMatch?.value
-    val sourceIdentifiers = identifiers
-        .filterNot { it == currentMatch }
-        .map { it.value }
-    return (completionCandidates + sourceIdentifiers).asSequence()
-        .filter { it.startsWith(prefix) && it != prefix && it != currentIdentifier }
-        .distinct()
-        .take(6)
-        .toList()
-}
-
-internal fun hasCompletionSpaceAfterCursor(source: String, cursor: Int): Boolean =
-    cursor in 0..source.length &&
-        (cursor == source.length || source[cursor].isWhitespace())
-
-private val completionCandidates = listOf(
-    "abstract", "as", "break", "Button", "catch", "class", "Colors", "companion",
-    "continue", "data", "do", "draw", "else", "enum", "false", "finally", "for",
-    "fun", "Game", "Graphics", "if", "import", "initialize", "Input", "interface",
-    "internal", "is", "List", "null", "object", "open", "override", "package",
-    "private", "protected", "public", "return", "sealed", "spr", "sprTile", "String",
-    "isPressed",
-    "super", "suspend", "this", "throw", "true", "try", "Unit", "update", "val",
-    "var", "when", "while",
-    "cls", "dot", "line", "circle", "rect", "fillRect", "framebuffer",
-    "TRANSPARENT", "BLACK", "WHITE", "RED", "GREEN", "BLUE", "YELLOW", "CYAN", "MAGENTA", "ORANGE", "GRAY", "DARK_GRAY", "LIGHT_GRAY", "PICO8_PALETTE", "rgb", "rgba",
-    "UP", "DOWN", "LEFT", "RIGHT", "A", "B",
-    "clear", "setPixel", "getPixel", "width", "height",
-)
+// Completion logic lives in KotlinIntellisense.kt.

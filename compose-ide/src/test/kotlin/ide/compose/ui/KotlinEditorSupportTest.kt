@@ -1,6 +1,7 @@
 package ide.compose.ui
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -29,5 +30,196 @@ class KotlinEditorSupportTest {
         assertFalse(hasCompletionSpaceAfterCursor("isPressed", 7))
         assertTrue(hasCompletionSpaceAfterCursor("isPress ed", 7))
         assertTrue(hasCompletionSpaceAfterCursor("isPress", 7))
+    }
+
+    @Test
+    fun suggestsAnnotatedApiMembersAfterDot() {
+        val source = "graphics."
+        val completions = kotlinCompletionItems(source, source.length)
+
+        val cls = completions.firstOrNull { it.label == "cls" }
+        assertTrue(cls != null)
+        assertTrue(cls.description.contains("Clears the whole screen"))
+        assertTrue(completions.any { it.label == "dot" })
+        assertTrue(completions.any { it.label == "spr" })
+        assertTrue(completions.any { it.label == "sprTile" })
+        assertTrue(completions.any { it.label == "framebuffer" })
+    }
+
+    @Test
+    fun resolvesChainedApiTypesAfterDot() {
+        val source = "graphics.framebuffer."
+        val completions = kotlinCompletionItems(source, source.length)
+        val labels = completions.map(KotlinCompletion::label)
+
+        assertTrue("setPixel" in labels)
+        assertTrue("getPixel" in labels)
+        assertTrue("width" in labels)
+        assertTrue("height" in labels)
+    }
+
+    @Test
+    fun suggestsObjectMembersAfterDot() {
+        val colors = kotlinCompletionItems("Colors.", "Colors.".length)
+            .map(KotlinCompletion::label)
+        val buttons = kotlinCompletionItems("Button.", "Button.".length)
+            .map(KotlinCompletion::label)
+
+        assertTrue("BLACK" in colors)
+        assertTrue("rgb" in colors)
+        assertTrue("A" in buttons)
+        assertTrue("B" in buttons)
+    }
+
+    @Test
+    fun resolvesParameterTypesFromTheCurrentFile() {
+        val source = """
+            class FakeGame : Game {
+                override fun draw(graphics: Graphics) {
+                    graphics.
+                }
+            }
+        """.trimIndent()
+        val cursor = source.indexOf("graphics.\n") + "graphics.".length
+        val labels = kotlinCompletionItems(source, cursor).map(KotlinCompletion::label)
+
+        assertTrue("cls" in labels)
+        assertTrue("circle" in labels)
+    }
+
+    @Test
+    fun suggestsMembersOfClassesDeclaredInTheCurrentFile() {
+        val source = """
+            class Player(var x: Int, var y: Int, var spriteTile: Int = 4) {
+                fun jump() {}
+            }
+            val player = Player(0, 0)
+            player.
+        """.trimIndent()
+        val labels = kotlinCompletionItems(source, source.length)
+            .map(KotlinCompletion::label)
+
+        assertTrue("x" in labels)
+        assertTrue("y" in labels)
+        assertTrue("spriteTile" in labels)
+        assertTrue("jump" in labels)
+    }
+
+    @Test
+    fun suggestsWordsDeclaredEarlierInTheFile() {
+        val source = "private var maxX = 56\nmax"
+        val completions = kotlinCompletionItems(source, source.length)
+
+        assertTrue(completions.any { it.label == "maxX" })
+    }
+
+    @Test
+    fun plainLinesSuggestVariableNamesButNotApiTypeNames() {
+        val source = """
+            fun draw(graphics: Graphics) {
+                graphics.cls(Colors.BLACK)
+                g
+            }
+        """.trimIndent()
+        val cursor = source.indexOf("    g\n") + "    g".length
+        val completions = kotlinCompletionItems(source, cursor)
+
+        assertTrue(completions.any { it.label == "graphics" })
+        assertFalse(completions.any { it.label == "Graphics" })
+        assertFalse(completions.any { it.label == "cls" })
+    }
+
+    @Test
+    fun doesNotSuggestApiTypesWhenNoVariableOfThatNameExists() {
+        val source = "Graph"
+        val completions = kotlinCompletionItems(source, source.length)
+
+        assertFalse(completions.any { it.label == "Graphics" })
+    }
+
+    @Test
+    fun marksFileWordsAndApiMembersWithDifferentOrigins() {
+        val fileSource = "val position = 1\npos"
+        val apiSource = "graphics."
+        val fileCompletion = kotlinCompletionItems(fileSource, fileSource.length)
+            .first { it.label == "position" }
+        val apiCompletion = kotlinCompletionItems(apiSource, apiSource.length)
+            .first { it.label == "cls" }
+
+        assertEquals(CompletionOrigin.FILE, fileCompletion.origin)
+        assertEquals(CompletionOrigin.API, apiCompletion.origin)
+    }
+
+    @Test
+    fun unknownDotReceiversOnlyRepeatMembersAlreadyUsedAfterDots() {
+        val source = "val unrelated = 1\nsomething.health\nfoo."
+        val completions = kotlinCompletionItems(source, source.length)
+        val labels = completions.map(KotlinCompletion::label)
+
+        assertTrue("health" in labels)
+        assertFalse("unrelated" in labels)
+    }
+
+    @Test
+    fun infersReceiverTypeFromMembersUsedAfterIt() {
+        val source = "mystery.cls(Colors.BLACK)\nmystery."
+        val labels = kotlinCompletionItems(source, source.length)
+            .map(KotlinCompletion::label)
+
+        assertTrue("dot" in labels)
+        assertTrue("framebuffer" in labels)
+    }
+
+    @Test
+    fun reportsThatTheReceiverTypeCameFromItsDeclaration() {
+        val source = "fun draw(graphics: Graphics) {\n    graphics.cls(Colors.BLACK)\n    graphics."
+        val analysis = analyzeCompletions(source, source.length)
+
+        assertEquals("Graphics", analysis.receiver?.typeName)
+        assertEquals("its declared type", analysis.receiver?.reason)
+    }
+
+    @Test
+    fun reportsThatTheReceiverTypeCameFromHowItIsUsed() {
+        val source = "mystery.cls(Colors.BLACK)\nmystery."
+        val analysis = analyzeCompletions(source, source.length)
+
+        assertEquals("Graphics", analysis.receiver?.typeName)
+        assertTrue(analysis.receiver?.reason.orEmpty().contains("members used after"))
+    }
+
+    @Test
+    fun infersTheReceiverTypeFromAConstructorCall() {
+        val source = "val buffer = Framebuffer()\nbuffer."
+        val analysis = analyzeCompletions(source, source.length)
+
+        assertEquals("Framebuffer", analysis.receiver?.typeName)
+        assertTrue(analysis.items.any { it.label == "setPixel" })
+    }
+
+    @Test
+    fun infersTheReceiverTypeFromACast() {
+        val source = "val view = unknown as Graphics\nview."
+        val analysis = analyzeCompletions(source, source.length)
+
+        assertEquals("Graphics", analysis.receiver?.typeName)
+        assertTrue(analysis.items.any { it.label == "cls" })
+    }
+
+    @Test
+    fun prefersTheDeclaredTypeOverAUsageGuess() {
+        val source = "fun draw(target: Input) {\n    target.cls(Colors.BLACK)\n    target."
+        val analysis = analyzeCompletions(source, source.length)
+
+        assertEquals("Input", analysis.receiver?.typeName)
+        assertEquals("its declared type", analysis.receiver?.reason)
+    }
+
+    @Test
+    fun doesNotSuggestWordsThatOnlyAppearAfterTheCursor() {
+        val source = "l laterWord"
+        val completions = kotlinCompletionItems(source, 1)
+
+        assertFalse(completions.any { it.label == "laterWord" })
     }
 }

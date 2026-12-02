@@ -22,12 +22,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -58,7 +60,14 @@ private val TextColor = StudioTheme.Text
 private val AccentColor = StudioTheme.Accent
 
 @Composable
-fun IdeWindow(controller: IdeController) {
+fun IdeWindow(
+    controller: IdeController,
+    closePromptVisible: Boolean = false,
+    savingBeforeClose: Boolean = false,
+    onSaveAndClose: () -> Unit = {},
+    onDiscardAndClose: () -> Unit = {},
+    onCancelClose: () -> Unit = {},
+) {
     val state by controller.state.collectAsState()
     val spriteEditor = controller.spriteSheetEditor
     val spriteState = if (spriteEditor != null) spriteEditor.state.collectAsState().value else null
@@ -122,6 +131,44 @@ fun IdeWindow(controller: IdeController) {
                     BuildOutput(state, visibleOutputHeight)
                 }
             }
+        }
+        if (closePromptVisible) {
+            AlertDialog(
+                onDismissRequest = {
+                    if (!savingBeforeClose) onCancelClose()
+                },
+                title = { Text("Unsaved spritesheet") },
+                text = {
+                    Text("Save the spritesheet and palette before closing the editor?")
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = onSaveAndClose,
+                        enabled = !savingBeforeClose,
+                    ) {
+                        Text(if (savingBeforeClose) "Saving…" else "Save and close")
+                    }
+                },
+                dismissButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(
+                            onClick = onDiscardAndClose,
+                            enabled = !savingBeforeClose,
+                        ) {
+                            Text("Close without saving")
+                        }
+                        TextButton(
+                            onClick = onCancelClose,
+                            enabled = !savingBeforeClose,
+                        ) {
+                            Text("Cancel")
+                        }
+                    }
+                },
+                containerColor = PanelColor,
+                titleContentColor = TextColor,
+                textContentColor = TextColor,
+            )
         }
     }
 }

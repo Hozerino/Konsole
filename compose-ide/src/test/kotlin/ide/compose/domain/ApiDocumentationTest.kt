@@ -39,4 +39,14 @@ class ApiDocumentationTest {
         assertEquals("fun dot(x: Int, y: Int, color: Int): Unit", dot.signature)
         assertFalse(dot.signature.isBlank())
     }
+
+    @Test
+    fun discoversTypesAndMembersFromAnnotationsForCompletions() {
+        assertTrue(ApiDocumentation.hasType("Graphics"))
+        assertTrue(ApiDocumentation.membersForType("Graphics").any { it.name == "cls" })
+        assertTrue(ApiDocumentation.membersForType("Graphics").any { it.name == "framebuffer" })
+        assertEquals("Framebuffer", ApiDocumentation.memberType("Graphics", "framebuffer"))
+        assertEquals("Int", ApiDocumentation.memberType("Framebuffer", "width"))
+        assertTrue(ApiDocumentation.membersForType("Button").any { it.name == "A" })
+    }
 }

@@ -1,9 +1,11 @@
 package ide.compose.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,10 +13,15 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -38,8 +45,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -55,6 +66,8 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -480,20 +493,24 @@ private fun SourceEditor(
     val horizontalScroll = rememberScrollState()
     val lineCount = editorValue.text.count { it == '\n' } + 1
     val cursor = editorValue.selection.start.coerceIn(0, editorValue.text.length)
-    val prefix = editorValue.text.substring(0, cursor)
-        .substringAfterLast('\n')
-        .takeWhileFromEnd { it.isLetterOrDigit() || it == '_' }
+    val completionContext = analyzeCompletionContext(editorValue.text, cursor)
+    val prefix = completionContext.prefix
     val hasSpaceAfterCursor = hasCompletionSpaceAfterCursor(editorValue.text, cursor)
-    val completions = if (
-        editorValue.selection.collapsed &&
+    val showCompletions = editorValue.selection.collapsed &&
         completionCursor == cursor &&
-        hasSpaceAfterCursor
-    ) {
-        kotlinCompletions(prefix, editorValue.text, cursor)
+        hasSpaceAfterCursor &&
+        (prefix.isNotBlank() || completionContext.afterDot)
+    val completionAnalysis = if (showCompletions) {
+        analyzeCompletions(editorValue.text, cursor, completionContext)
     } else {
-        emptyList()
+        CompletionAnalysis(emptyList(), null)
     }
-    var selectedCompletionIndex by remember(prefix) { mutableStateOf(0) }
+    val completions = completionAnalysis.items
+    val receiverInfo = completionAnalysis.receiver
+    var selectedCompletionIndex by remember(
+        completionContext.prefix,
+        completionContext.receiverExpression,
+    ) { mutableStateOf(0) }
     var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
     val selectedCompletion = if (completions.isEmpty()) {
         0
@@ -501,13 +518,12 @@ private fun SourceEditor(
         selectedCompletionIndex.coerceIn(0, completions.lastIndex)
     }
 
-    fun acceptCompletion(completion: String) {
-        val beforeCursor = editorValue.text.substring(0, cursor)
-        val tokenStart = beforeCursor.length - prefix.length
-        val updated = editorValue.text.replaceRange(tokenStart, cursor, completion)
+    fun acceptCompletion(completion: KotlinCompletion) {
+        val tokenStart = completionContext.tokenStart
+        val updated = editorValue.text.replaceRange(tokenStart, cursor, completion.label)
         editorValue = TextFieldValue(
             updated,
-            selection = TextRange(tokenStart + completion.length),
+            selection = TextRange(tokenStart + completion.label.length),
         )
         completionCursor = null
         onSourceChange(updated)
@@ -611,33 +627,136 @@ private fun SourceEditor(
             }
             val cursorRect = textLayoutResult?.getCursorRect(cursor)
             if (completions.isNotEmpty() && cursorRect != null) {
-                Column(
-                    Modifier.offset {
+                val selectedItem = completions[selectedCompletion]
+                val completionListState = rememberLazyListState()
+                val headerCount = if (completionContext.afterDot && receiverInfo != null) 1 else 0
+                LaunchedEffect(
+                    selectedCompletion,
+                    completions.size,
+                    completionContext.afterDot,
+                    receiverInfo?.typeName,
+                ) {
+                    val itemIndex = selectedCompletion + headerCount
+                    val layout = completionListState.layoutInfo
+                    val item = layout.visibleItemsInfo.firstOrNull { it.index == itemIndex }
+                    val fullyVisible = item != null &&
+                        item.offset >= layout.viewportStartOffset &&
+                        item.offset + item.size <= layout.viewportEndOffset
+                    if (!fullyVisible) {
+                        completionListState.animateScrollToItem(itemIndex)
+                    }
+                }
+                LazyColumn(
+                    state = completionListState,
+                    modifier = Modifier.offset {
                         IntOffset(
                             x = (48.dp.roundToPx() + cursorRect.left.roundToInt()),
                             y = cursorRect.bottom.roundToInt(),
                         )
                     }
-                        .width(220.dp)
+                        .width(300.dp)
+                        .heightIn(max = 220.dp)
                         .background(StudioTheme.PanelRaised, RoundedCornerShape(6.dp))
-                        .border(1.dp, StudioTheme.Border, RoundedCornerShape(6.dp))
-                        .padding(4.dp),
+                        .border(1.dp, StudioTheme.Border, RoundedCornerShape(6.dp)),
+                    contentPadding = PaddingValues(3.dp),
                 ) {
-                    completions.forEachIndexed { index, completion ->
-                        Text(
-                            completion,
+                    if (completionContext.afterDot && receiverInfo != null) {
+                        item(key = "receiver") {
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                                verticalArrangement = Arrangement.spacedBy(1.dp),
+                            ) {
+                                Text(
+                                    "Members of ${receiverInfo.typeName}",
+                                    color = StudioTheme.TextBright,
+                                    fontSize = 10.sp,
+                                )
+                                Text(
+                                    "Type inferred from ${receiverInfo.reason}.",
+                                    color = StudioTheme.TextMuted,
+                                    fontSize = 9.sp,
+                                    lineHeight = 12.sp,
+                                )
+                                if (receiverInfo.alternatives.isNotEmpty()) {
+                                    Text(
+                                        "Other guesses: " +
+                                            receiverInfo.alternatives.joinToString("; "),
+                                        color = StudioTheme.TextMuted,
+                                        fontSize = 8.sp,
+                                        lineHeight = 11.sp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    itemsIndexed(
+                        items = completions,
+                        key = { _, completion -> "completion:${completion.label}" },
+                    ) { index, completion ->
+                        Row(
                             Modifier.fillMaxWidth()
                                 .background(
                                     if (index == selectedCompletion) StudioTheme.Selection
                                     else Color.Transparent,
-                                    RoundedCornerShape(4.dp),
+                                    RoundedCornerShape(3.dp),
                                 )
                                 .clickable { acceptCompletion(completion) }
-                                .padding(horizontal = 8.dp, vertical = 5.dp),
-                            color = StudioTheme.TextBright,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp,
-                        )
+                                .padding(horizontal = 5.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            CompletionOriginIcon(completion.origin)
+                            Text(
+                                completion.label,
+                                modifier = Modifier.weight(1f, fill = false),
+                                color = StudioTheme.TextBright,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val detail = completion.compactDetail()
+                            if (detail.isNotBlank()) {
+                                Text(
+                                    detail,
+                                    modifier = Modifier.weight(1f),
+                                    color = StudioTheme.TextMuted,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 9.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.End,
+                                )
+                            }
+                        }
+                    }
+                    if (selectedItem.description.isNotBlank() || selectedItem.example.isNotBlank()) {
+                        item(key = "documentation") {
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                if (selectedItem.description.isNotBlank()) {
+                                    Text(
+                                        selectedItem.description,
+                                        color = StudioTheme.Text,
+                                        fontSize = 10.sp,
+                                        lineHeight = 14.sp,
+                                    )
+                                }
+                                if (selectedItem.example.isNotBlank()) {
+                                    Text(
+                                        selectedItem.example,
+                                        color = StudioTheme.Accent,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 9.sp,
+                                        lineHeight = 13.sp,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -645,8 +764,67 @@ private fun SourceEditor(
     }
 }
 
-private inline fun String.takeWhileFromEnd(predicate: (Char) -> Boolean): String {
-    var index = length
-    while (index > 0 && predicate(this[index - 1])) index--
-    return substring(index)
+private fun KotlinCompletion.compactDetail(): String {
+    if (signature.isBlank() || signature == label) return ""
+    return when (kind) {
+        CompletionKind.FUNCTION -> {
+            val parameters = signature.substringAfter('(', "")
+                .substringBeforeLast(')', "")
+            if (parameters.isBlank()) "()" else "($parameters)"
+        }
+        CompletionKind.PROPERTY, CompletionKind.VARIABLE,
+        CompletionKind.PARAMETER, CompletionKind.CONSTANT ->
+            signature.substringAfterLast(": ", "").ifBlank { signature }
+        CompletionKind.TYPE -> signature
+        else -> ""
+    }
+}
+
+@Composable
+private fun CompletionOriginIcon(origin: CompletionOrigin) {
+    Canvas(Modifier.size(12.dp)) {
+        val stroke = 1.dp.toPx()
+        when (origin) {
+            CompletionOrigin.API -> {
+                drawCircle(
+                    color = StudioTheme.Accent,
+                    radius = size.minDimension / 2f - stroke / 2f,
+                    style = Stroke(width = stroke),
+                )
+                drawCircle(
+                    color = StudioTheme.Accent,
+                    radius = size.minDimension / 6f,
+                )
+            }
+            CompletionOrigin.FILE -> {
+                val left = size.width * 0.22f
+                val top = size.height * 0.08f
+                val right = size.width * 0.78f
+                val bottom = size.height * 0.92f
+                drawRoundRect(
+                    color = StudioTheme.CodeNumber,
+                    topLeft = Offset(left, top),
+                    size = Size(right - left, bottom - top),
+                    cornerRadius = CornerRadius(1.5.dp.toPx()),
+                    style = Stroke(width = stroke),
+                )
+                val lineStart = left + 2.dp.toPx()
+                val lineEnd = right - 2.dp.toPx()
+                val firstLine = top + 4.dp.toPx()
+                val secondLine = top + 7.dp.toPx()
+                drawLine(
+                    color = StudioTheme.CodeNumber,
+                    start = Offset(lineStart, firstLine),
+                    end = Offset(lineEnd, firstLine),
+                    strokeWidth = stroke,
+                )
+                drawLine(
+                    color = StudioTheme.CodeNumber,
+                    start = Offset(lineStart, secondLine),
+                    end = Offset(lineEnd, secondLine),
+                    strokeWidth = stroke,
+                )
+            }
+        }
+    }
 }
