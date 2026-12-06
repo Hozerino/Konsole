@@ -10,7 +10,7 @@ import kotlin.math.min
 @ApiDoc(
     category = "Graphics",
     description = "Pixel-art drawing operations available to a game.",
-    example = "override fun draw(graphics: Graphics) { graphics.cls(\"BLACK\") }",
+    example = "override fun draw() { graphics.cls(\"BLACK\") }",
 )
 class Graphics(
     @field:ApiDoc(

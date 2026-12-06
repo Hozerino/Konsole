@@ -11,6 +11,7 @@ import com.badlogic.gdx.utils.viewport.Viewport
 import konsole.Framebuffer
 import konsole.Game
 import konsole.Graphics
+import konsole.Input
 import konsole.Palette
 import kotlin.math.min
 import java.nio.file.Paths
@@ -36,7 +37,7 @@ class Main : ApplicationAdapter() {
 
     private var accumulator = 0f
 
-    private fun createGame(): Game {
+    private fun createGame(graphics: Graphics, input: Input): Game {
         val palettePath = System.getProperty("konsole.palette")
         if (palettePath != null) {
             Palette.load(Paths.get(palettePath))
@@ -44,7 +45,16 @@ class Main : ApplicationAdapter() {
             Palette.loadFromClasspath("/game/palette.txt")
         }
         val gameClassName = System.getProperty("konsole.gameClass", "game.FakeGame")
-        val gameInstance = Class.forName(gameClassName).getDeclaredConstructor().newInstance()
+        val gameClass = Class.forName(gameClassName)
+        val constructor = try {
+            gameClass.getDeclaredConstructor(Graphics::class.java, Input::class.java)
+        } catch (error: NoSuchMethodException) {
+            throw IllegalArgumentException(
+                "$gameClassName must declare a constructor with (Graphics, Input) parameters.",
+                error,
+            )
+        }
+        val gameInstance = constructor.newInstance(graphics, input)
         return gameInstance as? Game
             ?: throw IllegalArgumentException("$gameClassName does not implement konsole.Game")
     }
@@ -89,13 +99,13 @@ class Main : ApplicationAdapter() {
     }
 
     override fun create() {
-        game = createGame()
         camera = OrthographicCamera()
         viewport = FitViewport(framebuffer.width.toFloat(), framebuffer.height.toFloat(), camera)
         batch = SpriteBatch()
         renderer = FramebufferRenderer(framebuffer)
         graphics = Graphics(framebuffer, SpriteSheetLoader.load("game/sprites.png"))
-        game.initialize(graphics)
+        game = createGame(graphics, input)
+        game.initialize()
     }
 
     override fun resize(width: Int, height: Int) {
@@ -107,7 +117,7 @@ class Main : ApplicationAdapter() {
 
         var updates = 0
         while (accumulator >= FIXED_STEP_SECONDS && updates < MAX_UPDATES_PER_FRAME) {
-            game.update(input)
+            game.update()
             accumulator -= FIXED_STEP_SECONDS
             updates++
         }
@@ -116,7 +126,7 @@ class Main : ApplicationAdapter() {
             accumulator = 0f
         }
 
-        game.draw(graphics)
+        game.draw()
 
         ScreenUtils.clear(Color.BLACK)
         viewport.apply()

@@ -4,18 +4,31 @@ FantasyKonsole is a pseudo-fantasy console. It brings the restraints of a fantas
 
 ## Quick Start: The Game API
 
-To create a game, implement the `Game` interface. The runner manages the game loop, calling these methods in order:
+To create a game, implement the `Game` interface. The runner passes `Graphics` and `Input` through your constructor, in that order, so store them as properties and use them from any method:
 
-### 1. `initialize(graphics: Graphics)`
-Called once when the game starts. Use this to set up your game state, clear the screen, or load initial data.
-*   **Example:** `override fun initialize(graphics: Graphics) { graphics.cls("BACKGROUND") }`
+```kotlin
+class MyGame(
+    private val graphics: Graphics,
+    private val input: Input,
+) : Game {
+    override fun initialize() {}
+    override fun update() {}
+    override fun draw() {}
+}
+```
 
-### 2. `update(input: Input)`
-Called at a fixed rate. This is where your game logic lives. You should only change the state of your game here based on user input.
+The runner manages the game loop, calling these methods in order:
+
+### 1. `initialize()`
+Called once when the game starts. Use the injected `graphics` and `input` to set up your game state, clear the screen, or load initial data.
+*   **Example:** `override fun initialize() { graphics.cls("BACKGROUND") }`
+
+### 2. `update()`
+Called at a fixed rate. This is where your game logic lives. Read from the injected `input` and only change the state of your game here.
 *   **Example:** `if (input.isPressed(Button.A)) { player.jump() }`
 
-### 3. `draw(graphics: Graphics)`
-Called once per frame. This is the only place where you should write pixels to the screen using the `Graphics` API.
+### 3. `draw()`
+Called once per frame. This is the only place where you should write pixels to the screen through the injected `graphics`.
 *   **Example:** `graphics.dot(player.x, player.y, "WHITE")`
 
 Colors come from the project palette, which is edited in the startup or

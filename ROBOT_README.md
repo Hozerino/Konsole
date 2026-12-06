@@ -8,9 +8,10 @@ feel, rather than assembling a full game-engine project by hand.
 The project separates the game API, desktop runtime, and authoring tools:
 
 - **`core`** is the game base: a platform-independent Kotlin API and software
-  framebuffer. Games implement `konsole.Game` and draw through `Graphics`;
-  `Input`, sprite-sheet support, the project palette registry, and string color
-  aliases also live here. `konsole.Palette` loads `ALIAS=RRGGBBAA` entries
+  framebuffer. Games implement `konsole.Game`; the runner injects `Graphics`
+  and `Input` through the game constructor, and drawing goes through
+  `Graphics`. Sprite-sheet support, the project palette registry, and string
+  color aliases also live here. `konsole.Palette` loads `ALIAS=RRGGBBAA` entries
   before a game starts and resolves aliases such as `"BLUE"` for drawing
   methods. `konsole.PaletteFormat` parses, writes, validates, and seeds palette
   files. This module does not depend on LibGDX.
@@ -50,17 +51,24 @@ project's file layout.
 
 ## How the mini-engine works
 
-A game implements `konsole.Game` with three entry points:
+A game implements `konsole.Game` with three entry points. The runner injects
+`Graphics` and `Input` through the implementing class's constructor, in that
+order, so any method can use them:
 
 ```kotlin
-class MyGame : Game {
-    override fun initialize(graphics: Graphics) = Unit
+class MyGame(
+    private val graphics: Graphics,
+    private val input: Input,
+) : Game {
+    override fun initialize() {
+        graphics.cls("BACKGROUND")
+    }
 
-    override fun update(input: Input) {
+    override fun update() {
         // Change game state in response to input.
     }
 
-    override fun draw(graphics: Graphics) {
+    override fun draw() {
         graphics.cls("BACKGROUND")
         graphics.dot(10, 10, "WHITE")
     }
@@ -71,7 +79,9 @@ The desktop runtime currently creates a **64×64** logical screen and advances
 `update` at a fixed **60 updates per second**. It calls `draw` each rendered
 frame. `Input` exposes console-style buttons; the desktop implementation maps
 them to keyboard keys. `Graphics` supplies pixel operations such as clearing
-the screen, drawing a pixel, line, circle, rectangle, and sprite.
+the screen, drawing a pixel, line, circle, rectangle, and sprite. Constructor
+injection means `initialize`, `update`, and `draw` take no parameters and can
+all reach the same `graphics` and `input` properties.
 
 The game API writes to a CPU-side framebuffer rather than calling LibGDX
 directly. The desktop backend uploads changed pixels to a LibGDX texture with

@@ -12,20 +12,23 @@ class Player(
     var spriteTile: Int = 4
 )
 
-class FakeGame : Game {
+class FakeGame(
+    private val graphics: Graphics,
+    private val input: Input,
+) : Game {
     private val player = Player(x = 0, y = 0)
     private var maxX = 56
     private var maxY = 56
     private var shoot = false
 
-    override fun initialize(g: Graphics) {
-        maxX = (g.framebuffer.width - 8).coerceAtLeast(0)
-        maxY = (g.framebuffer.height - 8).coerceAtLeast(0)
+    override fun initialize() {
+        maxX = (graphics.framebuffer.width - 8).coerceAtLeast(0)
+        maxY = (graphics.framebuffer.height - 8).coerceAtLeast(0)
         player.x = maxX / 2
         player.y = maxY / 2
     }
 
-    override fun update(input: Input) {
+    override fun update() {
         shoot = false
         if (input.isPressed(Button.UP)) player.y = (player.y + 1).coerceAtMost(maxY)
         if (input.isPressed(Button.DOWN)) player.y = (player.y - 1).coerceAtLeast(0)
@@ -37,7 +40,7 @@ class FakeGame : Game {
         }
     }
 
-    override fun draw(graphics: Graphics) {
+    override fun draw() {
         graphics.cls("BLUE")
         graphics.sprTile(x = player.x, y = player.y, tileX = player.spriteTile, tileY = 0)
         if (shoot) {

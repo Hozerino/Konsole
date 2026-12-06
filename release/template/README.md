@@ -4,6 +4,10 @@ This Gradle project contains your game source at
 `src/main/kotlin/game/FakeGame.kt`, and its spritesheet and palette under
 `assets/game/`. Import this folder into your external editor to edit the game.
 
+The game class receives `Graphics` and `Input` through its constructor. Store
+them as properties so `initialize`, `update`, and `draw` can all use them, for
+example `graphics.cls("BACKGROUND")` or `input.isPressed(Button.A)`.
+
 The palette file uses one `ALIAS=RRGGBBAA` color per line. Pass the alias string
 to drawing methods, for example `graphics.cls("BACKGROUND")`. The runner loads
 the palette before the game starts, and unknown aliases fail with an error that
