@@ -141,5 +141,4 @@ private fun isCompleteTemplate(directory: Path): Boolean =
             Files.isRegularFile(directory.resolve("gradlew"))) &&
         Files.isRegularFile(directory.resolve("gradle/wrapper/gradle-wrapper.jar")) &&
         Files.isRegularFile(directory.resolve("src/main/kotlin/game/FakeGame.kt")) &&
-        Files.isRegularFile(directory.resolve("libs/core-1.0.0.jar")) &&
         Files.isRegularFile(directory.resolve("libs/Konsole-1.0.0.jar"))

@@ -14,5 +14,5 @@ the palette before the game starts, and unknown aliases fail with an error that
 lists the available colors. The Konsole game API and desktop runner are
 distributed as JAR files in `libs/`; their implementation source is not part of
 this project. The included Gradle wrapper and cached dependencies support
-offline builds when launched from the bundled Studio distribution. In Konsole
-Studio, use **Compile & Run** to build and launch the game.
+offline builds when launched from the bundled FantasyKonsole IDE distribution.
+In the IDE, use **Compile & Run** to build and launch the game.

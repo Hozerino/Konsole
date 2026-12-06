@@ -148,16 +148,6 @@ internal fun analyzeCompletions(
     return CompletionAnalysis(items, receiverInfo)
 }
 
-/**
- * Legacy string-based entry point kept for callers and tests that only need
- * the inserted labels.
- */
-internal fun kotlinCompletions(
-    prefix: String,
-    source: String,
-    cursor: Int,
-): List<String> = kotlinCompletionItems(source, cursor).map(KotlinCompletion::label)
-
 internal fun hasCompletionSpaceAfterCursor(source: String, cursor: Int): Boolean =
     cursor in 0..source.length &&
         (cursor == source.length || source[cursor].isWhitespace())

@@ -479,14 +479,13 @@ class SpriteSheetEditorModel(
 
     private fun loadPalette(): SpriteEditorState {
         val exists = Files.isRegularFile(palettePath)
-        val parsed = if (exists) {
+        val entries = if (exists) {
             PaletteFormat.parse(Files.readString(palettePath))
                 .filter { it.color and 0xff != 0 }
+                .toMutableList()
         } else {
-            PaletteFormat.DEFAULT
+            PaletteFormat.DEFAULT.toMutableList()
         }
-        val entries = PaletteFormat.restoreLegacyAliases(parsed).toMutableList()
-        val aliasesRestored = entries != parsed
         val colors = LinkedHashSet<Int>()
         entries.forEach { colors.add(it.color) }
         val beforeSheetEntries = entries.size
@@ -508,8 +507,6 @@ class SpriteSheetEditorModel(
             paletteDirty = false,
             status = when {
                 !exists -> "Palette created from the spritesheet"
-                aliasesRestored && sheetAddedColors -> "Palette names restored and sheet colors added"
-                aliasesRestored -> "Palette names restored for a legacy palette"
                 sheetAddedColors -> "Palette updated from the spritesheet"
                 else -> ""
             },

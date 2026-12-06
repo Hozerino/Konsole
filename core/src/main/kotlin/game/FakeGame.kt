@@ -8,8 +8,6 @@ import konsole.Input
 class Player(
     var x: Int,
     var y: Int,
-    var flip: Boolean = false,
-    var spriteTile: Int = 4
 )
 
 class FakeGame(
@@ -22,8 +20,8 @@ class FakeGame(
     private var shoot = false
 
     override fun initialize() {
-        maxX = (graphics.framebuffer.width - 8).coerceAtLeast(0)
-        maxY = (graphics.framebuffer.height - 8).coerceAtLeast(0)
+        maxX = (graphics.framebuffer.width - 1).coerceAtLeast(0)
+        maxY = (graphics.framebuffer.height - 1).coerceAtLeast(0)
         player.x = maxX / 2
         player.y = maxY / 2
     }
@@ -41,11 +39,11 @@ class FakeGame(
     }
 
     override fun draw() {
-        graphics.cls("BLUE")
-        graphics.sprTile(x = player.x, y = player.y, tileX = player.spriteTile, tileY = 0)
+        graphics.cls("BACKGROUND")
+        graphics.dot(player.x, player.y, "PLAYER")
         if (shoot) {
-            graphics.circle(player.x, player.y, 5, "RED")
-            graphics.line(player.x, player.y, player.x + 30, player.y, "RED")
+            graphics.circle(player.x, player.y, 5, "WHITE")
+            graphics.line(player.x, player.y, player.x + 30, player.y, "WHITE")
         }
     }
 }

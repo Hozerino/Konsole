@@ -1,4 +1,4 @@
-Konsole Studio redistributes third-party software. The complete licenses and
+FantasyKonsole IDE redistributes third-party software. The complete licenses and
 notices shipped with the JDK and Gradle are included in their respective
 `runtime` and `licenses/gradle` folders.
 
@@ -7,9 +7,9 @@ Direct project dependencies include:
 - Gradle, https://gradle.org/
 - Kotlin, https://kotlinlang.org/
 - libGDX, https://libgdx.com/
-- VisUI, https://github.com/kotcrab/VisEditor
 
-The game template also resolves the dependencies declared in its Gradle build.
-Before publishing a Studio bundle, review the licenses and notices for every
-resolved transitive dependency and include any required notices. Dependency
-versions are pinned in the template's Gradle files and `gradle.properties`.
+The starter project keeps the engine and runner JARs in its `libs/` folder, and
+its Gradle build resolves the Kotlin plugin through Gradle's cache. Before
+publishing the IDE bundle, review the licenses and notices for every bundled
+dependency and include any required notices. Dependency versions are pinned in
+the template's Gradle files and `gradle.properties`.

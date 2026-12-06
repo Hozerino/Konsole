@@ -7,12 +7,12 @@ import java.nio.file.Path
  * Runtime color registry for the project palette.
  *
  * The runner loads the project's palette file before the game starts. Drawing
- * methods accept palette aliases as strings, for example `graphics.cls("BLUE")`,
+ * methods accept palette aliases as strings, for example `graphics.cls("BACKGROUND")`,
  * and resolve them through this map so unknown colors fail with a clear error.
  */
 @ApiDoc(
     category = "Palette",
-    description = "The project color palette. Drawing methods accept color aliases as strings, such as \"BLACK\".",
+    description = "The project color palette. Drawing methods accept color aliases as strings, such as \"BACKGROUND\".",
     example = "graphics.cls(\"BACKGROUND\")",
 )
 object Palette {

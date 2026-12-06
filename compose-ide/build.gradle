@@ -56,9 +56,6 @@ tasks.register("stageBundledProject", Sync) {
   from(rootProject.file("gradle")) {
     into("gradle")
   }
-  from(rootProject.file("assets")) {
-    into("assets")
-  }
   from(rootProject.file("core/src/main/kotlin/game")) {
     into("src/main/kotlin/game")
   }
@@ -66,19 +63,7 @@ tasks.register("stageBundledProject", Sync) {
     into("assets/game")
   }
   from(rootProject.file("konsole-runner/build/install/Konsole/lib")) {
+    include "Konsole-*.jar"
     into("libs")
   }
-}
-
-tasks.register("runWithBundledJars", JavaExec) {
-  group = "application"
-  description = "Runs the Compose IDE against a staged project that uses the packaged JARs."
-  dependsOn(tasks.named("classes"), tasks.named("stageBundledProject"))
-  classpath = sourceSets.main.runtimeClasspath
-  mainClass.set("ide.compose.IdeLauncherKt")
-  workingDir = rootProject.projectDir
-  systemProperty("konsole.projectDir", bundledProjectDirectory.get().asFile.absolutePath)
-  systemProperty("konsole.projectsDir", rootProject.file("Projects").absolutePath)
-  systemProperty("konsole.templateDir", bundledProjectDirectory.get().asFile.absolutePath)
-  systemProperty("konsole.gradleUserHome", gradle.gradleUserHomeDir.absolutePath)
 }

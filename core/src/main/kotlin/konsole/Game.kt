@@ -29,7 +29,7 @@
 interface Game {
     @ApiDoc(
         description = "Called once before the game starts updating. Use the injected Graphics and Input properties.",
-        example = "override fun initialize() { graphics.cls(\"BLACK\") }",
+        example = "override fun initialize() { graphics.cls(\"BACKGROUND\") }",
     )
     fun initialize()
 

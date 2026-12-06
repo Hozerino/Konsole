@@ -114,22 +114,4 @@ class SpriteSheet(
             flipY
         )
     }
-
-    /** Compatibility helper for code that addresses sprites by row-major index. */
-    @Deprecated("Use drawRegion with pixel coordinates or drawTile with tile coordinates")
-    fun draw(
-        framebuffer: Framebuffer,
-        index: Int,
-        x: Int,
-        y: Int,
-        spriteWidth: Int = 1,
-        spriteHeight: Int = 1,
-        flipX: Boolean = false,
-        flipY: Boolean = false
-    ) {
-        require(index in 0 until columns * rows) { "sprite index is outside the sheet" }
-        val tileX = index % columns
-        val tileY = index / columns
-        drawTile(framebuffer, tileX, tileY, x, y, spriteWidth, spriteHeight, flipX, flipY)
-    }
 }

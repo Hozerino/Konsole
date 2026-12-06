@@ -11,7 +11,7 @@ class KotlinEditorSupportTest {
         val source = "input.isPressed"
         val cursor = source.indexOf("isPress") + "isPress".length
 
-        val suggestions = kotlinCompletions("isPress", source, cursor)
+        val suggestions = kotlinCompletionItems(source, cursor).map { it.label }
 
         assertFalse("isPressed" in suggestions)
     }
@@ -20,7 +20,7 @@ class KotlinEditorSupportTest {
     fun suggestsIdentifierWhenCurrentTokenIsOnlyAPrefix() {
         val source = "input.isPress"
 
-        val suggestions = kotlinCompletions("isPress", source, source.length)
+        val suggestions = kotlinCompletionItems(source, source.length).map { it.label }
 
         assertTrue("isPressed" in suggestions)
     }

@@ -2,7 +2,6 @@ package ide.compose.infrastructure
 
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.Paths
 import java.nio.file.LinkOption
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.StandardOpenOption
@@ -34,11 +33,6 @@ class ProjectRepository private constructor(val root: Path) {
         root.resolve("assets/game/palette.txt")
     } else {
         root.resolve("core/src/main/resources/game/palette.txt")
-    }
-    private val legacyPaletteSourcePath: Path = if (isJarBasedProject) {
-        root.resolve("src/main/kotlin/game/Palette.kt")
-    } else {
-        root.resolve("core/src/main/kotlin/game/Palette.kt")
     }
     private val sourceDirectory: Path = sourcePath.parent
 
@@ -323,9 +317,7 @@ class ProjectRepository private constructor(val root: Path) {
             val root = projectPath.toAbsolutePath().normalize()
             val validationError = validateProjectRoot(root)
             if (validationError != null) throw IllegalArgumentException(validationError)
-            val project = ProjectRepository(root)
-            project.removeLegacyGeneratedPalette()
-            return project
+            return ProjectRepository(root)
         }
 
         fun validateProjectRoot(root: Path): String? {
@@ -355,7 +347,7 @@ class ProjectRepository private constructor(val root: Path) {
                 }
                 val libraries = root.resolve("libs")
                 if (!Files.isDirectory(libraries)) return "Missing required folder: libs"
-                for (library in listOf("core-1.0.0.jar", "Konsole-1.0.0.jar")) {
+                for (library in listOf("Konsole-1.0.0.jar")) {
                     if (!Files.isRegularFile(libraries.resolve(library))) {
                         return "Missing required library: libs/$library"
                     }
@@ -410,7 +402,7 @@ class ProjectRepository private constructor(val root: Path) {
             if (!Files.isRegularFile(template.resolve("src/main/kotlin/game/FakeGame.kt"))) {
                 return "missing src/main/kotlin/game/FakeGame.kt"
             }
-            for (library in listOf("core-1.0.0.jar", "Konsole-1.0.0.jar")) {
+            for (library in listOf("Konsole-1.0.0.jar")) {
                 if (!Files.isRegularFile(template.resolve("libs/$library"))) {
                     return "missing libs/$library"
                 }
@@ -418,22 +410,8 @@ class ProjectRepository private constructor(val root: Path) {
             return null
         }
 
-        fun fromSystemProperties(): ProjectRepository {
-            val configuredRoot = System.getProperty("konsole.projectDir")
-                ?: System.getProperty("user.dir")
-            return ProjectRepository(Paths.get(configuredRoot).toAbsolutePath().normalize())
-        }
-
         internal fun fromRoot(root: Path): ProjectRepository =
             ProjectRepository(root.toAbsolutePath().normalize())
-    }
-
-    private fun removeLegacyGeneratedPalette() {
-        if (!Files.isRegularFile(legacyPaletteSourcePath)) return
-        val content = runCatching { Files.readString(legacyPaletteSourcePath) }.getOrNull() ?: return
-        if (content.contains("Generated from the project palette")) {
-            Files.delete(legacyPaletteSourcePath)
-        }
     }
 
     private class TreeBranch(

@@ -13,30 +13,19 @@ data class PaletteEntry(
 )
 
 /**
- * Reads and writes project palettes. Each line is either `ALIAS=RRGGBBAA` or a
- * bare `RRGGBBAA` color for backwards compatibility. Blank lines and lines
- * starting with `//` or `;` are ignored.
+ * Reads and writes project palettes. Each non-comment line is
+ * `ALIAS=RRGGBBAA`; the alias may be empty for a color discovered on a
+ * spritesheet. Blank lines and lines starting with `//` or `;` are ignored.
  */
 object PaletteFormat {
-    /** The default PICO-8-inspired palette used by new projects. */
+    /** The six-color Super Mario Bros-inspired starter palette used by new projects. */
     val DEFAULT: List<PaletteEntry> = listOf(
-        PaletteEntry("BACKGROUND", 0x000000FF),
-        PaletteEntry("BLACK", 0x000000FF),
-        PaletteEntry("DARK_BLUE", 0x1D2B53FF),
-        PaletteEntry("DARK_PURPLE", 0x7E2553FF),
-        PaletteEntry("DARK_GREEN", 0x008751FF),
-        PaletteEntry("BROWN", 0xAB5236FF.toInt()),
-        PaletteEntry("DARK_GRAY", 0x5F574FFF),
-        PaletteEntry("LIGHT_GRAY", 0xC2C3C7FF.toInt()),
-        PaletteEntry("WHITE", 0xFFF1E8FF.toInt()),
-        PaletteEntry("RED", 0xFF004DFF.toInt()),
-        PaletteEntry("ORANGE", 0xFFA300FF.toInt()),
-        PaletteEntry("YELLOW", 0xFFEC27FF.toInt()),
-        PaletteEntry("GREEN", 0x00E436FF),
-        PaletteEntry("BLUE", 0x29ADFFFF.toInt()),
-        PaletteEntry("LAVENDER", 0x83769CFF.toInt()),
-        PaletteEntry("PINK", 0xFF77A8FF.toInt()),
-        PaletteEntry("PEACH", 0xFFCCAAFF.toInt()),
+        PaletteEntry("BACKGROUND", 0x5C94FCFF),
+        PaletteEntry("PLAYER", 0xD82800FF.toInt()),
+        PaletteEntry("SKIN", 0xFCA044FF.toInt()),
+        PaletteEntry("BROWN", 0x883C00FF.toInt()),
+        PaletteEntry("GREEN", 0x00A800FF),
+        PaletteEntry("WHITE", 0xFCFCFCFF.toInt()),
     )
 
     fun parse(text: String): List<PaletteEntry> {
@@ -47,12 +36,13 @@ object PaletteFormat {
                 return@forEachIndexed
             }
             val separator = line.indexOf('=')
-            val alias = if (separator >= 0) line.substring(0, separator).trim() else ""
-            val colorText = if (separator >= 0) line.substring(separator + 1).trim() else line
-            if (alias.isEmpty() && colorText.startsWith("#") && parseColor(colorText) == null) {
-                // A plain # line without a valid color is treated as a comment.
-                return@forEachIndexed
+            if (separator < 0) {
+                throw IllegalArgumentException(
+                    "Invalid palette entry on line ${index + 1}: expected ALIAS=RRGGBBAA",
+                )
             }
+            val alias = line.substring(0, separator).trim()
+            val colorText = line.substring(separator + 1).trim()
             val color = parseColor(colorText)
                 ?: throw IllegalArgumentException("Invalid palette color on line ${index + 1}: $colorText")
             entries += PaletteEntry(alias = alias, color = color)
@@ -67,44 +57,14 @@ object PaletteFormat {
     }
 
     fun parseColor(input: String): Int? {
-        val value = input.trim().removePrefix("#").removePrefix("0x").removePrefix("0X")
-        if ((value.length != 6 && value.length != 8) ||
-            value.any { it.digitToIntOrNull(16) == null }
-        ) {
+        val value = input.trim()
+        if (value.length != 8 || value.any { it.digitToIntOrNull(16) == null }) {
             return null
         }
-        return (if (value.length == 6) "${value}FF" else value).toLongOrNull(16)?.toInt()
+        return value.toLongOrNull(16)?.toInt()
     }
 
     fun hex(color: Int): String = String.format(Locale.ROOT, "%08X", color)
-
-    /**
-     * Legacy palette files stored bare colors without names. When no entry is
-     * named, assign the default alias for each known color and generated names
-     * for the rest so existing projects remain usable in code.
-     */
-    fun restoreLegacyAliases(entries: List<PaletteEntry>): List<PaletteEntry> {
-        if (entries.isEmpty() || entries.any { it.alias.isNotBlank() }) return entries
-        val used = mutableSetOf<String>()
-        val defaultsByColor = DEFAULT.groupBy { it.color }
-        var next = 1
-        return entries.map { entry ->
-            val alias = defaultsByColor[entry.color]
-                ?.asSequence()
-                ?.map { it.alias }
-                ?.firstOrNull { it !in used }
-                ?: run {
-                    var candidate: String
-                    do {
-                        candidate = "COLOR_$next"
-                        next++
-                    } while (candidate in used)
-                    candidate
-                }
-            used += alias
-            entry.copy(alias = alias)
-        }
-    }
 
     fun isValidAlias(alias: String): Boolean =
         alias.matches(identifier) && alias !in kotlinKeywords

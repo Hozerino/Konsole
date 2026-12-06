@@ -14,7 +14,6 @@ import konsole.Graphics
 import konsole.Input
 import konsole.Palette
 import kotlin.math.min
-import java.nio.file.Paths
 import java.util.Properties
 
 /**
@@ -38,12 +37,7 @@ class Main : ApplicationAdapter() {
     private var accumulator = 0f
 
     private fun createGame(graphics: Graphics, input: Input): Game {
-        val palettePath = System.getProperty("konsole.palette")
-        if (palettePath != null) {
-            Palette.load(Paths.get(palettePath))
-        } else {
-            Palette.loadFromClasspath("/game/palette.txt")
-        }
+        Palette.loadFromClasspath("/game/palette.txt")
         val gameClassName = System.getProperty("konsole.gameClass", "game.FakeGame")
         val gameClass = Class.forName(gameClassName)
         val constructor = try {

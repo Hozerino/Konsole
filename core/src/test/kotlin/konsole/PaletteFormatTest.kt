@@ -7,21 +7,22 @@ import kotlin.test.assertTrue
 
 class PaletteFormatTest {
     @Test
-    fun parsesAliasesAndLegacyBareHexColors() {
+    fun parsesAliasesAndSkipsComments() {
         val entries = PaletteFormat.parse(
             """
             // project colors
-            #FF0000FF
-            BLUE=0000FFFF
-            SHADOW=#00000080
+            ; another comment
+            BACKGROUND=000000FF
+            PLAYER=FF8040FF
+            =00FF00FF
             """.trimIndent(),
         )
 
         assertEquals(
             listOf(
-                PaletteEntry("", 0xFF0000FF.toInt()),
-                PaletteEntry("BLUE", 0x0000FFFF),
-                PaletteEntry("SHADOW", 0x00000080),
+                PaletteEntry("BACKGROUND", 0x000000FF),
+                PaletteEntry("PLAYER", 0xFF8040FF.toInt()),
+                PaletteEntry("", 0x00FF00FF),
             ),
             entries,
         )
@@ -39,30 +40,19 @@ class PaletteFormatTest {
     }
 
     @Test
-    fun restoresNamesForLegacyUnnamedPalettes() {
-        val restored = PaletteFormat.restoreLegacyAliases(
-            listOf(
-                PaletteEntry("", 0x000000FF),
-                PaletteEntry("", 0xFF004DFF.toInt()),
-                PaletteEntry("", 0x123456FF),
-                PaletteEntry("", 0x000000FF),
-            ),
-        )
+    fun rejectsEntriesWithoutAliasSeparator() {
+        val error = assertFailsWith<IllegalArgumentException> {
+            PaletteFormat.parse("000000FF")
+        }
 
-        assertEquals(
-            listOf("BACKGROUND", "RED", "COLOR_1", "BLACK"),
-            restored.map { it.alias },
-        )
+        assertTrue(error.message.orEmpty().contains("expected ALIAS=RRGGBBAA"))
     }
 
     @Test
-    fun keepsAPartiallyNamedPaletteExactlyAsWritten() {
-        val entries = listOf(
-            PaletteEntry("RED", 0xFF0000FF.toInt()),
-            PaletteEntry("", 0x0000FFFF),
-        )
-
-        assertEquals(entries, PaletteFormat.restoreLegacyAliases(entries))
+    fun rejectsNonCanonicalColorText() {
+        assertFailsWith<IllegalArgumentException> { PaletteFormat.parse("RED=#FF0000") }
+        assertFailsWith<IllegalArgumentException> { PaletteFormat.parse("RED=FF0000") }
+        assertFailsWith<IllegalArgumentException> { PaletteFormat.parse("RED=0xFF0000FF") }
     }
 
     @Test
@@ -89,8 +79,10 @@ class PaletteFormatTest {
         try {
             Palette.loadFromClasspath("/game/palette.txt")
 
-            assertTrue("BACKGROUND" in Palette)
-            assertTrue("BLUE" in Palette)
+            assertEquals(
+                setOf("BACKGROUND", "PLAYER", "SKIN", "BROWN", "GREEN", "WHITE"),
+                Palette.aliases,
+            )
         } finally {
             Palette.reset()
         }

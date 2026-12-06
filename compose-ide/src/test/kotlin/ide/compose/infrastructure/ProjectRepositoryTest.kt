@@ -30,8 +30,7 @@ class ProjectRepositoryTest {
             Files.createFile(template.resolve("gradle/wrapper/gradle-wrapper.jar"))
             Files.writeString(template.resolve("gradle/wrapper/gradle-wrapper.properties"), "")
             Files.writeString(template.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
-            Files.writeString(template.resolve("assets/game/palette.txt"), "000000FF\n")
-            Files.createFile(template.resolve("libs/core-1.0.0.jar"))
+            Files.writeString(template.resolve("assets/game/palette.txt"), "BACKGROUND=000000FF\n")
             Files.createFile(template.resolve("libs/Konsole-1.0.0.jar"))
 
             val repository = ProjectRepository.createProject(
@@ -144,7 +143,6 @@ class ProjectRepositoryTest {
             Files.createDirectories(root.resolve("libs"))
             Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
             Files.writeString(root.resolve("assets/game/sprites.png"), "png")
-            Files.writeString(root.resolve("libs/core-1.0.0.jar"), "")
             Files.writeString(root.resolve("libs/Konsole-1.0.0.jar"), "")
 
             assertNull(ProjectRepository.validateProjectRoot(root))
@@ -313,8 +311,8 @@ class ProjectRepositoryTest {
     }
 
     @Test
-    fun keepsLegacyRepositoryPathsAndShowsItsGameAssets() {
-        val root = Files.createTempDirectory("konsole-legacy-project")
+    fun keepsRepositorySourceLayoutAndShowsItsGameAssets() {
+        val root = Files.createTempDirectory("konsole-repository-project")
         try {
             val gameSource = root.resolve("core/src/main/kotlin/game")
             val gameAssets = root.resolve("core/src/main/resources/game")

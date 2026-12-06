@@ -10,7 +10,7 @@ import kotlin.math.min
 @ApiDoc(
     category = "Graphics",
     description = "Pixel-art drawing operations available to a game.",
-    example = "override fun draw() { graphics.cls(\"BLACK\") }",
+    example = "override fun draw() { graphics.cls(\"BACKGROUND\") }",
 )
 class Graphics(
     @field:ApiDoc(
@@ -21,7 +21,7 @@ class Graphics(
     private val spriteSheet: SpriteSheet? = null
 ) {
     /** Clears the whole screen. */
-    @ApiDoc(description = "Clears the whole screen to a project palette color.", example = "graphics.cls(\"BLACK\")")
+    @ApiDoc(description = "Clears the whole screen to a project palette color.", example = "graphics.cls(\"BACKGROUND\")")
     fun cls(color: String) {
         framebuffer.clear(color)
     }
@@ -101,7 +101,7 @@ class Graphics(
     }
 
     /** Draws a filled circle with an integer radius. */
-    @ApiDoc(description = "Draws a filled circle with an integer radius.", example = "graphics.circle(32, 32, 8, \"RED\")")
+    @ApiDoc(description = "Draws a filled circle with an integer radius.", example = "graphics.circle(32, 32, 8, \"PLAYER\")")
     fun circle(x: Int, y: Int, radius: Int, color: String) {
         if (radius < 0) return
         val rgba = Palette.resolve(color)
@@ -133,7 +133,7 @@ class Graphics(
     }
 
     /** Draws a filled circle with a fractional radius. */
-    @ApiDoc(description = "Draws a filled circle with a fractional radius.", example = "graphics.circle(32, 32, 8.5f, \"RED\")")
+    @ApiDoc(description = "Draws a filled circle with a fractional radius.", example = "graphics.circle(32, 32, 8.5f, \"PLAYER\")")
     fun circle(cx: Int, cy: Int, radius: Float, color: String) {
         if (radius < 0f) return
         val rgba = Palette.resolve(color)
@@ -157,7 +157,7 @@ class Graphics(
     }
 
     /** Draws a filled rectangle. Both corners are inclusive. */
-    @ApiDoc(description = "Draws a filled rectangle. Both corners are inclusive.", example = "graphics.rect(4, 4, 20, 12, \"BLUE\")")
+    @ApiDoc(description = "Draws a filled rectangle. Both corners are inclusive.", example = "graphics.rect(4, 4, 20, 12, \"GREEN\")")
     fun rect(x1: Int, y1: Int, x2: Int, y2: Int, color: String) {
         fillRect(x1, y1, x2, y2, color)
     }
@@ -168,7 +168,7 @@ class Graphics(
      * Both corners are inclusive. Coordinates may be supplied in any order;
      * the rectangle is normalised internally and clipped to the screen.
      */
-    @ApiDoc(description = "Draws a rectangle with an outline and optional fill. Both corners are inclusive.", example = "graphics.rect(4, 4, 20, 12, \"WHITE\", \"BLUE\")")
+    @ApiDoc(description = "Draws a rectangle with an outline and optional fill. Both corners are inclusive.", example = "graphics.rect(4, 4, 20, 12, \"WHITE\", \"GREEN\")")
     fun rect(
         x1: Int,
         y1: Int,
@@ -209,7 +209,7 @@ class Graphics(
     }
 
     /** Draws a filled rectangle. Both corners are inclusive. */
-    @ApiDoc(description = "Draws a filled rectangle. Both corners are inclusive.", example = "graphics.fillRect(4, 4, 20, 12, \"BLUE\")")
+    @ApiDoc(description = "Draws a filled rectangle. Both corners are inclusive.", example = "graphics.fillRect(4, 4, 20, 12, \"GREEN\")")
     fun fillRect(x1: Int, y1: Int, x2: Int, y2: Int, color: String) {
         val rgba = Palette.resolve(color)
         val left = min(x1, x2)

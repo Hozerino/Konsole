@@ -182,22 +182,20 @@ class SpriteSheetEditorModelTest {
     }
 
     @Test
-    fun legacyPaletteFilesGetNamesWhenTheProjectIsOpened() {
-        val root = Files.createTempDirectory("compose-spritesheet-legacy-palette")
+    fun unnamedPaletteEntriesStayUnnamedWhenTheProjectIsOpened() {
+        val root = Files.createTempDirectory("compose-spritesheet-unnamed-palette")
         try {
             val sheet = root.resolve("sheet.png")
             val palette = root.resolve("palette.txt")
             ImageIO.write(BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB), "png", sheet.toFile())
-            Files.writeString(palette, "000000FF\nFF004DFF\n")
+            Files.writeString(palette, "=000000FF\n=FF004DFF\n")
 
             val editor = SpriteSheetEditorModel(sheet, palette)
 
-            val aliases = editor.state.value.paletteEntries.associate { it.color to it.alias }
-            assertEquals("BACKGROUND", aliases[0x000000FF])
-            assertEquals("RED", aliases[0xFF004DFF.toInt()])
+            assertTrue(editor.state.value.paletteEntries.all { it.alias.isEmpty() })
             val paletteText = Files.readString(palette)
-            assertTrue(paletteText.contains("BACKGROUND=000000FF"))
-            assertTrue(paletteText.contains("RED=FF004DFF"))
+            assertTrue(paletteText.contains("=000000FF"))
+            assertTrue(paletteText.contains("=FF004DFF"))
             assertFalse(editor.state.value.hasUnsavedChanges)
         } finally {
             root.toFile().deleteRecursively()
@@ -231,7 +229,7 @@ class SpriteSheetEditorModelTest {
         val sheet = root.resolve("sheet.png")
         val palette = root.resolve("palette.txt")
         ImageIO.write(BufferedImage(4, 4, BufferedImage.TYPE_INT_ARGB), "png", sheet.toFile())
-        Files.writeString(palette, "#FF0000FF\n")
+        Files.writeString(palette, "RED=FF0000FF\n")
         return Fixture(
             root,
             sheet,

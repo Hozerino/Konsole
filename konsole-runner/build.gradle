@@ -6,23 +6,15 @@ buildscript {
         mavenCentral()
     }
   dependencies {
-    classpath "io.github.fourlastor:construo:2.2.2"
-    if(enableGraalNative == 'true') {
-      classpath "org.graalvm.buildtools.native:org.graalvm.buildtools.native.gradle.plugin:0.9.28"
-    }
       classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
   }
 }
 plugins {
   id "application"
 }
-apply plugin: 'io.github.fourlastor.construo'
 apply plugin: 'kotlin'
 
 
-import io.github.fourlastor.construo.Target
-
-sourceSets.main.resources.srcDirs += [ rootProject.file('assets').path ]
 application.mainClass = 'konsole.runner.Lwjgl3Launcher'
 application.applicationName = appName
 eclipse.project.name = appName + '-runner'
@@ -32,49 +24,11 @@ if (JavaVersion.current().isJava9Compatible()) {
 
 dependencies {
   // libGDX and friends belong to the platform module, not to the pure core.
-  implementation "com.badlogicgames.ashley:ashley:$ashleyVersion"
-  implementation "com.badlogicgames.gdx:gdx-ai:$aiVersion"
-  implementation "com.badlogicgames.gdx:gdx-box2d:$gdxVersion"
-  implementation "com.badlogicgames.gdx:gdx-freetype:$gdxVersion"
   implementation "com.badlogicgames.gdx:gdx:$gdxVersion"
-  implementation "com.kotcrab.vis:vis-ui:$visUiVersion"
-  implementation "io.github.quillraven.libktx:ktx-actors:$ktxVersion"
-  implementation "io.github.quillraven.libktx:ktx-ai:$ktxVersion"
-  implementation "io.github.quillraven.libktx:ktx-app:$ktxVersion"
-  implementation "io.github.quillraven.libktx:ktx-artemis:$ktxVersion"
-  implementation "io.github.quillraven.libktx:ktx-ashley:$ktxVersion"
-  implementation "io.github.quillraven.libktx:ktx-assets-async:$ktxVersion"
-  implementation "io.github.quillraven.libktx:ktx-assets:$ktxVersion"
-  implementation "io.github.quillraven.libktx:ktx-async:$ktxVersion"
-  implementation "io.github.quillraven.libktx:ktx-box2d:$ktxVersion"
-  implementation "io.github.quillraven.libktx:ktx-collections:$ktxVersion"
-  implementation "io.github.quillraven.libktx:ktx-freetype-async:$ktxVersion"
-  implementation "io.github.quillraven.libktx:ktx-freetype:$ktxVersion"
-  implementation "io.github.quillraven.libktx:ktx-graphics:$ktxVersion"
-  implementation "io.github.quillraven.libktx:ktx-i18n:$ktxVersion"
-  implementation "io.github.quillraven.libktx:ktx-inject:$ktxVersion"
-  implementation "io.github.quillraven.libktx:ktx-json:$ktxVersion"
-  implementation "io.github.quillraven.libktx:ktx-log:$ktxVersion"
-  implementation "io.github.quillraven.libktx:ktx-math:$ktxVersion"
-  implementation "io.github.quillraven.libktx:ktx-preferences:$ktxVersion"
-  implementation "io.github.quillraven.libktx:ktx-reflect:$ktxVersion"
-  implementation "io.github.quillraven.libktx:ktx-scene2d:$ktxVersion"
-  implementation "io.github.quillraven.libktx:ktx-style:$ktxVersion"
-  implementation "io.github.quillraven.libktx:ktx-tiled:$ktxVersion"
-  implementation "io.github.quillraven.libktx:ktx-vis-style:$ktxVersion"
-  implementation "io.github.quillraven.libktx:ktx-vis:$ktxVersion"
-  implementation "net.onedaybeard.artemis:artemis-odb:$artemisOdbVersion"
-
   implementation "com.badlogicgames.gdx:gdx-backend-lwjgl3:$gdxVersion"
-  implementation "com.badlogicgames.gdx:gdx-box2d-platform:$gdxVersion:natives-desktop"
-  implementation "com.badlogicgames.gdx:gdx-freetype-platform:$gdxVersion:natives-desktop"
   implementation "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-desktop"
   implementation project(':core')
 
-  if(enableGraalNative == 'true') {
-    implementation "io.github.berstanio:gdx-svmhelper-backend-lwjgl3:$graalHelperVersion"
-    implementation "io.github.berstanio:gdx-svmhelper-annotations:$graalHelperVersion"
-  }
   // Forces LWJGL3 to use at least $lwjgl3Version, currently 3.4.3, to avoid warnings on Java 25 and up.
   constraints{
     implementation("org.lwjgl:lwjgl:$lwjgl3Version")
@@ -90,16 +44,9 @@ dependencies {
 def os = System.properties['os.name'].toLowerCase(Locale.ROOT)
 
 run {
-  workingDir = rootProject.file('assets').path
+  workingDir = rootProject.projectDir
   def stagedSpritesheet = System.getenv('KONSOLE_SPRITESHEET')
   if (stagedSpritesheet) systemProperty 'konsole.spritesheet', stagedSpritesheet
-  def gameConfiguration = new Properties()
-  def gameConfigurationFile = rootProject.file('assets/game/konsole.properties')
-  if (gameConfigurationFile.isFile()) {
-    gameConfigurationFile.withInputStream { gameConfiguration.load(it) }
-  }
-  systemProperty 'konsole.width', gameConfiguration.getProperty('screen.width', '64')
-  systemProperty 'konsole.height', gameConfiguration.getProperty('screen.height', '64')
 // You can uncomment the next line if your IDE claims a build failure even when the app closed properly.
   //setIgnoreExitValue(true)
 // This export helps LWJGL3 on recent JDKs and is also supported by JDK 11.
@@ -141,111 +88,6 @@ jar {
   }
 }
 
-// Builds a JAR that only includes the files needed to run on macOS, not Windows or Linux.
-// The file size for a Mac-only JAR is about 7MB smaller than a cross-platform JAR.
-tasks.register("jarMac") {
-  dependsOn("jar")
-  group("build")
-  jar.archiveFileName.set("${appName}-${projectVersion}-mac.jar")
-  jar.exclude("windows/x86/**", "windows/x64/**", "linux/arm32/**", "linux/arm64/**", "linux/x64/**", "**/*.dll", "**/*.so",
-    'META-INF/INDEX.LIST', 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA')
-  dependencies {
-    jar.exclude("windows/x86/**", "windows/x64/**", "linux/arm32/**", "linux/arm64/**", "linux/x64/**",
-      'META-INF/INDEX.LIST', 'META-INF/maven/**')
-  }
-}
-
-// Builds a JAR that only includes the files needed to run on Linux, not Windows or macOS.
-// The file size for a Linux-only JAR is about 5MB smaller than a cross-platform JAR.
-tasks.register("jarLinux") {
-  dependsOn("jar")
-  group("build")
-  jar.archiveFileName.set("${appName}-${projectVersion}-linux.jar")
-  jar.exclude("windows/x86/**", "windows/x64/**", "macos/arm64/**", "macos/x64/**", "**/*.dll", "**/*.dylib",
-    'META-INF/INDEX.LIST', 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA')
-  dependencies {
-    jar.exclude("windows/x86/**", "windows/x64/**", "macos/arm64/**", "macos/x64/**",
-      'META-INF/INDEX.LIST', 'META-INF/maven/**')
-  }
-}
-
-// Builds a JAR that only includes the files needed to run on Windows, not Linux or macOS.
-// The file size for a Windows-only JAR is about 6MB smaller than a cross-platform JAR.
-tasks.register("jarWin") {
-  dependsOn("jar")
-  group("build")
-  jar.archiveFileName.set("${appName}-${projectVersion}-win.jar")
-  jar.exclude("macos/arm64/**", "macos/x64/**", "linux/arm32/**", "linux/arm64/**", "linux/x64/**", "**/*.dylib", "**/*.so",
-    'META-INF/INDEX.LIST', 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA')
-  dependencies {
-    jar.exclude("macos/arm64/**", "macos/x64/**", "linux/arm32/**", "linux/arm64/**", "linux/x64/**",
-      'META-INF/INDEX.LIST', 'META-INF/maven/**')
-  }
-}
-
-construo {
-  // name of the executable
-  name.set(appName)
-  // human-readable name, used for example in the `.app` name for macOS
-  humanName.set(appName)
-  jlink {
-    guessModulesFromJar.set(false)
-    // You may need to add more modules, as needed.
-    modules.addAll("java.base", "java.management", "java.desktop", "jdk.unsupported")
-  }
-
-  targets.configure {
-    register("linuxX64", Target.Linux) {
-      architecture.set(Target.Architecture.X86_64)
-      jdkUrl.set("https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.10%2B7/OpenJDK21U-jdk_x64_linux_hotspot_21.0.10_7.tar.gz")
-      // Linux does not currently have a way to set the icon on the executable
-    }
-    register("macM1", Target.MacOs) {
-      architecture.set(Target.Architecture.AARCH64)
-      jdkUrl.set("https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.10%2B7/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.10_7.tar.gz")
-      // macOS needs an identifier
-      identifier.set("copps.engine." + appName)
-      // Optional: icon for macOS, as an ICNS file
-      macIcon.set(project.file("icons/logo.icns"))
-    }
-    register("macX64", Target.MacOs) {
-      architecture.set(Target.Architecture.X86_64)
-      jdkUrl.set("https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.10%2B7/OpenJDK21U-jdk_x64_mac_hotspot_21.0.10_7.tar.gz")
-      // macOS needs an identifier
-      identifier.set("copps.engine." + appName)
-      // Optional: icon for macOS, as an ICNS file
-      macIcon.set(project.file("icons/logo.icns"))
-    }
-    register("winX64", Target.Windows) {
-      architecture.set(Target.Architecture.X86_64)
-      // Optional: icon for Windows, as a PNG
-      icon.set(project.file("icons/logo.png"))
-      jdkUrl.set("https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.10%2B7/OpenJDK21U-jdk_x64_windows_hotspot_21.0.10_7.zip")
-      // Uncomment the next line to show a console when the game runs, to print messages.
-      //useConsole.set(true)
-    }
-  }
-}
-
-// Equivalent to the jar task; here for compatibility with gdx-setup.
-tasks.register('dist') {
-  dependsOn 'jar'
-}
-
-distributions {
-  main {
-    contents {
-      into('libs') {
-        project.configurations.runtimeClasspath.files.findAll { file ->
-          file.getName() != project.tasks.jar.outputs.files.singleFile.name
-        }.each { file ->
-          exclude file.name
-        }
-      }
-    }
-  }
-}
-
 startScripts.dependsOn(':konsole-runner:jar')
 startScripts.classpath = project.tasks.jar.outputs.files
 
@@ -261,9 +103,6 @@ tasks.withType(JavaExec.class).configureEach {
   environment("__GL_THREADED_OPTIMIZATIONS", 0)
 }
 
-if(enableGraalNative == 'true') {
-  apply from: file("nativeimage.gradle")
-}
 java {
   sourceCompatibility = JavaVersion.VERSION_11
   targetCompatibility = JavaVersion.VERSION_11

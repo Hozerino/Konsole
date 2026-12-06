@@ -12,7 +12,7 @@ The project separates the game API, desktop runtime, and authoring tools:
   and `Input` through the game constructor, and drawing goes through
   `Graphics`. Sprite-sheet support, the project palette registry, and string
   color aliases also live here. `konsole.Palette` loads `ALIAS=RRGGBBAA` entries
-  before a game starts and resolves aliases such as `"BLUE"` for drawing
+  before a game starts and resolves aliases such as `"BACKGROUND"` for drawing
   methods. `konsole.PaletteFormat` parses, writes, validates, and seeds palette
   files. This module does not depend on LibGDX.
 - **`konsole-runner`** is the LibGDX desktop backend. It loads a game, its
@@ -22,21 +22,20 @@ The project separates the game API, desktop runtime, and authoring tools:
   `graphics.cls("BACKGROUND")` is valid from the first frame. The packaged
   runner instantiates the game class from the project classpath, keeping game
   code separate from the runtime.
-- **`compose-ide`** is the current Compose for Desktop editor. It edits the
-  starter project's game source and pixel-art assets, provides a visual palette
-  editor, and runs that project through Gradle.
-- **`ide`** is the earlier LibGDX/VisUI editor, retained as a prototype and
-  alternative workflow. It shares the same palette file format. The portable
-  Windows release now packages `compose-ide`.
+- **`compose-ide`** is the Compose for Desktop editor. It edits the starter
+  project's game source and pixel-art assets, provides a visual palette editor,
+  and runs that project through Gradle.
 
 In the development repository, the starter game lives in
 `core/src/main/kotlin/game/FakeGame.kt`, with its sprite sheet and palette in
-`core/src/main/resources/game/`. The IDE edits those files and asks
+`core/src/main/resources/game/`. The starter draws its player with
+`graphics.dot`, so it renders before any spritesheet art exists. The IDE edits
+those files and asks
 `:konsole-runner:run` to compile and launch the game. The runner depends on
 `core`; game-facing code does not need to use LibGDX directly. The portable
 release separates the user game from the engine: the starter project contains
 editable game source and assets, while the game API and desktop runner are
-provided as JAR dependencies under `projects/Starter/libs/`.
+provided as JAR dependencies under `Projects/<name>/libs/`.
 
 The palette file is the source of truth. There is no generated Kotlin palette
 object and no `Colors.BLUE`-style constant for project colors: game code refers
@@ -114,16 +113,18 @@ Games refer to palette colors by **alias string**:
 graphics.cls("BACKGROUND")
 graphics.dot(10, 10, "WHITE")
 graphics.rect(2, 2, 12, 8, "PLAYER")
-graphics.circle(x, y, 5, "RED")
+graphics.circle(x, y, 5, "WHITE")
 ```
 
 Palette files contain one `ALIAS=RRGGBBAA` entry per line:
 
 ```text
-BACKGROUND=000000FF
-BLACK=000000FF
-PLAYER=FF8040FF
-SHADOW=00000080
+BACKGROUND=5C94FCFF
+PLAYER=D82800FF
+SKIN=FCA044FF
+BROWN=883C00FF
+GREEN=00A800FF
+WHITE=FCFCFCFF
 ```
 
 Rules and behavior:
@@ -138,18 +139,16 @@ Rules and behavior:
   `000000FF`. The startup palette editor shows every entry, including duplicate
   values, and points out when two entries use the same color. The spritesheet
   editor shows each distinct color once and lets you name that swatch.
-- `konsole.PaletteFormat` reads legacy bare-hex, `#RRGGBBAA`, and
-  `ALIAS=RRGGBBAA` files; blank lines and lines starting with `//` or `;` are
-  ignored. It always writes canonical `ALIAS=RRGGBBAA`. Legacy palettes that
-  contain no names are migrated on load: known colors receive their default
-  alias (for example `000000FF` becomes `BACKGROUND`) and the rest become
-  `COLOR_1`, `COLOR_2`, and so on.
+- `konsole.PaletteFormat` reads and writes canonical `ALIAS=RRGGBBAA`
+  entries; the alias may be empty for a color discovered on a spritesheet.
+  Blank lines and lines starting with `//` or `;` are ignored. Color text must
+  be exactly eight hexadecimal digits.
 - `konsole.Palette.load(...)` and `Palette.loadFromClasspath(...)` populate the
   runtime registry. `Palette.resolve(alias)` returns the RGBA value,
   `"NAME" in Palette` checks membership, and `Palette.aliases` lists loaded
   names. An unknown alias fails with an error listing the available aliases.
-- The runner loads the palette **before** creating the game, from
-  `/game/palette.txt` on the classpath or from a bundled project's
+- The runner loads `/game/palette.txt` from the game classpath **before**
+  creating the game. In a bundled project that file is
   `assets/game/palette.txt`.
 - The IDE writes the palette file as soon as a project and its spritesheet are
   read, and saves palette edits with **Save**, before **Compile & Run**, and
@@ -162,9 +161,11 @@ core/src/main/resources/game/palette.txt   # repository/source layout
 assets/game/palette.txt                    # bundled JAR project layout
 ```
 
-The default palette is `konsole.PaletteFormat.DEFAULT`, a named
-PICO-8-inspired set. New projects start from it, and the startup screen lets you
-add, recolor, rename, and remove entries before the project is created.
+The default palette is `konsole.PaletteFormat.DEFAULT`, a six-color Super Mario
+Bros-inspired starter set: sky `BACKGROUND`, Mario-red `PLAYER`, `SKIN`,
+`BROWN`, pipe `GREEN`, and cloud `WHITE`. New projects start from it, and the
+startup screen lets you add, recolor, rename, and remove entries before the
+project is created.
 
 ## Sprite sheet
 
@@ -197,93 +198,18 @@ graphics.sprTile(tileX = 1, tileY = 0, x = x, y = y) // one 8×8 tile
 graphics.sprTile(0, 0, x, y, width = 2)              // two adjacent tiles
 ```
 
-`FakeGame` uses sprite 0 as its player. The sheet stores ordinary RGBA PNG
-pixels; the runtime does not enforce an indexed palette or a color limit. When
-the IDE opens a project, every distinct sheet color is added to the project
-palette as an unnamed entry if it is not already present, and the palette file
-is written immediately. Name those entries in the spritesheet palette panel to
-use them from code; see **Colors and the project palette** for the alias rules,
-file format, runtime registry, and save behavior.
-
-## LibGDX IDE prototype
-
-This is the original LibGDX/VisUI editor. It remains available for development
-and includes a separate spritesheet workflow; it is not the IDE shipped by the
-portable Windows release.
-
-The IDE uses LibGDX and VisUI for its desktop window and controls. It opens the
-starter project's `core/src/main/kotlin/game/FakeGame.kt` in a text area and
-provides a shared header, tab bar, and build-output panel around three
-independent sections. Their UI implementations live under
-`ide/src/main/kotlin/ide/sections/`: `code/CodeSection.kt`,
-`api/ApiSection.kt`, and `spritesheet/SpriteSheetSection.kt`. `IdeApp` owns
-the shared window, section switching, and project/build lifecycle; each section
-owns its own UI and section-specific behavior.
-
-- A **Code** tab with a persistent editor scrollbar.
-- The Code tab's **External editor** checkbox hides the embedded editor and
-  displays the project folder path to import into an external editor.
-- An **API** tab with searchable, categorized references for the game lifecycle,
-  graphics, input, colors, the palette registry, and sprites. Select an entry to
-  read its signature, explanation, and example; insert an example into the code
-  editor with one click.
-- A **Spritesheet** tab showing the project's PNG as one enlarged sheet, with
-  8×8 tile boundaries overlaid. It has an editable project colour palette on
-  the right, stored in the same `ALIAS=RRGGBBAA` format as the Compose editor,
-  plus pencil, bucket-fill, line, and circle tools. The pixel under
-  the pointer is outlined in white, and its pixel and 8×8 tile coordinates
-  are shown. The mouse wheel zooms, and holding **Space** while dragging pans
-  the sheet. The **Select** tool supports rectangular selection,
-  **Ctrl+X/C/V** cut, copy, and paste, and **Delete** to clear a selection;
-  **Ctrl+Z/Y** undo and redo up to 10 editing steps.
-- A shared **Build output** panel below the editor tabs.
-- **Save** to write the editor contents, spritesheet changes, and any palette
-  changes back to their project files. Until saved, spritesheet pixels and
-  palette edits remain in the IDE's in-memory editor state.
-- **Compile & Run** to save source changes and launch the project's
-  `:konsole-runner:run` Gradle task using the spritesheet currently shown in the editor.
-  Before launching, the IDE exports the current in-memory spritesheet to a
-  temporary PNG and passes it to the runtime. This lets the game use unsaved
-  artwork without overwriting `sprites.png`. Palette aliases/colors are saved
-  first so the compiled game sees the current names. Source code is saved to its
-  project file before compiling. The
-  temporary image is removed when the run ends, and **Save** persists the
-  spritesheet and palette. The game opens in its own window, while
-  Gradle/compiler output appears in the IDE.
-- **Generate Release** to confirm and build a runnable game JAR from the current
-  source and editor spritesheet. As with **Compile & Run**, source and palette
-  aliases are saved and the current spritesheet is staged as a temporary build
-  input; the spritesheet pixels themselves are not saved to the project. The
-  resulting JAR is copied into the project's `releases/` directory.
-- **Stop** to stop the running game process.
-
-At startup, the IDE also begins `:konsole-runner:compileKotlin` in the background so
-Gradle can configure the project and compile while the developer is editing.
-If **Compile & Run** is pressed before this warm-up completes, the request is
-queued and the game starts after warm-up finishes. The Gradle daemon remains
-enabled so later builds can reuse it.
-
-For development, run from the repository root:
-
-```powershell
-.\gradlew.bat :ide:run
-```
-
-On macOS or Linux:
-
-```sh
-./gradlew :ide:run
-```
-
-The prototype accepts an optional `konsole.projectDir` JVM property for
-selecting a project root. For example, the packaged launcher uses this to open
-its bundled `projects/Starter` project. The editor currently expects the
-starter project's `FakeGame.kt` path and Gradle task structure.
+`FakeGame` draws its player with `graphics.dot`, so it needs no spritesheet
+art to be visible. The sheet stores ordinary RGBA PNG pixels; the runtime does
+not enforce an indexed palette or a color limit. When the IDE opens a project,
+every distinct sheet color is added to the project palette as an unnamed entry
+if it is not already present, and the palette file is written immediately. Name
+those entries in the spritesheet palette panel to use them from code; see
+**Colors and the project palette** for the alias rules, file format, runtime
+registry, and save behavior.
 
 ## Compose Desktop IDE
 
-The Compose Desktop IDE is the current editor and is developed alongside the
-original LibGDX prototype. It has responsive Code, Spritesheet, and API screens,
+The Compose Desktop IDE has responsive Code, Spritesheet, and API screens,
 editable source, project saving, and the Gradle Compile & Run loop. Run it from
 the repository root with:
 
@@ -367,18 +293,16 @@ invalid project. Save source and spritesheet changes before switching. Closing
 the editor with unsaved spritesheet or palette changes asks whether to save them
 first.
 
-To run the IDE against the same JAR-based project layout used in the portable
-release, run `.\gradlew.bat :compose-ide:runWithBundledJars` from the repository
-root. This stages the starter project under `compose-ide/build/bundled-project`
-and launches the IDE using that directory; the ordinary `:compose-ide:run` task
-continues to use the editable source checkout.
+The `:compose-ide:run` task stages the starter project under
+`compose-ide/build/bundled-project` and launches the IDE with that directory as
+its project template. The IDE therefore creates and runs projects in the same
+JAR-based layout used by the portable release.
 
 The Compose spritesheet tab supports pencil, fill, line, circle, and rectangular
 selection tools; palette editing; wheel zoom; space or middle-button panning;
 and Ctrl+Z/Y, Ctrl+X/C/V, Delete, and Escape shortcuts. **Save** persists its
 PNG and palette, while **Compile & Run** stages the current in-memory sheet
-without requiring an asset save. Release generation and the existing richer
-LibGDX spritesheet workflow remain available in the original IDE.
+without requiring an asset save.
 
 ## Portable Windows release
 
