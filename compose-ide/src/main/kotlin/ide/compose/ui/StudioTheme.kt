@@ -23,4 +23,7 @@ internal object StudioTheme {
     val CodeNumber = Color(0xFF6897BB)
     val CodeType = Color(0xFFFFC66D)
     val CodeComment = Color(0xFF808080)
+
+    val SearchHighlight = Color(0x556B5A1E)
+    val SearchHighlightActive = Color(0xAA8F7420)
 }

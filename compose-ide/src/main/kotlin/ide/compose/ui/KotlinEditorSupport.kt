@@ -6,7 +6,10 @@ import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 
-internal class KotlinSyntaxHighlighting : VisualTransformation {
+internal class KotlinSyntaxHighlighting(
+    private val searchMatches: List<EditorMatch> = emptyList(),
+    private val activeSearchMatch: EditorMatch? = null,
+) : VisualTransformation {
     override fun filter(text: androidx.compose.ui.text.AnnotatedString): TransformedText {
         val highlighted = buildAnnotatedString {
             append(text)
@@ -21,6 +24,19 @@ internal class KotlinSyntaxHighlighting : VisualTransformation {
                     else -> StudioTheme.CodeType
                 }
                 addStyle(SpanStyle(color = color), match.range.first, match.range.last + 1)
+            }
+            searchMatches.forEach { match ->
+                addStyle(
+                    SpanStyle(
+                        background = if (match == activeSearchMatch) {
+                            StudioTheme.SearchHighlightActive
+                        } else {
+                            StudioTheme.SearchHighlight
+                        },
+                    ),
+                    match.start,
+                    match.end,
+                )
             }
         }
         return TransformedText(highlighted, OffsetMapping.Identity)

@@ -327,6 +327,15 @@ Inside color string arguments, such as `graphics.cls("` or
 The names come from the loaded palette, so renaming a color in the spritesheet
 palette editor immediately updates completion.
 
+With the code editor focused, **Ctrl+F** opens the search header at the top of
+the editor. Typing finds matches as you go, with the active match selected and
+every match highlighted in the text. **Enter** and **Shift+Enter** move to the
+next and previous match; the up/down buttons do the same. The **Cc** toggle
+enables case-sensitive matching. Click the left arrow to reveal the replace row:
+**Replace** changes the current match, **Replace All** changes every match, and
+Enter in the replace field applies the current replacement. The **X** on the
+right closes the header, as does Escape.
+
 Both palette screens use the same visual editor. The startup screen starts from
 the default palette and lets you add, recolor, rename, and remove entries before
 creating a project; a name is required and validated as you type, and the create
