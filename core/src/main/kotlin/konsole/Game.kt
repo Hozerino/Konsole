@@ -1,4 +1,4 @@
-package konsole
+﻿package konsole
 
 /**
  * A game running on the fantasy console.
@@ -15,7 +15,7 @@ package konsole
 interface Game {
     @ApiDoc(
         description = "Called once before the game starts updating.",
-        example = "override fun initialize(graphics: Graphics) { graphics.cls(Colors.BLACK) }",
+        example = "override fun initialize(graphics: Graphics) { graphics.cls(\"BLACK\") }",
     )
     fun initialize(graphics: Graphics)
 
@@ -27,7 +27,7 @@ interface Game {
 
     @ApiDoc(
         description = "Called once per rendered frame. Draw the current game state through Graphics.",
-        example = "graphics.dot(player.x, player.y, Colors.WHITE)",
+        example = "graphics.dot(player.x, player.y, \"WHITE\")",
     )
     fun draw(graphics: Graphics)
 }

@@ -1,10 +1,13 @@
-package konsole
+﻿package konsole
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class SpriteSheetTest {
+    init {
+        TestColors.installPalette()
+    }
     @Test
     fun `draws sprites by index with top row numbered first`() {
         val sheet = SpriteSheet(
@@ -12,7 +15,7 @@ class SpriteSheetTest {
             height = 2,
             pixels = intArrayOf(
                 Colors.TRANSPARENT, Colors.TRANSPARENT, Colors.TRANSPARENT, Colors.TRANSPARENT,
-                Colors.RED, Colors.TRANSPARENT, Colors.GREEN, Colors.TRANSPARENT
+                TestColors.RED, Colors.TRANSPARENT, TestColors.GREEN, Colors.TRANSPARENT
             ),
             tileWidth = 2,
             tileHeight = 2
@@ -22,20 +25,20 @@ class SpriteSheetTest {
         sheet.draw(framebuffer, index = 0, x = 0, y = 0)
         sheet.draw(framebuffer, index = 1, x = 2, y = 0)
 
-        assertEquals(Colors.RED, framebuffer.getPixel(0, 1))
+        assertEquals(TestColors.RED, framebuffer.getPixel(0, 1))
         assertEquals(Colors.TRANSPARENT, framebuffer.getPixel(0, 0))
-        assertEquals(Colors.GREEN, framebuffer.getPixel(2, 1))
+        assertEquals(TestColors.GREEN, framebuffer.getPixel(2, 1))
     }
 
     @Test
     fun `transparent pixels preserve existing destination pixels`() {
         val sheet = SpriteSheet(1, 1, intArrayOf(Colors.TRANSPARENT), 1, 1)
         val framebuffer = Framebuffer(1, 1)
-        framebuffer.setPixel(0, 0, Colors.RED)
+        framebuffer.setPixel(0, 0, "RED")
 
         sheet.draw(framebuffer, index = 0, x = 0, y = 0)
 
-        assertEquals(Colors.RED, framebuffer.getPixel(0, 0))
+        assertEquals(TestColors.RED, framebuffer.getPixel(0, 0))
     }
 
     @Test
@@ -44,9 +47,9 @@ class SpriteSheetTest {
             width = 4,
             height = 3,
             pixels = intArrayOf(
-                Colors.GRAY, Colors.ORANGE, Colors.LIGHT_GRAY, Colors.DARK_GRAY,
-                Colors.YELLOW, Colors.CYAN, Colors.MAGENTA, Colors.BLACK,
-                Colors.RED, Colors.GREEN, Colors.BLUE, Colors.WHITE
+                TestColors.GRAY, TestColors.ORANGE, TestColors.LIGHT_GRAY, TestColors.DARK_GRAY,
+                TestColors.YELLOW, TestColors.CYAN, TestColors.MAGENTA, TestColors.BLACK,
+                TestColors.RED, TestColors.GREEN, TestColors.BLUE, TestColors.WHITE
             ),
             tileWidth = 2,
             tileHeight = 1
@@ -55,8 +58,8 @@ class SpriteSheetTest {
 
         sheet.drawRegion(framebuffer, sourceX = 1, sourceY = 0, x = 0, y = 0, width = 2, height = 1)
 
-        assertEquals(Colors.GREEN, framebuffer.getPixel(0, 0))
-        assertEquals(Colors.BLUE, framebuffer.getPixel(1, 0))
+        assertEquals(TestColors.GREEN, framebuffer.getPixel(0, 0))
+        assertEquals(TestColors.BLUE, framebuffer.getPixel(1, 0))
     }
 
     @Test
@@ -65,8 +68,8 @@ class SpriteSheetTest {
             width = 4,
             height = 2,
             pixels = intArrayOf(
-                Colors.RED, Colors.RED, Colors.GREEN, Colors.GREEN,
-                Colors.RED, Colors.RED, Colors.GREEN, Colors.GREEN
+                TestColors.RED, TestColors.RED, TestColors.GREEN, TestColors.GREEN,
+                TestColors.RED, TestColors.RED, TestColors.GREEN, TestColors.GREEN
             ),
             tileWidth = 2,
             tileHeight = 2
@@ -75,8 +78,8 @@ class SpriteSheetTest {
 
         sheet.drawTile(framebuffer, tileX = 1, tileY = 0, x = 0, y = 0)
 
-        assertEquals(Colors.GREEN, framebuffer.getPixel(0, 0))
-        assertEquals(Colors.GREEN, framebuffer.getPixel(1, 1))
+        assertEquals(TestColors.GREEN, framebuffer.getPixel(0, 0))
+        assertEquals(TestColors.GREEN, framebuffer.getPixel(1, 1))
     }
 
     @Test

@@ -8,7 +8,7 @@ To create a game, implement the `Game` interface. The runner manages the game lo
 
 ### 1. `initialize(graphics: Graphics)`
 Called once when the game starts. Use this to set up your game state, clear the screen, or load initial data.
-*   **Example:** `override fun initialize(graphics: Graphics) { graphics.cls(Colors.BLACK) }`
+*   **Example:** `override fun initialize(graphics: Graphics) { graphics.cls("BACKGROUND") }`
 
 ### 2. `update(input: Input)`
 Called at a fixed rate. This is where your game logic lives. You should only change the state of your game here based on user input.
@@ -16,7 +16,13 @@ Called at a fixed rate. This is where your game logic lives. You should only cha
 
 ### 3. `draw(graphics: Graphics)`
 Called once per frame. This is the only place where you should write pixels to the screen using the `Graphics` API.
-*   **Example:** `graphics.dot(player.x, player.y, Colors.WHITE)`
+*   **Example:** `graphics.dot(player.x, player.y, "WHITE")`
+
+Colors come from the project palette, which is edited in the startup or
+spritesheet screens and saved as `ALIAS=RRGGBBAA` lines. Pass the alias string
+to drawing methods, for example `graphics.cls("BACKGROUND")`. The runner loads
+the palette before the game starts, and unknown aliases fail with an error that
+lists the available colors.
 
 ---
 

@@ -1,9 +1,9 @@
 package ide.compose.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.horizontalScroll
@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -46,7 +47,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
@@ -63,7 +63,6 @@ import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,8 +74,6 @@ import ide.compose.application.SpriteSheetEditorModel
 import ide.compose.application.SpriteTool
 import ide.compose.application.SpriteEditorState
 import konsole.Colors
-import java.awt.Color as AwtColor
-import javax.swing.JColorChooser
 
 @Composable
 fun SpritesheetScreen(editor: SpriteSheetEditorModel?, error: String?) {
@@ -113,7 +110,7 @@ fun SpritesheetScreen(editor: SpriteSheetEditorModel?, error: String?) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     SpriteCanvas(editor, state, Modifier.weight(1f).fillMaxHeight()) { canvasSize = it }
-                    PalettePanel(editor, state, Modifier.width(150.dp).fillMaxHeight())
+                    PalettePanel(editor, state, Modifier.width(240.dp).fillMaxHeight())
                 }
             }
         } else {
@@ -126,7 +123,7 @@ fun SpritesheetScreen(editor: SpriteSheetEditorModel?, error: String?) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     SpriteCanvas(editor, state, Modifier.weight(1f).fillMaxHeight()) { canvasSize = it }
-                    PalettePanel(editor, state, Modifier.width(190.dp).fillMaxHeight())
+                    PalettePanel(editor, state, Modifier.width(300.dp).fillMaxHeight())
                 }
             }
         }
@@ -422,7 +419,7 @@ private fun SpriteCanvas(
 
         editor.previewPixels().forEach { (x, y) ->
             drawRect(
-                colorFromRgba(state.selectedColor).copy(alpha = 0.65f),
+                rgbaToComposeColor(state.selectedColor).copy(alpha = 0.65f),
                 Offset(left + x * state.zoom, top + y * state.zoom),
                 Size(state.zoom.toFloat(), state.zoom.toFloat()),
             )
@@ -432,7 +429,7 @@ private fun SpriteCanvas(
                 val px = index % paste.width
                 val py = index / paste.width
                 drawRect(
-                    colorFromRgba(color).copy(alpha = 0.65f),
+                    rgbaToComposeColor(color).copy(alpha = 0.65f),
                     Offset(left + (paste.x + px) * state.zoom, top + (paste.y + py) * state.zoom),
                     Size(state.zoom.toFloat(), state.zoom.toFloat()),
                 )
@@ -463,98 +460,102 @@ private fun PalettePanel(
     state: SpriteEditorState,
     modifier: Modifier,
 ) {
-    Column(
-        modifier.background(StudioTheme.EditorBackground, RoundedCornerShape(6.dp)).padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-        Text("PALETTE", color = StudioTheme.TextMuted, fontSize = 11.sp)
-        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-            columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(4),
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            items(state.palette.size + 1) { index ->
-                val color = if (index == state.palette.size) Colors.TRANSPARENT else state.palette[index]
-                PaletteSwatch(
-                    color = color,
-                    selected = state.selectedColor == color,
-                    onClick = { editor.selectedColor(color) },
-                )
-            }
-        }
-        Button(
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                val initialColor = state.selectedColor.toAwtColor()
-                val selectedColor = JColorChooser.showDialog(
-                    null,
-                    "Choose palette color",
-                    initialColor,
-                )
-                if (selectedColor != null) {
-                    editor.addPaletteColor(selectedColor.toRgba8888())
-                }
+    val usage = remember(state.pixelRevision, state.palette) { editor.pixelCountsSnapshot() }
+    val colorItems = state.palette.map { color ->
+        val alias = state.paletteEntries.firstOrNull { it.color == color }?.alias.orEmpty()
+        val count = usage[color] ?: 0
+        val pixels = if (count == 1) "pixel" else "pixels"
+        PaletteEditorItem(
+            key = paletteKey(color),
+            color = color,
+            alias = alias,
+            usage = if (count > 0) {
+                "Used by $count $pixels on this sheet."
+            } else {
+                "Not used on this sheet yet."
             },
-        ) { Text("Add color", fontSize = 11.sp) }
-        OutlinedButton(
-            modifier = Modifier.fillMaxWidth(),
-            onClick = editor::removeSelectedPaletteColor,
-            enabled = state.selectedColor != Colors.TRANSPARENT &&
-                state.selectedColor in state.palette &&
-                state.palette.size > 1 &&
-            state.selectedColorPixelCount == 0,
-        ) { Text("Remove selected", fontSize = 10.sp) }
-        val selected = state.selectedColor
-        val paletteInfo = when {
-            selected == Colors.TRANSPARENT -> "Eraser"
-            selected !in state.palette -> "Select a palette color to remove"
-            state.selectedColorPixelCount > 0 ->
-                "#${String.format("%08X", selected)}: ${state.selectedColorPixelCount} pixels; recolor first"
-            state.palette.size <= 1 -> "Keep at least one paint color"
-            else -> "#${String.format("%08X", selected)} is unused"
+            removable = state.palette.size > 1 && count == 0,
+            removeHint = when {
+                state.palette.size <= 1 -> "Keep at least one paint color."
+                count > 0 -> "Recolor the $count $pixels first, then remove this color."
+                else -> null
+            },
+        )
+    }
+    val eraser = PaletteEditorItem(
+        key = ERASER_KEY,
+        color = Colors.TRANSPARENT,
+        alias = "",
+        usage = "Clears pixels back to transparent.",
+        editable = false,
+        removable = false,
+    )
+    val items = listOf(eraser) + colorItems
+    val selectedKey = when {
+        state.selectedColor == Colors.TRANSPARENT -> ERASER_KEY
+        state.selectedColor in state.palette -> paletteKey(state.selectedColor)
+        else -> null
+    }
+
+    val scrollState = rememberScrollState()
+    Box(
+        modifier.background(StudioTheme.EditorBackground, RoundedCornerShape(6.dp))
+            .border(1.dp, StudioTheme.Border, RoundedCornerShape(6.dp)),
+    ) {
+        Column(
+            Modifier.fillMaxSize()
+                .padding(9.dp)
+                .verticalScroll(scrollState),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            PaletteEditor(
+                items = items,
+                selectedKey = selectedKey,
+                style = StudioPaletteStyle,
+                title = "PALETTE",
+                subtitle = "Pick a swatch to paint with it. Named colors can be used in code.",
+                addLabel = "Add color",
+                allowEmptyAliases = true,
+                compact = true,
+                onSelect = { key ->
+                    if (key == ERASER_KEY) {
+                        editor.selectedColor(Colors.TRANSPARENT)
+                    } else {
+                        parsePaletteKey(key)?.let(editor::selectedColor)
+                    }
+                },
+                onAddColor = { color -> editor.addPaletteColor(color) },
+                onRename = { key, alias ->
+                    parsePaletteKey(key)?.let { color -> editor.renamePaletteColor(color, alias) }
+                },
+                onRemove = { key -> parsePaletteKey(key)?.let(editor::removePaletteColor) },
+                status = state.status.ifBlank { null },
+            )
+            Text(
+                "Wheel: zoom\nSpace/middle drag: pan\nCtrl+Z/Y: undo/redo\nCtrl+X/C/V: cut/copy/paste\nDelete: clear selection\nEsc: cancel paste",
+                color = StudioTheme.TextMuted,
+                fontSize = 9.sp,
+                lineHeight = 13.sp,
+            )
         }
-        Text(paletteInfo, color = StudioTheme.Text, fontSize = 10.sp, lineHeight = 14.sp)
-        if (state.status.isNotEmpty()) {
-            Text(state.status, color = StudioTheme.Warning, fontSize = 10.sp, lineHeight = 14.sp)
-        }
-        Text(
-            "Wheel: zoom\nSpace/middle drag: pan\nCtrl+Z/Y: undo/redo\nCtrl+X/C/V: cut/copy/paste\nDelete: clear selection\nEsc: cancel paste",
-            color = StudioTheme.TextMuted,
-            fontSize = 9.sp,
-            lineHeight = 13.sp,
+        VerticalScrollbar(
+            adapter = rememberScrollbarAdapter(scrollState),
+            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight()
+                .padding(vertical = 4.dp, horizontal = 2.dp),
+            style = androidx.compose.foundation.ScrollbarStyle(
+                minimalHeight = 28.dp,
+                thickness = 7.dp,
+                shape = RoundedCornerShape(4.dp),
+                hoverDurationMillis = 250,
+                unhoverColor = StudioTheme.Border.copy(alpha = 0.55f),
+                hoverColor = StudioTheme.Accent.copy(alpha = 0.8f),
+            ),
         )
     }
 }
 
-@Composable
-private fun PaletteSwatch(color: Int, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.size(30.dp)
-            .background(
-                if (color == Colors.TRANSPARENT) Color(0xFF41464E) else colorFromRgba(color),
-                RoundedCornerShape(4.dp),
-            )
-            .then(
-                if (selected) Modifier.border(2.dp, Color.White, RoundedCornerShape(4.dp))
-                else Modifier.border(1.dp, Color(0xFF596270), RoundedCornerShape(4.dp)),
-            )
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (color == Colors.TRANSPARENT) Text("×", color = Color.White, fontSize = 19.sp)
-    }
-}
+private fun paletteKey(color: Int): String = "color:$color"
 
-private fun colorFromRgba(value: Int): Color = Color(
-    red = (value ushr 24 and 0xff) / 255f,
-    green = (value ushr 16 and 0xff) / 255f,
-    blue = (value ushr 8 and 0xff) / 255f,
-    alpha = (value and 0xff) / 255f,
-)
+private fun parsePaletteKey(key: String): Int? = key.removePrefix("color:").toIntOrNull()
 
-private fun Int.toAwtColor(): AwtColor =
-    AwtColor(this ushr 24 and 0xff, this ushr 16 and 0xff, this ushr 8 and 0xff)
-
-private fun AwtColor.toRgba8888(): Int =
-    (red shl 24) or (green shl 16) or (blue shl 8) or 0xff
+private const val ERASER_KEY = "eraser"

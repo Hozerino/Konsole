@@ -87,6 +87,7 @@ fun CodeScreen(
     onSourceFileCreate: (String) -> Boolean,
     onSourceEntryRename: (String, String) -> Boolean,
     onSourceEntryDelete: (String) -> Boolean,
+    paletteAliases: List<String> = emptyList(),
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
     var newFileName by remember { mutableStateOf("") }
@@ -245,6 +246,7 @@ fun CodeScreen(
                             state.source,
                             onSourceChange,
                             Modifier.weight(1f).fillMaxWidth(),
+                            paletteAliases,
                         )
                     }
                 }
@@ -478,6 +480,7 @@ private fun SourceEditor(
     source: String,
     onSourceChange: (String) -> Unit,
     modifier: Modifier = Modifier,
+    paletteAliases: List<String> = emptyList(),
 ) {
     var editorValue by remember {
         mutableStateOf(TextFieldValue(source, selection = TextRange(source.length)))
@@ -499,9 +502,9 @@ private fun SourceEditor(
     val showCompletions = editorValue.selection.collapsed &&
         completionCursor == cursor &&
         hasSpaceAfterCursor &&
-        (prefix.isNotBlank() || completionContext.afterDot)
+        (prefix.isNotBlank() || completionContext.afterDot || completionContext.insideString)
     val completionAnalysis = if (showCompletions) {
-        analyzeCompletions(editorValue.text, cursor, completionContext)
+        analyzeCompletions(editorValue.text, cursor, completionContext, paletteAliases)
     } else {
         CompletionAnalysis(emptyList(), null)
     }

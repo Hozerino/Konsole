@@ -3,10 +3,11 @@ package ide.compose.application
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import konsole.Colors
+import konsole.PaletteEntry
+import konsole.PaletteFormat
 import java.awt.image.BufferedImage
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.Locale
 import javax.imageio.ImageIO
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,7 +30,8 @@ data class SpritePastePreview(val x: Int, val y: Int, val width: Int, val height
 data class SpriteEditorState(
     val tool: SpriteTool = SpriteTool.PENCIL,
     val palette: List<Int> = emptyList(),
-    val selectedColor: Int = Colors.BLACK,
+    val paletteEntries: List<PaletteEntry> = emptyList(),
+    val selectedColor: Int = Colors.TRANSPARENT,
     val selectedColorPixelCount: Int = 0,
     val revision: Int = 0,
     val pixelRevision: Int = 0,
@@ -316,32 +318,89 @@ class SpriteSheetEditorModel(
             update {
                 copy(
                     palette = palette + color,
+                    paletteEntries = paletteEntries + PaletteEntry(alias = "", color = color),
                     selectedColor = color,
+                    selectedColorPixelCount = 0,
                     paletteDirty = true,
-                    status = "",
+                    status = "Name this color to use it in code",
                 )
             }
         }
     }
 
     @Synchronized
-    fun removeSelectedPaletteColor() {
+    fun renameSelectedColor(alias: String) {
+        renamePaletteColor(_state.value.selectedColor, alias)
+    }
+
+    /**
+     * Names [color] without changing the active paint color. The spritesheet
+     * palette shows every distinct color once, so only the first entry for a
+     * color is renamed when duplicate aliases exist in the palette file.
+     */
+    @Synchronized
+    fun renamePaletteColor(color: Int, alias: String) {
         val current = _state.value
-        val color = current.selectedColor
+        if (color == Colors.TRANSPARENT || color !in current.palette) {
+            update { copy(status = "Select a paint color to name") }
+            return
+        }
+        val name = alias.trim()
+        PaletteFormat.aliasError(name)?.let { error ->
+            if (name.isNotEmpty()) {
+                update { copy(status = error) }
+                return
+            }
+        }
+        val index = current.paletteEntries.indexOfFirst { it.color == color }
+        if (name.isNotEmpty() && current.paletteEntries.withIndex().any { (position, entry) ->
+                position != index && entry.alias == name
+            }
+        ) {
+            update { copy(status = "Alias '$name' is already in use") }
+            return
+        }
+        val entries = if (index >= 0) {
+            current.paletteEntries.toMutableList().also {
+                it[index] = it[index].copy(alias = name)
+            }
+        } else {
+            current.paletteEntries + PaletteEntry(alias = name, color = color)
+        }
+        update {
+            copy(
+                paletteEntries = entries,
+                paletteDirty = true,
+                status = if (name.isEmpty()) "Alias cleared" else "Named $name",
+            )
+        }
+    }
+
+    @Synchronized
+    fun removeSelectedPaletteColor() {
+        removePaletteColor(_state.value.selectedColor)
+    }
+
+    /** Removes [color] from the palette when no pixel still uses it. */
+    @Synchronized
+    fun removePaletteColor(color: Int) {
+        val current = _state.value
         when {
             color == Colors.TRANSPARENT || color !in current.palette ->
                 update { copy(status = "Select a palette color to remove") }
             current.palette.size <= 1 ->
                 update { copy(status = "Keep at least one paint color") }
             (pixelCounts[color] ?: 0) > 0 ->
-                update { copy(status = "Recolor the selected color's pixels before removing it") }
+                update { copy(status = "Recolor the pixels using this color before removing it") }
             else -> {
                 val palette = current.palette - color
+                val stillSelected = if (current.selectedColor == color) palette.first() else current.selectedColor
                 update {
                     copy(
                         palette = palette,
-                        selectedColor = palette.first(),
-                        selectedColorPixelCount = pixelCounts[palette.first()] ?: 0,
+                        paletteEntries = paletteEntries.filterNot { it.color == color },
+                        selectedColor = stillSelected,
+                        selectedColorPixelCount = pixelCounts[stillSelected] ?: 0,
                         paletteDirty = true,
                         status = "",
                     )
@@ -352,6 +411,10 @@ class SpriteSheetEditorModel(
 
     @Synchronized
     fun pixelCount(color: Int): Int = pixels.count { it == color }
+
+    /** A consistent snapshot of per-color pixel usage for palette summaries. */
+    @Synchronized
+    fun pixelCountsSnapshot(): Map<Int, Int> = pixelCounts.toMap()
 
     @Synchronized
     fun selectionBounds(): SpriteSelection? = currentSelection()
@@ -372,7 +435,7 @@ class SpriteSheetEditorModel(
     @Synchronized
     fun saveAssets() {
         val pixelsToSave = pixels.copyOf()
-        val paletteToSave = _state.value.palette.toList()
+        val paletteEntriesToSave = _state.value.paletteEntries.toList()
         val revisionAtSave = _state.value.revision
         val image = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
         for (y in 0 until height) {
@@ -381,13 +444,8 @@ class SpriteSheetEditorModel(
         if (!ImageIO.write(image, "png", sheetPath.toFile())) {
             throw IllegalStateException("No PNG writer is available for $sheetPath")
         }
-        if (_state.value.paletteDirty) {
-            val contents = paletteToSave.joinToString(System.lineSeparator()) {
-                "#${String.format(Locale.ROOT, "%08X", it)}"
-            } + System.lineSeparator()
-            Files.createDirectories(palettePath.parent)
-            Files.writeString(palettePath, contents)
-        }
+        Files.createDirectories(palettePath.parent)
+        Files.writeString(palettePath, PaletteFormat.format(paletteEntriesToSave))
         update {
             copy(
                 isDirty = if (revision == revisionAtSave) false else isDirty,
@@ -395,6 +453,17 @@ class SpriteSheetEditorModel(
                 status = "Saved spritesheet and palette",
             )
         }
+    }
+
+    private fun writePalette(entries: List<PaletteEntry>) {
+        Files.createDirectories(palettePath.parent)
+        Files.writeString(palettePath, PaletteFormat.format(entries))
+    }
+
+    @Synchronized
+    fun savePalette() {
+        writePalette(_state.value.paletteEntries)
+        update { copy(paletteDirty = false) }
     }
 
     @Synchronized
@@ -409,36 +478,42 @@ class SpriteSheetEditorModel(
     }
 
     private fun loadPalette(): SpriteEditorState {
-        val colors = LinkedHashSet<Int>()
-        var exists = Files.isRegularFile(palettePath)
-        if (exists) {
-            Files.readAllLines(palettePath).forEachIndexed { index, line ->
-                val value = line.trim()
-                if (value.isEmpty() || value.startsWith("//") || value.startsWith(";")) return@forEachIndexed
-                val color = parseColor(value)
-                    ?: throw IllegalArgumentException("Invalid color on line ${index + 1} of $palettePath")
-                if (color and 0xff != 0) colors.add(color)
-            }
+        val exists = Files.isRegularFile(palettePath)
+        val parsed = if (exists) {
+            PaletteFormat.parse(Files.readString(palettePath))
+                .filter { it.color and 0xff != 0 }
         } else {
-            colors.addAll(Colors.PICO8_PALETTE)
+            PaletteFormat.DEFAULT
         }
-        val beforeSheetColors = colors.size
-        pixels.forEach { color -> if (color and 0xff != 0) colors.add(color) }
+        val entries = PaletteFormat.restoreLegacyAliases(parsed).toMutableList()
+        val aliasesRestored = entries != parsed
+        val colors = LinkedHashSet<Int>()
+        entries.forEach { colors.add(it.color) }
+        val beforeSheetEntries = entries.size
+        pixels.forEach { color ->
+            if (color and 0xff != 0 && colors.add(color)) {
+                entries += PaletteEntry(alias = "", color = color)
+            }
+        }
+        val first = colors.firstOrNull() ?: Colors.TRANSPARENT
+        val sheetAddedColors = entries.size > beforeSheetEntries
+        // Keep the palette file in sync as soon as the project and spritesheet
+        // are read, so the game runtime sees every sheet color even before Save.
+        writePalette(entries)
         return SpriteEditorState(
             palette = colors.toList(),
-            selectedColor = colors.firstOrNull() ?: Colors.BLACK,
-            selectedColorPixelCount = pixelCounts[colors.firstOrNull() ?: Colors.BLACK] ?: 0,
-            paletteDirty = !exists || colors.size > beforeSheetColors,
-            status = if (!exists) "Palette will be created on save" else "",
+            paletteEntries = entries,
+            selectedColor = first,
+            selectedColorPixelCount = pixelCounts[first] ?: 0,
+            paletteDirty = false,
+            status = when {
+                !exists -> "Palette created from the spritesheet"
+                aliasesRestored && sheetAddedColors -> "Palette names restored and sheet colors added"
+                aliasesRestored -> "Palette names restored for a legacy palette"
+                sheetAddedColors -> "Palette updated from the spritesheet"
+                else -> ""
+            },
         )
-    }
-
-    private fun parseColor(input: String): Int? {
-        val value = input.removePrefix("#").removePrefix("0x")
-        if ((value.length != 6 && value.length != 8) || value.any { it.digitToIntOrNull(16) == null }) {
-            return null
-        }
-        return (if (value.length == 6) "${value}FF" else value).toLongOrNull(16)?.toInt()
     }
 
     private fun pixelAt(x: Float, y: Float, viewWidth: Float, viewHeight: Float): Pixel? {

@@ -70,7 +70,7 @@ class SpriteSheet(
                 val sourceDx = if (flipX) width - 1 - dx else dx
                 val color = pixels[(sourceBottom + sourceDy) * this.width + sourceX + sourceDx]
                 if (color and 0xff != 0) {
-                    framebuffer.setPixel(x + dx, y + dy, color)
+                    framebuffer.setPixelRgba(x + dx, y + dy, color)
                 }
             }
         }

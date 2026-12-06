@@ -11,7 +11,9 @@ import com.badlogic.gdx.utils.viewport.Viewport
 import konsole.Framebuffer
 import konsole.Game
 import konsole.Graphics
+import konsole.Palette
 import kotlin.math.min
+import java.nio.file.Paths
 import java.util.Properties
 
 /**
@@ -24,7 +26,7 @@ class Main : ApplicationAdapter() {
     private val gameResolution = readGameResolution()
     private val framebuffer = Framebuffer(gameResolution.first, gameResolution.second)
     private lateinit var graphics: Graphics
-    private val game: Game = createGame()
+    private lateinit var game: Game
     private val input = KeyboardInput()
 
     private lateinit var viewport: Viewport
@@ -35,6 +37,12 @@ class Main : ApplicationAdapter() {
     private var accumulator = 0f
 
     private fun createGame(): Game {
+        val palettePath = System.getProperty("konsole.palette")
+        if (palettePath != null) {
+            Palette.load(Paths.get(palettePath))
+        } else {
+            Palette.loadFromClasspath("/game/palette.txt")
+        }
         val gameClassName = System.getProperty("konsole.gameClass", "game.FakeGame")
         val gameInstance = Class.forName(gameClassName).getDeclaredConstructor().newInstance()
         return gameInstance as? Game
@@ -81,6 +89,7 @@ class Main : ApplicationAdapter() {
     }
 
     override fun create() {
+        game = createGame()
         camera = OrthographicCamera()
         viewport = FitViewport(framebuffer.width.toFloat(), framebuffer.height.toFloat(), camera)
         batch = SpriteBatch()

@@ -1,7 +1,6 @@
 package game
 
 import konsole.Button
-import konsole.Colors
 import konsole.Game
 import konsole.Graphics
 import konsole.Input
@@ -39,11 +38,11 @@ class FakeGame : Game {
     }
 
     override fun draw(graphics: Graphics) {
-        graphics.cls(Colors.BLUE)
+        graphics.cls("BLUE")
         graphics.sprTile(x = player.x, y = player.y, tileX = player.spriteTile, tileY = 0)
         if (shoot) {
-            graphics.circle(player.x, player.y, 5, Colors.RED)
-            graphics.line(player.x, player.y, player.x + 30, player.y, Colors.RED)
+            graphics.circle(player.x, player.y, 5, "RED")
+            graphics.line(player.x, player.y, player.x + 30, player.y, "RED")
         }
     }
 }

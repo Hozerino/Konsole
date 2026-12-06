@@ -1,17 +1,23 @@
-package konsole
+﻿package konsole
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class GraphicsTest {
+    init {
+        TestColors.installPalette()
+    }
+
     @Test
     fun `dot draws a single pixel`() {
         val framebuffer = Framebuffer(4, 4)
         val graphics = Graphics(framebuffer)
 
-        graphics.dot(1, 2, Colors.RED)
+        graphics.dot(1, 2, "RED")
 
-        assertEquals(Colors.RED, framebuffer.getPixel(1, 2))
+        assertEquals(TestColors.RED, framebuffer.getPixel(1, 2))
         assertEquals(Colors.TRANSPARENT, framebuffer.getPixel(0, 0))
     }
 
@@ -20,11 +26,11 @@ class GraphicsTest {
         val framebuffer = Framebuffer(5, 5)
         val graphics = Graphics(framebuffer)
 
-        graphics.rect(1, 1, 3, 3, Colors.WHITE, Colors.BLUE)
+        graphics.rect(1, 1, 3, 3, "WHITE", "BLUE")
 
-        assertEquals(Colors.WHITE, framebuffer.getPixel(1, 1))
-        assertEquals(Colors.WHITE, framebuffer.getPixel(2, 1))
-        assertEquals(Colors.BLUE, framebuffer.getPixel(2, 2))
+        assertEquals(TestColors.WHITE, framebuffer.getPixel(1, 1))
+        assertEquals(TestColors.WHITE, framebuffer.getPixel(2, 1))
+        assertEquals(TestColors.BLUE, framebuffer.getPixel(2, 2))
         assertEquals(Colors.TRANSPARENT, framebuffer.getPixel(0, 0))
     }
 
@@ -33,10 +39,10 @@ class GraphicsTest {
         val framebuffer = Framebuffer(4, 4)
         val graphics = Graphics(framebuffer)
 
-        graphics.rect(0, 0, 2, 2, Colors.RED)
+        graphics.rect(0, 0, 2, 2, "RED")
 
-        assertEquals(Colors.RED, framebuffer.getPixel(0, 0))
-        assertEquals(Colors.RED, framebuffer.getPixel(2, 2))
+        assertEquals(TestColors.RED, framebuffer.getPixel(0, 0))
+        assertEquals(TestColors.RED, framebuffer.getPixel(2, 2))
         assertEquals(Colors.TRANSPARENT, framebuffer.getPixel(3, 3))
     }
 
@@ -45,10 +51,10 @@ class GraphicsTest {
         val framebuffer = Framebuffer(9, 9)
         val graphics = Graphics(framebuffer)
 
-        graphics.circle(4, 4, 2, Colors.RED)
+        graphics.circle(4, 4, 2, "RED")
 
-        assertEquals(Colors.RED, framebuffer.getPixel(4, 4))
-        assertEquals(Colors.RED, framebuffer.getPixel(4, 6))
+        assertEquals(TestColors.RED, framebuffer.getPixel(4, 4))
+        assertEquals(TestColors.RED, framebuffer.getPixel(4, 6))
         assertEquals(Colors.TRANSPARENT, framebuffer.getPixel(0, 0))
     }
 
@@ -57,11 +63,11 @@ class GraphicsTest {
         val framebuffer = Framebuffer(5, 5)
         val graphics = Graphics(framebuffer)
 
-        graphics.line(0, 0, 4, 4, Colors.RED)
+        graphics.line(0, 0, 4, 4, "RED")
 
-        assertEquals(Colors.RED, framebuffer.getPixel(0, 0))
-        assertEquals(Colors.RED, framebuffer.getPixel(2, 2))
-        assertEquals(Colors.RED, framebuffer.getPixel(4, 4))
+        assertEquals(TestColors.RED, framebuffer.getPixel(0, 0))
+        assertEquals(TestColors.RED, framebuffer.getPixel(2, 2))
+        assertEquals(TestColors.RED, framebuffer.getPixel(4, 4))
     }
 
     @Test
@@ -70,8 +76,8 @@ class GraphicsTest {
             width = 4,
             height = 2,
             pixels = intArrayOf(
-                Colors.YELLOW, Colors.CYAN, Colors.MAGENTA, Colors.BLACK,
-                Colors.RED, Colors.GREEN, Colors.BLUE, Colors.WHITE
+                TestColors.YELLOW, TestColors.CYAN, TestColors.MAGENTA, TestColors.BLACK,
+                TestColors.RED, TestColors.GREEN, TestColors.BLUE, TestColors.WHITE
             ),
             tileWidth = 2,
             tileHeight = 2
@@ -81,8 +87,8 @@ class GraphicsTest {
 
         graphics.spr(sourceX = 1, sourceY = 0, x = 0, y = 0, width = 2, height = 1)
 
-        assertEquals(Colors.GREEN, framebuffer.getPixel(0, 0))
-        assertEquals(Colors.BLUE, framebuffer.getPixel(1, 0))
+        assertEquals(TestColors.GREEN, framebuffer.getPixel(0, 0))
+        assertEquals(TestColors.BLUE, framebuffer.getPixel(1, 0))
     }
 
     @Test
@@ -91,7 +97,7 @@ class GraphicsTest {
             width = 16,
             height = 8,
             pixels = IntArray(16 * 8) { index ->
-                if (index % 16 < 8) Colors.RED else Colors.GREEN
+                if (index % 16 < 8) TestColors.RED else TestColors.GREEN
             }
         )
         val framebuffer = Framebuffer(8, 8)
@@ -99,7 +105,18 @@ class GraphicsTest {
 
         graphics.sprTile(tileX = 1, tileY = 0, x = 0, y = 0)
 
-        assertEquals(Colors.GREEN, framebuffer.getPixel(0, 0))
-        assertEquals(Colors.GREEN, framebuffer.getPixel(7, 7))
+        assertEquals(TestColors.GREEN, framebuffer.getPixel(0, 0))
+        assertEquals(TestColors.GREEN, framebuffer.getPixel(7, 7))
+    }
+
+    @Test
+    fun `drawing rejects colors missing from the loaded palette`() {
+        val graphics = Graphics(Framebuffer(2, 2))
+
+        val error = assertFailsWith<IllegalArgumentException> {
+            graphics.cls("MISSING")
+        }
+
+        assertTrue(error.message.orEmpty().contains("Unknown palette color 'MISSING'"))
     }
 }

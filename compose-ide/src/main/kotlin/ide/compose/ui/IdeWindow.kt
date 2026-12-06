@@ -72,6 +72,10 @@ fun IdeWindow(
     val spriteEditor = controller.spriteSheetEditor
     val spriteState = if (spriteEditor != null) spriteEditor.state.collectAsState().value else null
     val hasUnsavedSprites = spriteState?.hasUnsavedChanges == true
+    val paletteAliases = spriteState?.paletteEntries
+        ?.mapNotNull { entry -> entry.alias.trim().takeIf(String::isNotEmpty) }
+        ?.distinct()
+        .orEmpty()
     MaterialTheme(
         colorScheme = darkColorScheme(
             background = SurfaceColor,
@@ -103,6 +107,7 @@ fun IdeWindow(
                                 controller::createSourceFile,
                                 controller::renameSourceEntry,
                                 controller::deleteSourceEntry,
+                                paletteAliases,
                             )
                             IdeScreen.SPRITESHEET -> SpritesheetScreen(spriteEditor, state.spritesheetError)
                             IdeScreen.API -> ApiScreen(controller::insertExample)

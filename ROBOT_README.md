@@ -9,19 +9,24 @@ The project separates the game API, desktop runtime, and authoring tools:
 
 - **`core`** is the game base: a platform-independent Kotlin API and software
   framebuffer. Games implement `konsole.Game` and draw through `Graphics`;
-  `Input`, colors, and sprite-sheet support are also provided here. This module
-  does not depend on LibGDX.
-- **`konsole-runner`** is the LibGDX desktop backend. It loads a game and its
-  sprite sheet, maps desktop keyboard input to the console controls, advances
-  the game loop, and displays the framebuffer in a resizable window. The
-  packaged runner instantiates the game class from the project classpath,
-  keeping game code separate from the runtime.
+  `Input`, sprite-sheet support, the project palette registry, and string color
+  aliases also live here. `konsole.Palette` loads `ALIAS=RRGGBBAA` entries
+  before a game starts and resolves aliases such as `"BLUE"` for drawing
+  methods. `konsole.PaletteFormat` parses, writes, validates, and seeds palette
+  files. This module does not depend on LibGDX.
+- **`konsole-runner`** is the LibGDX desktop backend. It loads a game, its
+  sprite sheet, and its project palette, maps desktop keyboard input to the
+  console controls, advances the game loop, and displays the framebuffer in a
+  resizable window. The palette is loaded before the game class is created, so
+  `graphics.cls("BACKGROUND")` is valid from the first frame. The packaged
+  runner instantiates the game class from the project classpath, keeping game
+  code separate from the runtime.
 - **`compose-ide`** is the current Compose for Desktop editor. It edits the
-  starter project's game source and pixel-art assets, and runs that project
-  through Gradle.
+  starter project's game source and pixel-art assets, provides a visual palette
+  editor, and runs that project through Gradle.
 - **`ide`** is the earlier LibGDX/VisUI editor, retained as a prototype and
-  alternative workflow. The portable Windows release now packages
-  `compose-ide`.
+  alternative workflow. It shares the same palette file format. The portable
+  Windows release now packages `compose-ide`.
 
 In the development repository, the starter game lives in
 `core/src/main/kotlin/game/FakeGame.kt`, with its sprite sheet and palette in
@@ -31,6 +36,11 @@ In the development repository, the starter game lives in
 release separates the user game from the engine: the starter project contains
 editable game source and assets, while the game API and desktop runner are
 provided as JAR dependencies under `projects/Starter/libs/`.
+
+The palette file is the source of truth. There is no generated Kotlin palette
+object and no `Colors.BLUE`-style constant for project colors: game code refers
+to colors by alias string, for example `graphics.cls("BACKGROUND")`. Unknown
+aliases fail at runtime with an error that lists the available names.
 
 The intended creation loop is to edit game code and pixel assets in the IDE,
 press **Compile & Run**, see the game, read build output, and iterate. The
@@ -51,8 +61,8 @@ class MyGame : Game {
     }
 
     override fun draw(graphics: Graphics) {
-        graphics.cls(Colors.BLACK)
-        graphics.dot(10, 10, Colors.WHITE)
+        graphics.cls("BACKGROUND")
+        graphics.dot(10, 10, "WHITE")
     }
 }
 ```
@@ -81,10 +91,70 @@ revision to the last uploaded one and skips texture uploads when the frame has
 not changed. Before upload, the framebuffer can write pixels to an
 `IntBuffer`, optionally reversing row order to match LibGDX's image pipeline.
 
-Colors are RGBA8888 integer values provided by `konsole.Colors` and its `rgb`
-and `rgba` helpers. The current framebuffer stores full RGBA colors: the
-fantasy-console palette is a visual/design direction, not currently a hard
-runtime restriction.
+The framebuffer stores full RGBA8888 values. `konsole.Colors` is deliberately
+small: it provides `TRANSPARENT` for the eraser and the `rgb`/`rgba` helpers
+for low-level framebuffer work. Project colors are not constants; they are
+palette aliases resolved through `konsole.Palette`.
+
+## Colors and the project palette
+
+Games refer to palette colors by **alias string**:
+
+```kotlin
+graphics.cls("BACKGROUND")
+graphics.dot(10, 10, "WHITE")
+graphics.rect(2, 2, 12, 8, "PLAYER")
+graphics.circle(x, y, 5, "RED")
+```
+
+Palette files contain one `ALIAS=RRGGBBAA` entry per line:
+
+```text
+BACKGROUND=000000FF
+BLACK=000000FF
+PLAYER=FF8040FF
+SHADOW=00000080
+```
+
+Rules and behavior:
+
+- Aliases are identifier-like: letters, numbers, and underscores, starting with
+  a letter or underscore, and not a Kotlin keyword. They are unique within a
+  project and are the names IntelliSense offers inside color arguments.
+- Colors are RGBA8888. Partially transparent colors are allowed; fully
+  transparent entries (`alpha = 0`) are treated as the eraser and are rejected
+  when creating a project palette.
+- Duplicate hex values are allowed, so `BACKGROUND` and `BLACK` can both be
+  `000000FF`. The startup palette editor shows every entry, including duplicate
+  values, and points out when two entries use the same color. The spritesheet
+  editor shows each distinct color once and lets you name that swatch.
+- `konsole.PaletteFormat` reads legacy bare-hex, `#RRGGBBAA`, and
+  `ALIAS=RRGGBBAA` files; blank lines and lines starting with `//` or `;` are
+  ignored. It always writes canonical `ALIAS=RRGGBBAA`. Legacy palettes that
+  contain no names are migrated on load: known colors receive their default
+  alias (for example `000000FF` becomes `BACKGROUND`) and the rest become
+  `COLOR_1`, `COLOR_2`, and so on.
+- `konsole.Palette.load(...)` and `Palette.loadFromClasspath(...)` populate the
+  runtime registry. `Palette.resolve(alias)` returns the RGBA value,
+  `"NAME" in Palette` checks membership, and `Palette.aliases` lists loaded
+  names. An unknown alias fails with an error listing the available aliases.
+- The runner loads the palette **before** creating the game, from
+  `/game/palette.txt` on the classpath or from a bundled project's
+  `assets/game/palette.txt`.
+- The IDE writes the palette file as soon as a project and its spritesheet are
+  read, and saves palette edits with **Save**, before **Compile & Run**, and
+  before release generation.
+
+Palette locations:
+
+```text
+core/src/main/resources/game/palette.txt   # repository/source layout
+assets/game/palette.txt                    # bundled JAR project layout
+```
+
+The default palette is `konsole.PaletteFormat.DEFAULT`, a named
+PICO-8-inspired set. New projects start from it, and the startup screen lets you
+add, recolor, rename, and remove entries before the project is created.
 
 ## Sprite sheet
 
@@ -117,17 +187,13 @@ graphics.sprTile(tileX = 1, tileY = 0, x = x, y = y) // one 8×8 tile
 graphics.sprTile(0, 0, x, y, width = 2)              // two adjacent tiles
 ```
 
-`FakeGame` uses sprite 0 as its player. The sheet currently uses ordinary PNG
-RGBA colors; no indexed-palette conversion or palette-size enforcement is
-applied by the game runtime. The IDE's spritesheet editor separately uses a
-project palette in `core/src/main/resources/game/palette.txt`: one `RRGGBBAA`
-hex color per line. A new palette starts with the PICO-8 colors defined in
-`konsole.Colors.PICO8_PALETTE`; colors already present in the sheet are added
-automatically. In the editor, add colors with `RRGGBB` or `RRGGBBAA`, remove
-unused colors, and paint only with palette colors (transparent remains
-available as an eraser). **Save** persists spritesheet and palette changes. The
-named `Colors` constants remain convenient colors for game code; the project
-palette is an editable art constraint and does not rewrite those constants.
+`FakeGame` uses sprite 0 as its player. The sheet stores ordinary RGBA PNG
+pixels; the runtime does not enforce an indexed palette or a color limit. When
+the IDE opens a project, every distinct sheet color is added to the project
+palette as an unnamed entry if it is not already present, and the palette file
+is written immediately. Name those entries in the spritesheet palette panel to
+use them from code; see **Colors and the project palette** for the alias rules,
+file format, runtime registry, and save behavior.
 
 ## LibGDX IDE prototype
 
@@ -148,12 +214,13 @@ owns its own UI and section-specific behavior.
 - The Code tab's **External editor** checkbox hides the embedded editor and
   displays the project folder path to import into an external editor.
 - An **API** tab with searchable, categorized references for the game lifecycle,
-  graphics, input, colors, and sprites. Select an entry to read its signature,
-  explanation, and example; insert an example into the code editor with one
-  click.
+  graphics, input, colors, the palette registry, and sprites. Select an entry to
+  read its signature, explanation, and example; insert an example into the code
+  editor with one click.
 - A **Spritesheet** tab showing the project's PNG as one enlarged sheet, with
   8×8 tile boundaries overlaid. It has an editable project colour palette on
-  the right and pencil, bucket-fill, line, and circle tools. The pixel under
+  the right, stored in the same `ALIAS=RRGGBBAA` format as the Compose editor,
+  plus pencil, bucket-fill, line, and circle tools. The pixel under
   the pointer is outlined in white, and its pixel and 8×8 tile coordinates
   are shown. The mouse wheel zooms, and holding **Space** while dragging pans
   the sheet. The **Select** tool supports rectangular selection,
@@ -167,16 +234,17 @@ owns its own UI and section-specific behavior.
   `:konsole-runner:run` Gradle task using the spritesheet currently shown in the editor.
   Before launching, the IDE exports the current in-memory spritesheet to a
   temporary PNG and passes it to the runtime. This lets the game use unsaved
-  artwork without overwriting `sprites.png`; palette edits also remain
-  in-memory. Source code is saved to its project file before compiling. The
+  artwork without overwriting `sprites.png`. Palette aliases/colors are saved
+  first so the compiled game sees the current names. Source code is saved to its
+  project file before compiling. The
   temporary image is removed when the run ends, and **Save** persists the
   spritesheet and palette. The game opens in its own window, while
   Gradle/compiler output appears in the IDE.
 - **Generate Release** to confirm and build a runnable game JAR from the current
-  source and editor spritesheet. As with **Compile & Run**, source is saved and
-  the current spritesheet is staged as a temporary build input; this does not
-  save the spritesheet or palette to the project. The resulting JAR is copied
-  into the project's `releases/` directory.
+  source and editor spritesheet. As with **Compile & Run**, source and palette
+  aliases are saved and the current spritesheet is staged as a temporary build
+  input; the spritesheet pixels themselves are not saved to the project. The
+  resulting JAR is copied into the project's `releases/` directory.
 - **Stop** to stop the running game process.
 
 At startup, the IDE also begins `:konsole-runner:compileKotlin` in the background so
@@ -213,6 +281,19 @@ the repository root with:
 .\gradlew.bat :compose-ide:run
 ```
 
+New projects are copied from a staged starter template. `release/template`
+contains only the Gradle build files; `:compose-ide:stageBundledProject` adds
+the Gradle wrapper, starter source, and engine JARs to
+`compose-ide/build/bundled-project`. The `run` task stages that directory and
+passes it as `konsole.templateDir`, so project creation works from Gradle. If
+you launch `IdeLauncher` directly from IntelliJ or another IDE, the launcher
+looks for the same staged template automatically; run
+`.\gradlew.bat :compose-ide:stageBundledProject` once first, or set the
+`konsole.templateDir` VM option to the staged directory. Pointing
+`konsole.templateDir` at `release/template` alone produces an
+"incomplete template" error because that folder has no wrapper, game source,
+or `libs/`.
+
 The UI uses a shared Darcula-inspired dark palette. The code editor highlights
 common Kotlin keywords, strings, comments, numbers, and types. Its compact
 completion popup appears while typing an identifier or immediately after a dot,
@@ -231,6 +312,21 @@ scan the classpath on the UI thread. Use the **Up**/**Down** arrows to choose a
 suggestion and **Tab** or **Enter** to accept it; when no suggestions are shown,
 **Tab** inserts four spaces.
 
+Inside color string arguments, such as `graphics.cls("` or
+`graphics.dot(x, y, "`, the popup offers the project palette aliases instead.
+The names come from the loaded palette, so renaming a color in the spritesheet
+palette editor immediately updates completion.
+
+Both palette screens use the same visual editor. The startup screen starts from
+the default palette and lets you add, recolor, rename, and remove entries before
+creating a project; a name is required and validated as you type, and the create
+action stays disabled while the palette is invalid. The spritesheet palette
+panel shows each distinct sheet color once, plus the transparent eraser.
+Selecting a swatch opens a detail card for renaming, recoloring, or removing it,
+and each swatch reports how many pixels currently use that color. Colors read
+from a sheet are added to the palette immediately and can be named in place;
+**Save** or **Compile & Run** persists the names for the runtime.
+
 The Code screen has tabs for open Kotlin files and a restricted project tree
 showing game sources, game assets, bundled libraries, and project configuration.
 Use the tree's **+** action to create Kotlin files directly in the `game`
@@ -240,9 +336,11 @@ files and source subfolders to rename or delete them; the required `FakeGame.kt`
 entry point and game source root are protected.
 Drag the divider above **Build Output** to resize it and give the code or
 spritesheet workspace more room. The API reference groups entries under their
-parent types, such as **Game**, **Graphics**, **Input**, and **Colors**. Its
-entries are discovered from the engine's runtime `@ApiDoc` annotations, so
-signatures, descriptions, and examples are maintained alongside the API.
+parent types, such as **Game**, **Graphics**, **Input**, **Colors**, and
+**Palette**. Its entries are discovered from the engine's runtime `@ApiDoc`
+annotations, so signatures, descriptions, and examples are maintained alongside
+the API. The **Palette** category documents alias resolution and runtime
+lookup; the **Colors** category documents `TRANSPARENT`, `rgb`, and `rgba`.
 Use **Open Project** to switch projects. The IDE accepts either the bundled
 JAR-based layout or the repository's source layout, and reports missing
 required Gradle, game-source, spritesheet, runner, or engine files as an

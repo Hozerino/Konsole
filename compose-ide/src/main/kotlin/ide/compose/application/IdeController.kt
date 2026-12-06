@@ -41,7 +41,10 @@ class IdeController(private var project: ProjectRepository) {
 
     init {
         try {
-            spriteSheetEditor = SpriteSheetEditorModel(project.spritesheetPath, project.palettePath)
+            spriteSheetEditor = SpriteSheetEditorModel(
+                project.spritesheetPath,
+                project.palettePath,
+            )
         } catch (error: IOException) {
             reportSpriteSheetLoadFailure(error)
         } catch (error: IllegalArgumentException) {
@@ -369,6 +372,7 @@ class IdeController(private var project: ProjectRepository) {
                     return@launch
                 }
                 refreshSourceDirtyState()
+                if (!savePaletteForBuild()) return@launch
                 stagedSheet = spriteSheetEditor?.let {
                     Files.createTempFile("fantasykonsole-compose-sheet-", ".png").also(it::exportTo)
                 }
@@ -458,6 +462,8 @@ class IdeController(private var project: ProjectRepository) {
                     return@launch
                 }
                 refreshSourceDirtyState()
+
+                if (!savePaletteForBuild()) return@launch
 
                 val jarTask = if (project.isJarBasedProject) "jar" else ":konsole-runner:jar"
                 val gradleArguments = buildList {
@@ -594,6 +600,22 @@ class IdeController(private var project: ProjectRepository) {
             status = status,
             output = (_state.value.output + "$status: ${error.message}\n").takeLast(MAX_OUTPUT_LENGTH),
         )
+    }
+
+    private fun savePaletteForBuild(): Boolean {
+        return try {
+            spriteSheetEditor?.savePalette()
+            true
+        } catch (error: IOException) {
+            reportFailure("Could not save palette", error)
+            false
+        } catch (error: SecurityException) {
+            reportFailure("Could not save palette", error)
+            false
+        } catch (error: IllegalArgumentException) {
+            reportFailure("Could not save palette", error)
+            false
+        }
     }
 
     private fun reportSpriteSheetLoadFailure(error: Exception) {

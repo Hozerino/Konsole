@@ -15,7 +15,7 @@ class ApiDocumentationTest {
         assertTrue(entries.any { it.category == "Graphics" && it.name == "dot" })
         assertTrue(entries.any {
             it.category == "Graphics" &&
-                it.signature == "fun circle(cx: Int, cy: Int, radius: Float, color: Int): Unit"
+                it.signature == "fun circle(cx: Int, cy: Int, radius: Float, color: String): Unit"
         })
         assertTrue(entries.any {
             it.category == "Graphics" &&
@@ -23,7 +23,7 @@ class ApiDocumentationTest {
         })
         assertTrue(entries.any { it.category == "Input" && it.name == "isPressed" })
         assertTrue(entries.any { it.category == "Input" && it.name == "Button.A" })
-        assertTrue(entries.any { it.category == "Colors" && it.name == "BLACK" })
+        assertTrue(entries.any { it.category == "Colors" && it.name == "TRANSPARENT" })
         assertTrue(entries.any { it.category == "Colors" && it.name == "rgba" })
         assertTrue(entries.any { it.category == "Framebuffer" && it.name == "setPixel" })
         assertTrue(entries.any { it.category == "SpriteSheet" && it.name == "drawTile" })
@@ -34,9 +34,9 @@ class ApiDocumentationTest {
         val dot = ApiDocumentation.entries().firstOrNull { it.category == "Graphics" && it.name == "dot" }
 
         assertNotNull(dot)
-        assertEquals("Sets one pixel at the given screen coordinates.", dot.description)
-        assertEquals("graphics.dot(10, 12, Colors.WHITE)", dot.example)
-        assertEquals("fun dot(x: Int, y: Int, color: Int): Unit", dot.signature)
+        assertEquals("Sets one pixel to a project palette color.", dot.description)
+        assertEquals("graphics.dot(10, 12, \"WHITE\")", dot.example)
+        assertEquals("fun dot(x: Int, y: Int, color: String): Unit", dot.signature)
         assertFalse(dot.signature.isBlank())
     }
 

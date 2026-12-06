@@ -13,6 +13,8 @@ import java.awt.image.BufferedImage
 import java.io.IOException
 import java.util.Properties
 import javax.imageio.ImageIO
+import konsole.PaletteEntry
+import konsole.PaletteFormat
 
 class ProjectRepository private constructor(val root: Path) {
     val isJarBasedProject: Boolean =
@@ -32,6 +34,11 @@ class ProjectRepository private constructor(val root: Path) {
         root.resolve("assets/game/palette.txt")
     } else {
         root.resolve("core/src/main/resources/game/palette.txt")
+    }
+    private val legacyPaletteSourcePath: Path = if (isJarBasedProject) {
+        root.resolve("src/main/kotlin/game/Palette.kt")
+    } else {
+        root.resolve("core/src/main/kotlin/game/Palette.kt")
     }
     private val sourceDirectory: Path = sourcePath.parent
 
@@ -221,7 +228,7 @@ class ProjectRepository private constructor(val root: Path) {
             screenHeight: Int,
             sheetWidth: Int,
             sheetHeight: Int,
-            palette: List<Int>,
+            palette: List<PaletteEntry>,
         ): ProjectRepository {
             require(projectName.matches(Regex("[A-Za-z0-9][A-Za-z0-9 _-]{0,63}")) &&
                 !projectName.endsWith('.') && !projectName.endsWith(' ')
@@ -236,8 +243,15 @@ class ProjectRepository private constructor(val root: Path) {
             ) {
                 "Spritesheet dimensions must be multiples of 8 between 8 and 1024 pixels."
             }
-            require(palette.isNotEmpty() && palette.size <= 256 && palette.all { it and 0xff != 0 }) {
+            require(palette.isNotEmpty() && palette.size <= 256 && palette.all { it.color and 0xff != 0 }) {
                 "The initial palette must contain 1–256 opaque colors."
+            }
+            val aliases = palette.map { it.alias.trim() }.filter { it.isNotEmpty() }
+            require(aliases.all(PaletteFormat::isValidAlias)) {
+                "Palette aliases must use letters, numbers, and underscores, starting with a letter or underscore."
+            }
+            require(aliases.distinct().size == aliases.size) {
+                "Palette aliases must be unique."
             }
 
             val template = templateDirectory.toAbsolutePath().normalize()
@@ -252,6 +266,12 @@ class ProjectRepository private constructor(val root: Path) {
             Files.createDirectory(target)
 
             try {
+                val templateIssue = templateValidationError(template)
+                require(templateIssue == null) {
+                    "Project template at $template is incomplete: $templateIssue. " +
+                        "Run :compose-ide:stageBundledProject to stage a complete starter project, " +
+                        "or set -Dkonsole.templateDir to the staged template."
+                }
                 copyProjectTemplate(template, target)
                 val sheetPath = target.resolve("assets/game/sprites.png")
                 Files.createDirectories(sheetPath.parent)
@@ -261,12 +281,7 @@ class ProjectRepository private constructor(val root: Path) {
                 }
 
                 val palettePath = target.resolve("assets/game/palette.txt")
-                Files.writeString(
-                    palettePath,
-                    palette.distinct().joinToString(separator = "\n", postfix = "\n") {
-                        "%08X".format(it)
-                    },
-                )
+                Files.writeString(palettePath, PaletteFormat.format(palette))
                 Files.writeString(
                     target.resolve("settings.gradle"),
                     "rootProject.name = '${projectName.replace("'", "\\'")}'\n",
@@ -308,7 +323,9 @@ class ProjectRepository private constructor(val root: Path) {
             val root = projectPath.toAbsolutePath().normalize()
             val validationError = validateProjectRoot(root)
             if (validationError != null) throw IllegalArgumentException(validationError)
-            return ProjectRepository(root)
+            val project = ProjectRepository(root)
+            project.removeLegacyGeneratedPalette()
+            return project
         }
 
         fun validateProjectRoot(root: Path): String? {
@@ -364,6 +381,43 @@ class ProjectRepository private constructor(val root: Path) {
             return null
         }
 
+        /**
+         * Checks the parts of a starter template that project creation needs but
+         * does not generate itself. The spritesheet, palette, and project
+         * configuration are written by [createProject], so they may be absent.
+         */
+        private fun templateValidationError(template: Path): String? {
+            if (!Files.isRegularFile(template.resolve("build.gradle")) &&
+                !Files.isRegularFile(template.resolve("build.gradle.kts"))
+            ) {
+                return "missing build.gradle"
+            }
+            if (!Files.isRegularFile(template.resolve("settings.gradle")) &&
+                !Files.isRegularFile(template.resolve("settings.gradle.kts"))
+            ) {
+                return "missing settings.gradle"
+            }
+            if (!Files.isRegularFile(template.resolve("gradlew.bat")) &&
+                !Files.isRegularFile(template.resolve("gradlew"))
+            ) {
+                return "missing the Gradle wrapper (gradlew.bat or gradlew)"
+            }
+            if (!Files.isRegularFile(template.resolve("gradle/wrapper/gradle-wrapper.jar")) ||
+                !Files.isRegularFile(template.resolve("gradle/wrapper/gradle-wrapper.properties"))
+            ) {
+                return "missing the Gradle wrapper files under gradle/wrapper"
+            }
+            if (!Files.isRegularFile(template.resolve("src/main/kotlin/game/FakeGame.kt"))) {
+                return "missing src/main/kotlin/game/FakeGame.kt"
+            }
+            for (library in listOf("core-1.0.0.jar", "Konsole-1.0.0.jar")) {
+                if (!Files.isRegularFile(template.resolve("libs/$library"))) {
+                    return "missing libs/$library"
+                }
+            }
+            return null
+        }
+
         fun fromSystemProperties(): ProjectRepository {
             val configuredRoot = System.getProperty("konsole.projectDir")
                 ?: System.getProperty("user.dir")
@@ -372,6 +426,14 @@ class ProjectRepository private constructor(val root: Path) {
 
         internal fun fromRoot(root: Path): ProjectRepository =
             ProjectRepository(root.toAbsolutePath().normalize())
+    }
+
+    private fun removeLegacyGeneratedPalette() {
+        if (!Files.isRegularFile(legacyPaletteSourcePath)) return
+        val content = runCatching { Files.readString(legacyPaletteSourcePath) }.getOrNull() ?: return
+        if (content.contains("Generated from the project palette")) {
+            Files.delete(legacyPaletteSourcePath)
+        }
     }
 
     private class TreeBranch(

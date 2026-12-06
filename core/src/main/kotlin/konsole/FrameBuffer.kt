@@ -31,14 +31,25 @@ class Framebuffer(
     var revision: Long = 0L
         private set
 
-    @ApiDoc(description = "Fills the framebuffer with one color.", example = "graphics.framebuffer.clear(Colors.BLACK)")
-    fun clear(color: Int) {
+    @ApiDoc(description = "Fills the framebuffer with a project palette color.", example = "graphics.framebuffer.clear(\"BLACK\")")
+    fun clear(color: String) {
+        clearRgba(Palette.resolve(color))
+    }
+
+    @ApiDoc(
+        description = "Sets one pixel to a project palette color. Coordinates outside the framebuffer are ignored.",
+        example = "graphics.framebuffer.setPixel(4, 8, \"WHITE\")",
+    )
+    fun setPixel(x: Int, y: Int, color: String) {
+        setPixelRgba(x, y, Palette.resolve(color))
+    }
+
+    internal fun clearRgba(color: Int) {
         pixels.fill(color)
         revision++
     }
 
-    @ApiDoc(description = "Sets one pixel. Coordinates outside the framebuffer are ignored.", example = "graphics.framebuffer.setPixel(4, 8, Colors.WHITE)")
-    fun setPixel(x: Int, y: Int, color: Int) {
+    internal fun setPixelRgba(x: Int, y: Int, color: Int) {
         if (x !in 0 until width || y !in 0 until height)
             return
 

@@ -10,7 +10,7 @@ import kotlin.math.min
 @ApiDoc(
     category = "Graphics",
     description = "Pixel-art drawing operations available to a game.",
-    example = "override fun draw(graphics: Graphics) { graphics.cls(Colors.BLACK) }",
+    example = "override fun draw(graphics: Graphics) { graphics.cls(\"BLACK\") }",
 )
 class Graphics(
     @field:ApiDoc(
@@ -21,14 +21,14 @@ class Graphics(
     private val spriteSheet: SpriteSheet? = null
 ) {
     /** Clears the whole screen. */
-    @ApiDoc(description = "Clears the whole screen to an RGBA8888 color.", example = "graphics.cls(Colors.BLACK)")
-    fun cls(color: Int) {
+    @ApiDoc(description = "Clears the whole screen to a project palette color.", example = "graphics.cls(\"BLACK\")")
+    fun cls(color: String) {
         framebuffer.clear(color)
     }
 
     /** Sets a single pixel. */
-    @ApiDoc(description = "Sets one pixel at the given screen coordinates.", example = "graphics.dot(10, 12, Colors.WHITE)")
-    fun dot(x: Int, y: Int, color: Int) {
+    @ApiDoc(description = "Sets one pixel to a project palette color.", example = "graphics.dot(10, 12, \"WHITE\")")
+    fun dot(x: Int, y: Int, color: String) {
         framebuffer.setPixel(x, y, color)
     }
 
@@ -74,8 +74,9 @@ class Graphics(
     }
 
     /** Draws a one-pixel-wide line from `(x0, y0)` to `(x1, y1)`. */
-    @ApiDoc(description = "Draws a one-pixel-wide line between two points.", example = "graphics.line(2, 2, 20, 12, Colors.WHITE)")
-    fun line(x0: Int, y0: Int, x1: Int, y1: Int, color: Int) {
+    @ApiDoc(description = "Draws a one-pixel-wide line between two points.", example = "graphics.line(2, 2, 20, 12, \"WHITE\")")
+    fun line(x0: Int, y0: Int, x1: Int, y1: Int, color: String) {
+        val rgba = Palette.resolve(color)
         var x = x0
         var y = y0
         val dx = abs(x1 - x0)
@@ -85,7 +86,7 @@ class Graphics(
         var error = dx + dy
 
         while (true) {
-            dot(x, y, color)
+            framebuffer.setPixelRgba(x, y, rgba)
             if (x == x1 && y == y1) break
             val doubledError = 2 * error
             if (doubledError >= dy) {
@@ -100,9 +101,10 @@ class Graphics(
     }
 
     /** Draws a filled circle with an integer radius. */
-    @ApiDoc(description = "Draws a filled circle with an integer radius.", example = "graphics.circle(32, 32, 8, Colors.RED)")
-    fun circle(x: Int, y: Int, radius: Int, color: Int) {
+    @ApiDoc(description = "Draws a filled circle with an integer radius.", example = "graphics.circle(32, 32, 8, \"RED\")")
+    fun circle(x: Int, y: Int, radius: Int, color: String) {
         if (radius < 0) return
+        val rgba = Palette.resolve(color)
 
         var px = radius
         var py = 0
@@ -110,13 +112,13 @@ class Graphics(
 
         while (px >= py) {
             for (dx in -px..px) {
-                framebuffer.setPixel(x + dx, y + py, color)
-                framebuffer.setPixel(x + dx, y - py, color)
+                framebuffer.setPixelRgba(x + dx, y + py, rgba)
+                framebuffer.setPixelRgba(x + dx, y - py, rgba)
             }
 
             for (dx in -py..py) {
-                framebuffer.setPixel(x + dx, y + px, color)
-                framebuffer.setPixel(x + dx, y - px, color)
+                framebuffer.setPixelRgba(x + dx, y + px, rgba)
+                framebuffer.setPixelRgba(x + dx, y - px, rgba)
             }
 
             py++
@@ -131,9 +133,10 @@ class Graphics(
     }
 
     /** Draws a filled circle with a fractional radius. */
-    @ApiDoc(description = "Draws a filled circle with a fractional radius.", example = "graphics.circle(32, 32, 8.5f, Colors.RED)")
-    fun circle(cx: Int, cy: Int, radius: Float, color: Int) {
+    @ApiDoc(description = "Draws a filled circle with a fractional radius.", example = "graphics.circle(32, 32, 8.5f, \"RED\")")
+    fun circle(cx: Int, cy: Int, radius: Float, color: String) {
         if (radius < 0f) return
+        val rgba = Palette.resolve(color)
 
         val radiusSquared = radius * radius
         val xStart = max(0, floor(cx - radius).toInt())
@@ -147,15 +150,15 @@ class Graphics(
             for (x in xStart..xEnd) {
                 val dx = x - cx
                 if (dx * dx + dy * dy <= radiusSquared) {
-                    framebuffer.setPixel(x, y, color)
+                    framebuffer.setPixelRgba(x, y, rgba)
                 }
             }
         }
     }
 
     /** Draws a filled rectangle. Both corners are inclusive. */
-    @ApiDoc(description = "Draws a filled rectangle. Both corners are inclusive.", example = "graphics.rect(4, 4, 20, 12, Colors.BLUE)")
-    fun rect(x1: Int, y1: Int, x2: Int, y2: Int, color: Int) {
+    @ApiDoc(description = "Draws a filled rectangle. Both corners are inclusive.", example = "graphics.rect(4, 4, 20, 12, \"BLUE\")")
+    fun rect(x1: Int, y1: Int, x2: Int, y2: Int, color: String) {
         fillRect(x1, y1, x2, y2, color)
     }
 
@@ -165,15 +168,17 @@ class Graphics(
      * Both corners are inclusive. Coordinates may be supplied in any order;
      * the rectangle is normalised internally and clipped to the screen.
      */
-    @ApiDoc(description = "Draws a rectangle with an outline and optional fill. Both corners are inclusive.", example = "graphics.rect(4, 4, 20, 12, Colors.WHITE, Colors.BLUE)")
+    @ApiDoc(description = "Draws a rectangle with an outline and optional fill. Both corners are inclusive.", example = "graphics.rect(4, 4, 20, 12, \"WHITE\", \"BLUE\")")
     fun rect(
         x1: Int,
         y1: Int,
         x2: Int,
         y2: Int,
-        outline: Int,
-        fill: Int?
+        outline: String,
+        fill: String?
     ) {
+        val outlineColor = Palette.resolve(outline)
+        val fillColor = fill?.let(Palette::resolve)
         val left = min(x1, x2)
         val right = max(x1, x2)
         val bottom = min(y1, y2)
@@ -185,27 +190,28 @@ class Graphics(
         val yEnd = min(framebuffer.height - 1, top)
         if (xStart > xEnd || yStart > yEnd) return
 
-        if (fill != null) {
+        if (fillColor != null) {
             for (y in yStart..yEnd) {
                 for (x in xStart..xEnd) {
-                    framebuffer.setPixel(x, y, fill)
+                    framebuffer.setPixelRgba(x, y, fillColor)
                 }
             }
         }
 
         for (x in xStart..xEnd) {
-            dot(x, bottom, outline)
-            dot(x, top, outline)
+            framebuffer.setPixelRgba(x, bottom, outlineColor)
+            framebuffer.setPixelRgba(x, top, outlineColor)
         }
         for (y in yStart..yEnd) {
-            dot(left, y, outline)
-            dot(right, y, outline)
+            framebuffer.setPixelRgba(left, y, outlineColor)
+            framebuffer.setPixelRgba(right, y, outlineColor)
         }
     }
 
     /** Draws a filled rectangle. Both corners are inclusive. */
-    @ApiDoc(description = "Draws a filled rectangle. Both corners are inclusive.", example = "graphics.fillRect(4, 4, 20, 12, Colors.BLUE)")
-    fun fillRect(x1: Int, y1: Int, x2: Int, y2: Int, color: Int) {
+    @ApiDoc(description = "Draws a filled rectangle. Both corners are inclusive.", example = "graphics.fillRect(4, 4, 20, 12, \"BLUE\")")
+    fun fillRect(x1: Int, y1: Int, x2: Int, y2: Int, color: String) {
+        val rgba = Palette.resolve(color)
         val left = min(x1, x2)
         val right = max(x1, x2)
         val bottom = min(y1, y2)
@@ -219,7 +225,7 @@ class Graphics(
 
         for (y in yStart..yEnd) {
             for (x in xStart..xEnd) {
-                framebuffer.setPixel(x, y, color)
+                framebuffer.setPixelRgba(x, y, rgba)
             }
         }
     }

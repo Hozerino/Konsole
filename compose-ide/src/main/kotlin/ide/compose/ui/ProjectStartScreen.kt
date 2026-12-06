@@ -10,10 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -38,9 +36,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.widthIn
 import ide.compose.infrastructure.ProjectRepository
+import konsole.PaletteEntry
+import konsole.PaletteFormat
 import java.nio.file.Files
 import java.nio.file.Paths
-import javax.swing.JColorChooser
 import javax.swing.JFileChooser
 
 private val StartBackground = Color(0xFF20252B)
@@ -52,24 +51,19 @@ private val StartMuted = Color(0xFFB2BBC5)
 private val StartAccent = Color(0xFFFFB45C)
 private val StartInput = Color(0xFF20252B)
 
-private val defaultPalette = """
-    000000FF
-    1D2B53FF
-    7E2553FF
-    008751FF
-    AB5236FF
-    5F574FFF
-    C2C3C7FF
-    FFF1E8FF
-    FF004DFF
-    FFA300FF
-    FFEC27FF
-    00E436FF
-    29ADFFFF
-    83769CFF
-    FF77A8FF
-    FFCCAAFF
-""".trimIndent()
+private val startPaletteStyle = PaletteEditorStyle(
+    tile = StartCardInset,
+    tileRaised = Color(0xFF303741),
+    input = StartInput,
+    border = StartBorder,
+    text = StartText,
+    muted = StartMuted,
+    accent = StartAccent,
+    onAccent = Color(0xFF25211B),
+    selection = Color(0xFF4B6EAF),
+    error = Color(0xFFFF8A80),
+    success = Color(0xFF7CCB7C),
+)
 
 @Composable
 fun ProjectStartScreen(
@@ -83,7 +77,8 @@ fun ProjectStartScreen(
     var screenHeight by remember { mutableStateOf("64") }
     var sheetWidth by remember { mutableStateOf("128") }
     var sheetHeight by remember { mutableStateOf("128") }
-    var paletteText by remember { mutableStateOf(defaultPalette) }
+    var paletteEntries by remember { mutableStateOf(PaletteFormat.DEFAULT.toList()) }
+    var selectedPaletteIndex by remember { mutableStateOf(0) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showOpenExistingProjectDialog by remember { mutableStateOf(false) }
     var pendingProjectPath by remember { mutableStateOf<String?>(null) }
@@ -227,62 +222,77 @@ fun ProjectStartScreen(
                         NumericField("Height", sheetHeight, { sheetHeight = it; errorMessage = null }, Modifier.weight(1f))
                     }
 
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            StartSectionTitle("STARTER PALETTE")
-                            Text("Opaque colors in RRGGBBAA format.", color = StartMuted, fontSize = 12.sp)
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                val picked = JColorChooser.showDialog(null, "Add Palette Color", java.awt.Color.WHITE)
-                                if (picked != null) {
-                                    val rgba = (picked.red shl 24) or (picked.green shl 16) or
-                                        (picked.blue shl 8) or 0xff
-                                    val colorLine = "%08X".format(rgba)
-                                    paletteText = (paletteText.lines().filter(String::isNotBlank) + colorLine)
-                                        .joinToString("\n")
-                                    errorMessage = null
-                                }
+                    val paletteItems = paletteEntries.mapIndexed { index, entry ->
+                        PaletteEditorItem(
+                            key = "entry:$index",
+                            color = entry.color,
+                            alias = entry.alias,
+                            usage = if (entry.alias.isBlank()) "Name this color to use it in code." else null,
+                            removable = paletteEntries.size > 1,
+                            removeHint = if (paletteEntries.size <= 1) {
+                                "A project needs at least one color."
+                            } else {
+                                null
                             },
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = StartAccent),
-                        ) {
-                            Text("Add color")
-                        }
+                        )
                     }
-                    val palettePreview = remember(paletteText) {
-                        runCatching { parsePalette(paletteText) }.getOrDefault(emptyList())
-                    }
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .background(StartCardInset, RoundedCornerShape(6.dp))
-                            .padding(8.dp)
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        palettePreview.take(32).forEach { rgba ->
-                            val argb = (rgba ushr 8) or ((rgba and 0xff) shl 24)
-                            Box(
-                                Modifier.size(26.dp)
-                                    .background(Color(argb), RoundedCornerShape(4.dp))
-                                    .border(1.dp, StartBorder, RoundedCornerShape(4.dp)),
-                            )
-                        }
-                        if (palettePreview.isEmpty()) {
-                            Text("Add valid hex colors below to preview them.", color = StartMuted, fontSize = 12.sp)
-                        }
-                    }
-                    OutlinedTextField(
-                        value = paletteText,
-                        onValueChange = { paletteText = it; errorMessage = null },
-                        modifier = Modifier.fillMaxWidth().height(150.dp),
-                        label = { Text("One color per line") },
-                        supportingText = { Text("Use 6 or 8 hexadecimal digits; optional # prefix.") },
-                        colors = startFieldColors(),
+                    val selectedPaletteKey = paletteItems.getOrNull(selectedPaletteIndex)?.key
+                    val paletteValidation = validatePalette(paletteEntries)
+
+                    PaletteEditor(
+                        items = paletteItems,
+                        selectedKey = selectedPaletteKey,
+                        style = startPaletteStyle,
+                        title = "STARTER PALETTE",
+                        subtitle = "Name each color once, then use that name in code: graphics.cls(\"BLUE\").",
+                        addLabel = "Add color",
+                        allowEmptyAliases = false,
+                        onSelect = { key ->
+                            key.removePrefix("entry:").toIntOrNull()?.let { index ->
+                                if (index in paletteEntries.indices) selectedPaletteIndex = index
+                            }
+                        },
+                        onAddColor = { color ->
+                            val used = paletteEntries.map { it.alias }.toSet()
+                            var index = 1
+                            while ("COLOR_$index" in used) index++
+                            val updated = paletteEntries + PaletteEntry("COLOR_$index", color)
+                            paletteEntries = updated
+                            selectedPaletteIndex = updated.lastIndex
+                            errorMessage = null
+                        },
+                        onRename = { key, alias ->
+                            val index = key.removePrefix("entry:").toIntOrNull()
+                            if (index != null && index in paletteEntries.indices) {
+                                paletteEntries = paletteEntries.toMutableList().also {
+                                    it[index] = it[index].copy(alias = alias.trim())
+                                }
+                                errorMessage = null
+                            }
+                        },
+                        onChangeColor = { key, color ->
+                            val index = key.removePrefix("entry:").toIntOrNull()
+                            if (index != null && index in paletteEntries.indices) {
+                                paletteEntries = paletteEntries.toMutableList().also {
+                                    it[index] = it[index].copy(color = color)
+                                }
+                                errorMessage = null
+                            }
+                        },
+                        onRemove = { key ->
+                            val index = key.removePrefix("entry:").toIntOrNull()
+                            if (index != null && index in paletteEntries.indices && paletteEntries.size > 1) {
+                                val updated = paletteEntries.filterIndexed { position, _ -> position != index }
+                                paletteEntries = updated
+                                selectedPaletteIndex = index.coerceIn(0, updated.lastIndex)
+                                errorMessage = null
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
                     )
+                    if (paletteValidation != null) {
+                        Text(paletteValidation, color = Color(0xFFFF8A80), fontSize = 12.sp)
+                    }
 
                     errorMessage?.let { message ->
                         Text(message, color = Color(0xFFFF8A80), fontSize = 13.sp)
@@ -301,7 +311,6 @@ fun ProjectStartScreen(
                                 }
                             } else {
                                 runCatching {
-                                    val colors = parsePalette(paletteText)
                                     ProjectRepository.createProject(
                                         projectsDirectory = Paths.get(projectsPath.trim()),
                                         projectName = projectName,
@@ -310,12 +319,13 @@ fun ProjectStartScreen(
                                         screenHeight = screenHeight.toInt(),
                                         sheetWidth = sheetWidth.toInt(),
                                         sheetHeight = sheetHeight.toInt(),
-                                        palette = colors,
+                                        palette = paletteEntries,
                                     )
                                 }.onSuccess(onProjectReady)
                                     .onFailure { errorMessage = it.message ?: "Could not create project." }
                             }
                         },
+                        enabled = paletteValidation == null,
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = StartAccent,
@@ -413,25 +423,23 @@ private fun startFieldColors() = OutlinedTextFieldDefaults.colors(
     unfocusedSupportingTextColor = StartMuted,
 )
 
-private fun parsePalette(text: String): List<Int> {
-    val values = text.lineSequence()
-        .map(String::trim)
-        .filter(String::isNotEmpty)
-        .mapIndexed { index, value ->
-            val hex = value.removePrefix("#").removePrefix("0x")
-            require(hex.length == 6 || hex.length == 8) {
-                "Palette line ${index + 1} must contain 6 or 8 hexadecimal digits."
-            }
-            require(hex.all { it.digitToIntOrNull(16) != null }) {
-                "Palette line ${index + 1} contains a non-hexadecimal character."
-            }
-            val rgba = if (hex.length == 6) "${hex}FF" else hex
-            rgba.toLong(16).toInt()
+private fun validatePalette(entries: List<PaletteEntry>): String? {
+    if (entries.isEmpty()) return "Add at least one color to the starter palette."
+    if (entries.size > 256) return "A palette can contain at most 256 colors."
+    entries.forEachIndexed { index, entry ->
+        if (entry.color and 0xff == 0) {
+            return "Palette color ${index + 1} is transparent. Choose an opaque color."
         }
-        .distinct()
-        .toList()
-    require(values.isNotEmpty()) { "Add at least one color to the initial palette." }
-    require(values.size <= 256) { "A palette can contain at most 256 colors." }
-    require(values.all { it and 0xff != 0 }) { "Palette colors must not be transparent." }
-    return values
+        if (entry.alias.isBlank()) {
+            return "Name every starter color so game code can reference it."
+        }
+        PaletteFormat.aliasError(entry.alias)?.let { error ->
+            return "Palette name '${entry.alias}': $error"
+        }
+    }
+    val duplicate = entries.groupBy { it.alias }.entries.firstOrNull { it.value.size > 1 }
+    if (duplicate != null) {
+        return "Palette name '${duplicate.key}' is used more than once."
+    }
+    return null
 }

@@ -3,6 +3,8 @@ package ide.compose.infrastructure
 import java.nio.file.Files
 import java.util.Properties
 import javax.imageio.ImageIO
+import konsole.PaletteEntry
+import konsole.PaletteFormat
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -24,6 +26,9 @@ class ProjectRepositoryTest {
             Files.writeString(template.resolve("settings.gradle"), "")
             Files.writeString(template.resolve("gradlew"), "")
             Files.writeString(template.resolve("gradlew.bat"), "")
+            Files.createDirectories(template.resolve("gradle/wrapper"))
+            Files.createFile(template.resolve("gradle/wrapper/gradle-wrapper.jar"))
+            Files.writeString(template.resolve("gradle/wrapper/gradle-wrapper.properties"), "")
             Files.writeString(template.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
             Files.writeString(template.resolve("assets/game/palette.txt"), "000000FF\n")
             Files.createFile(template.resolve("libs/core-1.0.0.jar"))
@@ -37,7 +42,10 @@ class ProjectRepositoryTest {
                 screenHeight = 180,
                 sheetWidth = 256,
                 sheetHeight = 128,
-                palette = listOf(0x000000FF, 0xFF8040FF.toInt()),
+                palette = listOf(
+                    PaletteEntry("BLACK", 0x000000FF),
+                    PaletteEntry("SPARK", 0xFF8040FF.toInt()),
+                ),
             )
 
             assertEquals(projects.resolve("Pixel Quest"), repository.root)
@@ -48,8 +56,12 @@ class ProjectRepositoryTest {
             )
             assertEquals(
                 listOf(0x000000FF, 0xFF8040FF.toInt()),
-                Files.readAllLines(repository.palettePath).map { it.toLong(16).toInt() },
+                Files.readAllLines(repository.palettePath).map {
+                    PaletteFormat.parseColor(it.substringAfter('='))
+                },
             )
+            assertTrue(Files.isRegularFile(repository.palettePath))
+            assertTrue(Files.readString(repository.palettePath).contains("SPARK=FF8040FF"))
             val sheet = ImageIO.read(repository.spritesheetPath.toFile())
             assertEquals(256, sheet.width)
             assertEquals(128, sheet.height)
@@ -72,12 +84,12 @@ class ProjectRepositoryTest {
         try {
             assertFailsWith<IllegalArgumentException> {
                 ProjectRepository.createProject(
-                    projects, "Nope", template, 0, 64, 128, 128, listOf(0x000000FF),
+                    projects, "Nope", template, 0, 64, 128, 128, listOf(PaletteEntry("BLACK", 0x000000FF)),
                 )
             }
             assertFailsWith<IllegalArgumentException> {
                 ProjectRepository.createProject(
-                    projects, "Nope", template, 64, 64, 129, 128, listOf(0x000000FF),
+                    projects, "Nope", template, 64, 64, 129, 128, listOf(PaletteEntry("BLACK", 0x000000FF)),
                 )
             }
 
@@ -85,10 +97,35 @@ class ProjectRepositoryTest {
             Files.createDirectory(target)
             assertFailsWith<java.nio.file.FileAlreadyExistsException> {
                 ProjectRepository.createProject(
-                    projects, "Existing", template, 64, 64, 128, 128, listOf(0x000000FF),
+                    projects, "Existing", template, 64, 64, 128, 128, listOf(PaletteEntry("BLACK", 0x000000FF)),
                 )
             }
             assertTrue(Files.isDirectory(target))
+        } finally {
+            projects.toFile().deleteRecursively()
+            template.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun reportsIncompleteTemplatesWithoutLeavingAPartialProject() {
+        val projects = Files.createTempDirectory("konsole-incomplete-template-projects")
+        val template = Files.createTempDirectory("konsole-incomplete-template")
+        try {
+            Files.writeString(template.resolve("build.gradle"), "")
+            Files.writeString(template.resolve("settings.gradle"), "")
+
+            val error = assertFailsWith<IllegalArgumentException> {
+                ProjectRepository.createProject(
+                    projects, "Game", template, 64, 64, 128, 128,
+                    listOf(PaletteEntry("BLACK", 0x000000FF)),
+                )
+            }
+
+            assertTrue(error.message.orEmpty().contains("is incomplete"))
+            assertTrue(error.message.orEmpty().contains("Gradle wrapper"))
+            assertTrue(error.message.orEmpty().contains("stageBundledProject"))
+            assertFalse(Files.exists(projects.resolve("Game")))
         } finally {
             projects.toFile().deleteRecursively()
             template.toFile().deleteRecursively()

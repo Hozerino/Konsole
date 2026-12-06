@@ -65,10 +65,37 @@ class KotlinEditorSupportTest {
         val buttons = kotlinCompletionItems("Button.", "Button.".length)
             .map(KotlinCompletion::label)
 
-        assertTrue("BLACK" in colors)
+        assertTrue("TRANSPARENT" in colors)
         assertTrue("rgb" in colors)
+        assertTrue("rgba" in colors)
         assertTrue("A" in buttons)
         assertTrue("B" in buttons)
+    }
+
+    @Test
+    fun suggestsProjectPaletteAliasesInsideColorStrings() {
+        val source = "graphics.cls(\"BA"
+        val analysis = analyzeCompletions(
+            source,
+            source.length,
+            paletteAliases = listOf("BACKGROUND", "PLAYER"),
+        )
+
+        assertTrue(analysis.items.any { it.label == "BACKGROUND" })
+        assertFalse(analysis.items.any { it.label == "PLAYER" })
+    }
+
+    @Test
+    fun suggestsProjectPaletteAliasesInAnEmptyColorString() {
+        val source = "graphics.cls(\""
+        val analysis = analyzeCompletions(
+            source,
+            source.length,
+            paletteAliases = listOf("BACKGROUND", "PLAYER"),
+        )
+
+        assertTrue(analysis.items.any { it.label == "BACKGROUND" })
+        assertTrue(analysis.items.any { it.label == "PLAYER" })
     }
 
     @Test

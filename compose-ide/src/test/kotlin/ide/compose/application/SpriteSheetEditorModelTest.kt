@@ -109,9 +109,120 @@ class SpriteSheetEditorModelTest {
 
             assertFalse(editor.state.value.hasUnsavedChanges)
             assertEquals(RED, ImageIO.read(fixture.sheet.toFile()).getRGB(2, 2).toRgba())
-            assertTrue(Files.readString(fixture.palette).contains("#0000FFFF"))
+            assertTrue(Files.readString(fixture.palette).contains("0000FFFF"))
         } finally {
             fixture.close()
+        }
+    }
+
+    @Test
+    fun paletteColorsCanBeNamedAndDuplicateHexValuesStayAsOneSwatch() {
+        val fixture = fixture()
+        try {
+            val editor = fixture.editor
+            editor.addPaletteColor(BLUE)
+            editor.renameSelectedColor("PLAYER")
+            editor.addPaletteColor(RED)
+            assertEquals(listOf(RED, BLUE), editor.state.value.palette)
+
+            editor.saveAssets()
+
+            val paletteText = Files.readString(fixture.palette)
+            assertTrue(paletteText.contains("PLAYER=0000FFFF"))
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun paletteColorsCanBeRenamedAndRemovedByColor() {
+        val fixture = fixture()
+        try {
+            val editor = fixture.editor
+            editor.addPaletteColor(BLUE)
+            editor.selectedColor(RED)
+
+            editor.renamePaletteColor(BLUE, "PLAYER")
+
+            assertEquals(RED, editor.state.value.selectedColor)
+            assertEquals(
+                "PLAYER",
+                editor.state.value.paletteEntries.first { it.color == BLUE }.alias,
+            )
+
+            editor.removePaletteColor(BLUE)
+
+            assertFalse(BLUE in editor.state.value.palette)
+            assertTrue(editor.state.value.paletteDirty)
+            assertEquals(RED, editor.state.value.selectedColor)
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun usedPaletteColorsReportWhyTheyCannotBeRemoved() {
+        val fixture = fixture()
+        try {
+            val editor = fixture.editor
+            editor.addPaletteColor(BLUE)
+            editor.fit(100f, 100f)
+            editor.selectedColor(RED)
+            editor.beginStroke(point(1, editor.zoom), point(1, editor.zoom), 100f, 100f)
+            editor.endStroke()
+
+            editor.removePaletteColor(RED)
+
+            assertTrue(RED in editor.state.value.palette)
+            assertTrue(editor.state.value.status.contains("Recolor"))
+            assertEquals(1, editor.pixelCountsSnapshot()[RED])
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun legacyPaletteFilesGetNamesWhenTheProjectIsOpened() {
+        val root = Files.createTempDirectory("compose-spritesheet-legacy-palette")
+        try {
+            val sheet = root.resolve("sheet.png")
+            val palette = root.resolve("palette.txt")
+            ImageIO.write(BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB), "png", sheet.toFile())
+            Files.writeString(palette, "000000FF\nFF004DFF\n")
+
+            val editor = SpriteSheetEditorModel(sheet, palette)
+
+            val aliases = editor.state.value.paletteEntries.associate { it.color to it.alias }
+            assertEquals("BACKGROUND", aliases[0x000000FF])
+            assertEquals("RED", aliases[0xFF004DFF.toInt()])
+            val paletteText = Files.readString(palette)
+            assertTrue(paletteText.contains("BACKGROUND=000000FF"))
+            assertTrue(paletteText.contains("RED=FF004DFF"))
+            assertFalse(editor.state.value.hasUnsavedChanges)
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun paletteFileIsUpdatedAsSoonAsTheSpritesheetIsRead() {
+        val root = Files.createTempDirectory("compose-spritesheet-palette-sync")
+        try {
+            val sheet = root.resolve("sheet.png")
+            val palette = root.resolve("palette.txt")
+            val image = BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB)
+            image.setRGB(0, 0, java.awt.Color(0, 255, 0, 255).rgb)
+            ImageIO.write(image, "png", sheet.toFile())
+            Files.writeString(palette, "RED=FF0000FF\n")
+
+            val editor = SpriteSheetEditorModel(sheet, palette)
+
+            val paletteText = Files.readString(palette)
+            assertTrue(paletteText.contains("RED=FF0000FF"))
+            assertTrue(paletteText.contains("00FF00FF"))
+            assertFalse(editor.state.value.hasUnsavedChanges)
+        } finally {
+            root.toFile().deleteRecursively()
         }
     }
 
@@ -121,7 +232,12 @@ class SpriteSheetEditorModelTest {
         val palette = root.resolve("palette.txt")
         ImageIO.write(BufferedImage(4, 4, BufferedImage.TYPE_INT_ARGB), "png", sheet.toFile())
         Files.writeString(palette, "#FF0000FF\n")
-        return Fixture(root, sheet, palette, SpriteSheetEditorModel(sheet, palette))
+        return Fixture(
+            root,
+            sheet,
+            palette,
+            SpriteSheetEditorModel(sheet, palette),
+        )
     }
 
     private fun point(pixel: Int, zoom: Int): Float =

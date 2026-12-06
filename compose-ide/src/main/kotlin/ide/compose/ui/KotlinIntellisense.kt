@@ -36,6 +36,7 @@ internal data class CompletionContext(
     val tokenStart: Int,
     val afterDot: Boolean,
     val receiverExpression: String?,
+    val insideString: Boolean = false,
 )
 
 internal data class ReceiverTypeInfo(
@@ -58,7 +59,9 @@ internal fun kotlinCompletionItems(
     source: String,
     cursor: Int,
     context: CompletionContext = analyzeCompletionContext(source, cursor),
-): List<KotlinCompletion> = analyzeCompletions(source, cursor, context).items
+    paletteAliases: List<String> = emptyList(),
+): List<KotlinCompletion> =
+    analyzeCompletions(source, cursor, context, paletteAliases).items
 
 /**
  * Builds completions and also reports how the receiver type was inferred, so
@@ -69,8 +72,9 @@ internal fun analyzeCompletions(
     source: String,
     cursor: Int,
     context: CompletionContext = analyzeCompletionContext(source, cursor),
+    paletteAliases: List<String> = emptyList(),
 ): CompletionAnalysis {
-    if (context.prefix.isEmpty() && !context.afterDot) {
+    if (context.prefix.isEmpty() && !context.afterDot && !context.insideString) {
         return CompletionAnalysis(emptyList(), null)
     }
     if (cursor !in 0..source.length) return CompletionAnalysis(emptyList(), null)
@@ -96,9 +100,24 @@ internal fun analyzeCompletions(
         // dot in this file. Plain-line words are intentionally not mixed in.
         candidates += dotMemberCompletions(model, priority = 4)
     } else {
-        // On a plain line only names declared earlier in the file are useful.
-        // API type names are intentionally not suggested here.
-        candidates += plainWordCompletions(model, cursor, priority = 0)
+        if (context.insideString) {
+            // Palette aliases are passed as strings, so suggest them while the
+            // cursor is inside a quoted color argument.
+            paletteAliases.distinct().forEach { alias ->
+                candidates += KotlinCompletion(
+                    label = alias,
+                    signature = "\"$alias\"",
+                    description = "Project palette color.",
+                    kind = CompletionKind.CONSTANT,
+                    origin = CompletionOrigin.FILE,
+                    priority = 0,
+                )
+            }
+        } else {
+            // On a plain line only names declared earlier in the file are useful.
+            // API type names are intentionally not suggested here.
+            candidates += plainWordCompletions(model, cursor, priority = 0)
+        }
     }
 
     val suffix = source.substring(cursor)
@@ -166,16 +185,21 @@ internal fun analyzeCompletionContext(source: String, cursor: Int): CompletionCo
     } else {
         null
     }
+    val insideString = linePrefix.count { it == '"' } % 2 == 1
 
     return CompletionContext(
         prefix = prefix,
         tokenStart = tokenStart,
         afterDot = afterDot,
         receiverExpression = receiverExpression,
+        insideString = insideString,
     )
 }
 
-private fun completionItemsForType(typeName: String, model: SourceFileModel): List<KotlinCompletion> {
+private fun completionItemsForType(
+    typeName: String,
+    model: SourceFileModel,
+): List<KotlinCompletion> {
     val items = mutableListOf<KotlinCompletion>()
     ApiDocumentation.membersForType(typeName).forEach { member ->
         items += member.toCompletion(priority = if (member.documented) 0 else 1)
