@@ -987,7 +987,7 @@ private fun FindReplaceBar(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             FindBarIcon(
-                label = "‹",
+                label = if (replaceExpanded) "▾" else "▸",
                 onClick = onToggleReplace,
                 active = replaceExpanded,
             )
