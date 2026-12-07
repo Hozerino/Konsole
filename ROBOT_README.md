@@ -151,8 +151,8 @@ Rules and behavior:
   creating the game. In a bundled project that file is
   `assets/game/palette.txt`.
 - The IDE writes the palette file as soon as a project and its spritesheet are
-  read, and saves palette edits with **Save**, before **Compile & Run**, and
-  before release generation.
+  read, and saves spritesheet and palette edits with **Save**, before
+  **Compile & Run**, and before release generation.
 
 Palette locations:
 
@@ -304,6 +304,19 @@ and Ctrl+Z/Y, Ctrl+X/C/V, Delete, and Escape shortcuts. **Save** persists its
 PNG and palette, while **Compile & Run** stages the current in-memory sheet
 without requiring an asset save.
 
+**Generate Release** saves the open source plus the live spritesheet and palette,
+then runs the starter project's `packageGameRelease` task offline. That task
+builds one runnable `game.jar`, uses `jpackage` to add a private Java runtime,
+and writes:
+
+```text
+<project>/release/<project>-<platform>-<arch>.zip
+```
+
+The ZIP contains the native game executable, its `app/` and `runtime/` folders,
+and a short README. Players do not need Java, Gradle, or internet access. The ZIP
+is separate from the portable IDE release below.
+
 ## Portable Windows release
 
 `release/build-release.ps1` builds one self-contained Windows x64 executable
@@ -323,7 +336,9 @@ project template compiles offline. By default, its only output is
 `release\dist\FantasyKonsoleIDE.exe`. The IDE, Java runtime, Gradle cache, and
 project template are embedded in that executable; runtime support files are
 unpacked into `FantasyKonsoleIDE-data` beside the EXE, so the whole folder can be
-moved or copied without using `%LOCALAPPDATA%`. On startup, choose an existing
+moved or copied without using `%LOCALAPPDATA%`. Keep the bundled runtime a full
+JDK (with `bin/jpackage` and `jmods`); **Generate Release** uses it to add a
+private Java runtime to exported games. On startup, choose an existing
 project or create one. New projects default to the `Projects` folder beside the
 EXE, and the location can be changed in the IDE. Creation lets you set the game
 resolution, spritesheet dimensions, and starting RGBA palette. A project

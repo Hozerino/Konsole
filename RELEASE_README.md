@@ -77,7 +77,8 @@ the chosen palette to `assets/game/palette.txt`.
 4. Writes the palette file immediately.
 
 Names can be assigned later in the spritesheet palette panel. **Save**,
-**Compile & Run**, and release generation persist pending palette edits.
+**Compile & Run**, and release generation persist pending spritesheet and
+palette edits.
 
 ## Building the portable IDE release
 
@@ -112,9 +113,12 @@ compose-ide/build/bundled-project/
 build/release/staging/
   compose-ide/        # Compose app image
   project-template/   # copy of bundled-project
-  runtime/            # JDK 21
+  runtime/            # full JDK 21, including jmods and jpackage
   licenses/           # THIRD-PARTY-NOTICES.txt
 ```
+
+The runtime must stay a full JDK, not a stripped JRE: `Generate Release` uses
+its `bin/jpackage` and `jmods` to build self-contained game ZIPs.
 
 ### Stage 3 — warm and verify the offline Gradle home
 
@@ -267,15 +271,36 @@ The runner then:
 - constructs `game.FakeGame(Graphics, Input)`,
 - runs the fixed-step loop.
 
-**Generate Release** runs the project's `jar` task offline and copies the
-resulting non-`-plain` JAR from `build/libs/` into:
+**Generate Release** produces a self-contained game build, not just a JAR.
+It first saves every open source file plus the live spritesheet and palette,
+then runs the project's `packageGameRelease` task offline:
 
 ```text
-<project>/release/
+cmd.exe /c gradlew.bat packageGameRelease --offline --console=plain
 ```
 
-That is the game's own Gradle archive output. It is separate from the portable
-IDE release EXE described above.
+That task:
+
+1. Builds one runnable `game.jar` containing the game classes, project assets,
+   the `Konsole-1.0.0.jar` engine, dependencies, and LWJGL natives.
+2. Runs `jpackage` to wrap `game.jar` in a native app image with a private,
+   trimmed Java runtime.
+3. Zips the app image together with a short `README.txt`.
+
+The result is:
+
+```text
+<project>/release/<project>-<platform>-<arch>.zip
+```
+
+For example `TestGame-windows-x64.zip`. Players extract the ZIP and run the
+included executable; they do **not** need Java, Gradle, or internet access.
+The executable must stay beside the app's `app/` and `runtime/` folders.
+
+`jpackage` comes from the portable IDE's bundled JDK (`runtime`), which includes
+`jmods`. When running from IntelliJ, use a full JDK 21 as `JAVA_HOME` or let
+Gradle fall back to the JDK that is running Gradle. This game ZIP is separate
+from the portable IDE release EXE described above.
 
 ## Legacy cleanup performed
 
@@ -307,4 +332,5 @@ support:
 
 Validation: `.\gradlew.bat build` passes, `:compose-ide:stageBundledProject`
 passes, and the staged starter project compiles offline against the warmed
-Gradle home.
+Gradle home. `packageGameRelease` also produces and launches a self-contained
+Windows game ZIP using only the bundled JDK and offline Gradle cache.

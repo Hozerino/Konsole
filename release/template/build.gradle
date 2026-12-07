@@ -50,3 +50,132 @@ run {
     def stagedSpritesheet = System.getenv('KONSOLE_SPRITESHEET')
     if (stagedSpritesheet) systemProperty 'konsole.spritesheet', stagedSpritesheet
 }
+
+// ---------------------------------------------------------------------------
+// Self-contained game release
+//
+// A plain `jar` only contains the game's own classes and assets; it still needs
+// the engine JAR and a Java installation at runtime. `packageGameRelease`
+// instead builds one runnable JAR and lets jpackage create a native app image
+// with a private Java runtime, then zips that image for sharing.
+// ---------------------------------------------------------------------------
+
+def releaseAppName = (project.findProperty('konsoleReleaseName') ?: project.name).toString()
+def releaseAppVersion = (project.findProperty('projectVersion') ?: '1.0.0').toString()
+if (!(releaseAppVersion ==~ /[0-9]+(\.[0-9]+)*/)) {
+    releaseAppVersion = '1.0.0'
+}
+def releaseSafeName = releaseAppName.replaceAll(/[^A-Za-z0-9._-]/, '_')
+def hostOsName = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+def releasePlatform = hostOsName.contains('win') ? 'windows' : (hostOsName.contains('mac') ? 'macos' : 'linux')
+def releaseArch = System.getProperty('os.arch').toLowerCase(Locale.ROOT).contains('aarch64') ? 'arm64' : 'x64'
+def exeSuffix = hostOsName.contains('win') ? '.exe' : ''
+def releaseInputDirectory = layout.buildDirectory.dir('release/input')
+def releaseImageDirectory = layout.buildDirectory.dir('release/app')
+def releaseReadmeFile = layout.buildDirectory.file('release/README.txt')
+
+// jpackage and jlink need a full JDK: a jpackage binary plus the `jmods`
+// directory next to it. Prefer JAVA_HOME (the portable IDE sets it to its
+// bundled JDK) and fall back to the JDK running Gradle.
+def releaseJdkCandidates = []
+if (System.getenv('JAVA_HOME')) {
+    releaseJdkCandidates << new File(System.getenv('JAVA_HOME'))
+}
+releaseJdkCandidates << new File(System.getProperty('java.home'))
+def canPackage = { File home ->
+    new File(home, "bin/jpackage${exeSuffix}").isFile() && new File(home, 'jmods').isDirectory()
+}
+def releaseJdkHome = releaseJdkCandidates.find { canPackage(it) }
+def jpackageFile = releaseJdkHome == null
+    ? new File(releaseJdkCandidates[0], "bin/jpackage${exeSuffix}")
+    : new File(releaseJdkHome, "bin/jpackage${exeSuffix}")
+
+tasks.register('releaseJar', Jar) {
+    group = 'distribution'
+    description = 'Builds one runnable game JAR with the engine, dependencies, assets, and natives.'
+    dependsOn tasks.named('classes')
+    archiveFileName = 'game.jar'
+    destinationDirectory = releaseInputDirectory
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    manifest {
+        attributes 'Main-Class': 'konsole.runner.Lwjgl3Launcher'
+    }
+    from sourceSets.main.output
+    from({
+        configurations.runtimeClasspath.collect { file ->
+            file.isDirectory() ? file : zipTree(file)
+        }
+    }) {
+        // The project owns the game package and assets; never let an engine
+        // JAR's copy of `game/*` shadow the user's code.
+        exclude 'game/**'
+        exclude 'META-INF/MANIFEST.MF'
+        exclude 'META-INF/*.SF'
+        exclude 'META-INF/*.DSA'
+        exclude 'META-INF/*.RSA'
+    }
+}
+
+tasks.register('generateGameReleaseReadme') {
+    group = 'distribution'
+    description = 'Writes the short readme that ships beside the packaged game.'
+    inputs.property('appName', releaseAppName)
+    inputs.property('platform', releasePlatform)
+    outputs.file(releaseReadmeFile)
+    doLast {
+        def readme = releaseReadmeFile.get().asFile
+        readme.parentFile.mkdirs()
+        readme.text = """${releaseAppName}
+${'=' * releaseAppName.length()}
+
+This folder is a complete, self-contained game. It includes its own Java
+runtime, so players do not need Java, Gradle, or an internet connection.
+
+To play:
+  1. Extract this ZIP.
+  2. Run ${releaseAppName}${exeSuffix} in the extracted folder.
+  3. Keep the app/ and runtime/ folders next to the executable.
+
+To share the game, send the whole ZIP or the whole extracted folder.
+Do not move the executable away from app/ and runtime/.
+"""
+    }
+}
+
+tasks.register('packageGameImage', Exec) {
+    group = 'distribution'
+    description = 'Creates a native game image with a private Java runtime via jpackage.'
+    dependsOn tasks.named('releaseJar')
+    doFirst {
+        delete releaseImageDirectory.get().asFile
+        if (releaseJdkHome == null) {
+            throw new GradleException(
+                "jpackage was not found in ${releaseJdkCandidates*.absolutePath.join(' or ')}. " +
+                    "Run the IDE from FantasyKonsoleIDE.exe or use a full JDK 21 (with a jmods directory)."
+            )
+        }
+        commandLine jpackageFile.absolutePath,
+            '--type', 'app-image',
+            '--name', releaseAppName,
+            '--app-version', releaseAppVersion,
+            '--input', releaseInputDirectory.get().asFile.absolutePath,
+            '--main-jar', 'game.jar',
+            '--main-class', 'konsole.runner.Lwjgl3Launcher',
+            '--dest', releaseImageDirectory.get().asFile.absolutePath,
+            '--add-modules', 'java.base,java.desktop,java.logging,java.xml,jdk.unsupported',
+            '--java-options', '-Dfile.encoding=UTF-8',
+            '--java-options', '-Dkonsole.gameClass=game.FakeGame'
+    }
+}
+
+tasks.register('packageGameRelease', Zip) {
+    group = 'distribution'
+    description = 'Packages the game and its private Java runtime into a distributable ZIP.'
+    dependsOn tasks.named('packageGameImage'), tasks.named('generateGameReleaseReadme')
+    archiveFileName = "${releaseSafeName}-${releasePlatform}-${releaseArch}.zip"
+    destinationDirectory = layout.projectDirectory.dir('release')
+    from(releaseReadmeFile)
+    from(releaseImageDirectory.map { it.dir(releaseAppName) }) {
+        into releaseAppName
+    }
+}

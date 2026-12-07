@@ -160,6 +160,9 @@ Thumbs.db
 /tmp/
 /Projects/
 
+# Game releases produced by the starter project's packageGameRelease task.
+/release/template/release/
+
 # Generated build and IDE output across all modules.
 **/build/
 **/target/

@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.update
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Paths
+import java.util.Comparator
 import java.util.concurrent.ConcurrentHashMap
 
 class IdeController(private var project: ProjectRepository) {
@@ -463,11 +464,11 @@ class IdeController(private var project: ProjectRepository) {
                 }
                 refreshSourceDirtyState()
 
-                if (!savePaletteForBuild()) return@launch
+                if (!saveAssetsForRelease()) return@launch
 
-                val jarTask = if (project.isJarBasedProject) "jar" else ":konsole-runner:jar"
+                val releaseTask = if (project.isJarBasedProject) "packageGameRelease" else ":konsole-runner:jar"
                 val gradleArguments = buildList {
-                    add(jarTask)
+                    add(releaseTask)
                     add("--console=plain")
                     if (System.getProperty("konsole.offline")?.toBoolean() == true) {
                         add("--offline")
@@ -492,27 +493,39 @@ class IdeController(private var project: ProjectRepository) {
                     val releaseDir = project.root.resolve("release")
                     Files.createDirectories(releaseDir)
 
-                    val buildLibsDir = if (project.isJarBasedProject) {
-                        project.root.resolve("build/libs")
+                    if (project.isJarBasedProject) {
+                        val archive = Files.list(releaseDir).use { stream ->
+                            stream.filter { it.fileName.toString().endsWith(".zip") }
+                                .max(Comparator.comparingLong { path ->
+                                    Files.getLastModifiedTime(path).toMillis()
+                                })
+                                .orElseThrow { IOException("Could not find generated release ZIP") }
+                        }
+                        _state.value = _state.value.copy(
+                            isBuilding = false,
+                            status = "Release generated: ${archive.fileName}",
+                            output = (_state.value.output +
+                                "Release saved to $releaseDir\n" +
+                                "The ZIP contains the game and its own Java runtime.\n"),
+                        )
                     } else {
-                        project.root.resolve("konsole-runner/build/libs")
+                        val buildLibsDir = project.root.resolve("konsole-runner/build/libs")
+                        val jarFile = Files.list(buildLibsDir).use { stream ->
+                            stream.filter {
+                                it.fileName.toString().endsWith(".jar") &&
+                                !it.fileName.toString().contains("-plain")
+                            }.findFirst().orElseThrow { IOException("Could not find generated JAR file") }
+                        }
+
+                        val destination = releaseDir.resolve(jarFile.fileName)
+                        Files.copy(jarFile, destination, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+
+                        _state.value = _state.value.copy(
+                            isBuilding = false,
+                            status = "Release generated: ${destination.fileName}",
+                            output = (_state.value.output + "Release saved to $releaseDir\n"),
+                        )
                     }
-
-                    val jarFile = Files.list(buildLibsDir).use { stream ->
-                        stream.filter {
-                            it.fileName.toString().endsWith(".jar") &&
-                            !it.fileName.toString().contains("-plain")
-                        }.findFirst().orElseThrow { IOException("Could not find generated JAR file") }
-                    }
-
-                    val destination = releaseDir.resolve(jarFile.fileName)
-                    Files.copy(jarFile, destination, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-
-                    _state.value = _state.value.copy(
-                        isBuilding = false,
-                        status = "Release generated: ${destination.fileName}",
-                        output = (_state.value.output + "Release saved to ${releaseDir}\n"),
-                    )
                 } else {
                     _state.value = _state.value.copy(
                         isBuilding = false,
@@ -614,6 +627,29 @@ class IdeController(private var project: ProjectRepository) {
             false
         } catch (error: IllegalArgumentException) {
             reportFailure("Could not save palette", error)
+            false
+        }
+    }
+
+    /**
+     * A release must contain the art the user is looking at, not only what was
+     * last written to disk. Compile & Run intentionally keeps the live sheet in
+     * a temporary file, but packaging writes both assets into the project.
+     */
+    private fun saveAssetsForRelease(): Boolean {
+        val editor = spriteSheetEditor ?: return true
+        if (!editor.state.value.hasUnsavedChanges) return true
+        return try {
+            editor.saveAssets()
+            true
+        } catch (error: IOException) {
+            reportFailure("Could not save spritesheet or palette", error)
+            false
+        } catch (error: SecurityException) {
+            reportFailure("Could not save spritesheet or palette", error)
+            false
+        } catch (error: IllegalStateException) {
+            reportFailure("Could not save spritesheet or palette", error)
             false
         }
     }
