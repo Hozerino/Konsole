@@ -322,9 +322,10 @@ The script builds and tests the IDE and runner, then verifies that its
 project template compiles offline. By default, its only output is
 `release\dist\FantasyKonsoleIDE.exe`. The IDE, Java runtime, Gradle cache, and
 project template are embedded in that executable; runtime support files are
-unpacked under `%LOCALAPPDATA%\FKS`. On startup, choose an existing project or
-create one. New projects default to the `Projects` folder beside the EXE, and
-the location can be changed in the IDE. Creation lets you set the game
+unpacked into `FantasyKonsoleIDE-data` beside the EXE, so the whole folder can be
+moved or copied without using `%LOCALAPPDATA%`. On startup, choose an existing
+project or create one. New projects default to the `Projects` folder beside the
+EXE, and the location can be changed in the IDE. Creation lets you set the game
 resolution, spritesheet dimensions, and starting RGBA palette. A project
 contains `src/main/kotlin/game/FakeGame.kt` and its spritesheet, palette, and
 resolution configuration under `assets/game/`; engine and runner

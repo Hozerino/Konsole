@@ -14,35 +14,56 @@ internal static class Program
     private static int Main()
     {
         var installDirectory = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if (String.IsNullOrWhiteSpace(localAppData))
+        if (String.IsNullOrWhiteSpace(installDirectory))
         {
-            ShowError("FantasyKonsole IDE could not determine the local application data folder.");
+            ShowError("FantasyKonsole IDE could not determine the folder that contains FantasyKonsoleIDE.exe.");
             return 1;
         }
 
-        var supportDirectory = Path.Combine(localAppData, "FKS");
+        // Keep every runtime file beside the EXE so the whole folder can be
+        // moved or copied without leaving anything in %LOCALAPPDATA%.
+        var supportDirectory = Path.Combine(installDirectory, "FantasyKonsoleIDE-data");
         try
         {
-            ExtractPayload(installDirectory, supportDirectory, CalculatePayloadHash());
-            LaunchIde(installDirectory, supportDirectory);
+            var payloadHash = CalculatePayloadHash();
+            // Extract each payload into its own directory. Updating the IDE must
+            // never overwrite files that a previous IDE or Gradle daemon still
+            // has open in the portable data directory.
+            var payloadDirectory = Path.Combine(supportDirectory, "payload-" + payloadHash);
+            ExtractPayload(payloadDirectory, payloadHash);
+            LaunchIde(installDirectory, payloadDirectory);
             return 0;
         }
         catch (Exception exception)
         {
             try
             {
-                    var logPath = Path.Combine(supportDirectory, "FantasyKonsoleIDE-startup.log");
+                var logPath = Path.Combine(supportDirectory, "FantasyKonsoleIDE-startup.log");
                 Directory.CreateDirectory(supportDirectory);
                 File.AppendAllText(logPath, exception.ToString() + Environment.NewLine);
             }
             catch
             {
             }
-            ShowError("FantasyKonsole IDE could not start." + Environment.NewLine +
-                Environment.NewLine + exception.Message);
+            ShowError(StartFailureMessage(exception));
             return 1;
         }
+    }
+
+    private static string StartFailureMessage(Exception exception)
+    {
+        var message = "FantasyKonsole IDE could not start." + Environment.NewLine +
+            Environment.NewLine + exception.Message;
+        var win32 = exception as Win32Exception;
+        if (exception is UnauthorizedAccessException ||
+            (win32 != null && (win32.NativeErrorCode == ErrorAccessDenied ||
+                win32.NativeErrorCode == ErrorWriteProtect)))
+        {
+            message += Environment.NewLine + Environment.NewLine +
+                "The folder that contains FantasyKonsoleIDE.exe must be writable. " +
+                "Move the EXE to a folder such as your Desktop or Documents and try again.";
+        }
+        return message;
     }
 
     private static string CalculatePayloadHash()
@@ -57,13 +78,10 @@ internal static class Program
         }
     }
 
-    private static void ExtractPayload(
-        string installDirectory,
-        string supportDirectory,
-        string payloadHash)
+    private static void ExtractPayload(string payloadDirectory, string payloadHash)
     {
-        CreateDirectoryIfMissing(supportDirectory);
-        var markerPath = Path.Combine(supportDirectory, ".fantasykonsole-payload");
+        CreateDirectoryIfMissing(payloadDirectory);
+        var markerPath = Path.Combine(payloadDirectory, ".fantasykonsole-payload");
         var payloadIsCurrent = File.Exists(markerPath) &&
             String.Equals(File.ReadAllText(markerPath), payloadHash, StringComparison.Ordinal);
         using (var payload = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))
@@ -73,11 +91,15 @@ internal static class Program
 
             using (var archive = new ZipArchive(payload, ZipArchiveMode.Read))
             {
-                var supportRoot = Path.GetFullPath(supportDirectory);
+                var supportRoot = Path.GetFullPath(payloadDirectory);
 
                 foreach (var entry in archive.Entries)
                 {
                     if (String.IsNullOrEmpty(entry.Name))
+                        continue;
+                    // Gradle lock files are recreated by Gradle and must not be
+                    // copied out of the build machine's cache.
+                    if (entry.Name.EndsWith(".lock", StringComparison.OrdinalIgnoreCase))
                         continue;
 
                     var segments = entry.FullName.Replace('\\', '/').Split('/');
@@ -112,7 +134,7 @@ internal static class Program
                         var handle = CreateFile(
                             longDestination,
                             GenericWrite,
-                            0,
+                            FileShareAll,
                             IntPtr.Zero,
                             CreateAlways,
                             FileAttributeNormal,
@@ -142,8 +164,29 @@ internal static class Program
             return;
 
         var error = Marshal.GetLastWin32Error();
-        if (error != ErrorAlreadyExists)
-            throw new Win32Exception(error, "Could not create directory: " + path);
+        if (error == ErrorAlreadyExists)
+            return;
+
+        // CreateDirectory does not create intermediate directories. On a first
+        // run the portable data directory does not exist yet, so create the
+        // parent chain first and retry.
+        if (error == ErrorPathNotFound)
+        {
+            var parent = Path.GetDirectoryName(path);
+            if (!String.IsNullOrEmpty(parent) &&
+                !String.Equals(parent, path, StringComparison.Ordinal))
+            {
+                CreateDirectoryIfMissing(parent);
+                if (CreateDirectory(ToExtendedPath(path), IntPtr.Zero))
+                    return;
+
+                error = Marshal.GetLastWin32Error();
+                if (error == ErrorAlreadyExists)
+                    return;
+            }
+        }
+
+        throw new Win32Exception(error, "Could not create directory: " + path);
     }
 
     private static bool FileExists(string path)
@@ -168,12 +211,17 @@ internal static class Program
     }
 
     private const uint GenericWrite = 0x40000000;
-    private const uint CreateNew = 1;
+    private const uint FileShareRead = 0x1;
+    private const uint FileShareWrite = 0x2;
+    private const uint FileShareDelete = 0x4;
+    private const uint FileShareAll = FileShareRead | FileShareWrite | FileShareDelete;
     private const uint CreateAlways = 2;
     private const uint FileAttributeNormal = 0x80;
     private const uint InvalidFileAttributes = 0xFFFFFFFF;
     private const int ErrorFileNotFound = 2;
     private const int ErrorPathNotFound = 3;
+    private const int ErrorAccessDenied = 5;
+    private const int ErrorWriteProtect = 19;
     private const int ErrorAlreadyExists = 183;
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -192,17 +240,17 @@ internal static class Program
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern uint GetFileAttributes(string fileName);
 
-    private static void LaunchIde(string installDirectory, string supportDirectory)
+    private static void LaunchIde(string installDirectory, string payloadDirectory)
     {
-        var runtimeDirectory = Path.Combine(supportDirectory, "runtime");
-        var gradleHome = Path.Combine(supportDirectory, "gradle-home");
+        var runtimeDirectory = Path.Combine(payloadDirectory, "runtime");
+        var gradleHome = Path.Combine(payloadDirectory, "gradle-home");
         var projectsDirectory = Path.Combine(installDirectory, "Projects");
-        var ideExecutable = Path.Combine(supportDirectory, "compose-ide", "compose-ide.exe");
+        var ideExecutable = Path.Combine(payloadDirectory, "compose-ide", "compose-ide.exe");
         if (!File.Exists(ideExecutable))
             throw new FileNotFoundException(
                 "The embedded Compose IDE executable was not extracted.", ideExecutable);
 
-        Environment.SetEnvironmentVariable("KONSOLE_HOME", supportDirectory);
+        Environment.SetEnvironmentVariable("KONSOLE_HOME", payloadDirectory);
         Environment.SetEnvironmentVariable("KONSOLE_PROJECTS_DIR", projectsDirectory);
         Environment.SetEnvironmentVariable("JAVA_HOME", runtimeDirectory);
         Environment.SetEnvironmentVariable(
@@ -211,7 +259,7 @@ internal static class Program
         Environment.SetEnvironmentVariable("GRADLE_USER_HOME", gradleHome);
 
         var javaOptions = Environment.GetEnvironmentVariable("JAVA_TOOL_OPTIONS") ?? String.Empty;
-        var templateDirectory = Path.Combine(supportDirectory, "project-template");
+        var templateDirectory = Path.Combine(payloadDirectory, "project-template");
         var portableOptions = "-Dkonsole.projectsDir=\"" + projectsDirectory +
             "\" -Dkonsole.templateDir=\"" + templateDirectory +
             "\" -Dkonsole.gradleUserHome=\"" + gradleHome + "\" -Dkonsole.offline=true";
@@ -223,7 +271,7 @@ internal static class Program
 
         var startInfo = new ProcessStartInfo();
         startInfo.FileName = ideExecutable;
-        startInfo.WorkingDirectory = supportDirectory;
+        startInfo.WorkingDirectory = payloadDirectory;
         startInfo.UseShellExecute = false;
         if (Process.Start(startInfo) == null)
             throw new InvalidOperationException("Windows did not start the Compose IDE.");

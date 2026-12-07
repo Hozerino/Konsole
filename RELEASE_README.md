@@ -170,27 +170,51 @@ already-warmed `build/release/template-gradle-home`;
 
 ## When an end-user runs the IDE
 
-The EXE extracts its payload to:
+The EXE is fully portable: it extracts its payload into a data directory beside
+itself, named after the payload's SHA-256 hash.
 
 ```text
-%LOCALAPPDATA%\FKS\
-  compose-ide\
-  project-template\
-  runtime\
-  gradle-home\
-  licenses\
+<EXE folder>\
+  FantasyKonsoleIDE.exe
+  FantasyKonsoleIDE-data\
+    payload-<sha256>\
+      compose-ide\
+      project-template\
+      runtime\
+      gradle-home\
+      licenses\
+  Projects\
 ```
 
-A SHA-256 marker at `.fantasykonsole-payload` avoids re-extracting an unchanged
-payload.
+A `.fantasykonsole-payload` marker inside that directory avoids re-extracting an
+unchanged payload. Each new payload gets its own directory, so an IDE update
+never overwrites files that a previous IDE or Gradle daemon still has open.
+Gradle lock files are not shipped in the payload; Gradle recreates them. The
+bootstrapper creates `FantasyKonsoleIDE-data` and every missing parent directory,
+so it also works on a machine that has never run the IDE before.
+
+The IDE, JDK, Gradle cache, template, and project files all stay in the portable
+folder. No runtime state is stored under `%LOCALAPPDATA%` or `%APPDATA%`. The
+folder containing the EXE is the installation root: moving or copying the whole
+folder moves the runtime, Gradle caches, and projects together. Moving only the
+EXE makes it extract a fresh data directory beside its new location.
+
+The EXE folder must be writable. Do not place the portable folder in
+`Program Files`, on read-only media, or in another location where the current
+user cannot create files.
+
+Old `payload-*` directories stay inside `FantasyKonsoleIDE-data` so a running
+IDE is never broken by an update. After closing every IDE window and Gradle
+daemon, older `FantasyKonsoleIDE-data\payload-*` directories can be deleted to
+reclaim space.
 
 The bootstrapper then launches `compose-ide\compose-ide.exe` with:
 
-- `JAVA_HOME=%LOCALAPPDATA%\FKS\runtime`
-- `GRADLE_USER_HOME=%LOCALAPPDATA%\FKS\gradle-home`
+- `JAVA_HOME=<EXE folder>\FantasyKonsoleIDE-data\payload-<sha256>\runtime`
+- `GRADLE_USER_HOME=<EXE folder>\FantasyKonsoleIDE-data\payload-<sha256>\gradle-home`
 - `-Dkonsole.projectsDir=<EXE folder>\Projects`
-- `-Dkonsole.templateDir=%LOCALAPPDATA%\FKS\project-template`
-- `-Dkonsole.gradleUserHome=%LOCALAPPDATA%\FKS\gradle-home`
+- `-Dkonsole.templateDir=<EXE folder>\FantasyKonsoleIDE-data\payload-<sha256>\project-template`
+- `-Dkonsole.gradleUserHome=<EXE folder>\FantasyKonsoleIDE-data\payload-<sha256>\gradle-home`
 - `-Dkonsole.offline=true`
 
 New projects are copied from `project-template` into:
@@ -227,7 +251,9 @@ cmd.exe /c gradlew.bat run --offline --console=plain
 
 with:
 
-- `GRADLE_USER_HOME = %LOCALAPPDATA%\FKS\gradle-home`
+- `GRADLE_USER_HOME = <EXE folder>\FantasyKonsoleIDE-data\payload-<sha256>\gradle-home`
+- `JAVA_HOME = <EXE folder>\FantasyKonsoleIDE-data\payload-<sha256>\runtime`
+  (inherited from the bootstrapper)
 - `KONSOLE_SPRITESHEET = <temporary spritesheet>`
 
 The template's `run` task turns that into `-Dkonsole.spritesheet=...`, sets the
@@ -271,6 +297,9 @@ support:
 - **Old release leftovers:** `release/launch-studio.bat`, stale generated
   `release/dist` ZIP, old release test directories, and stale bundle/payload
   output.
+- **Payload extraction:** portable extraction beside the EXE under
+  `FantasyKonsoleIDE-data\payload-<sha256>`, no `%LOCALAPPDATA%`/`%APPDATA%`
+  usage, and removal of Gradle `.lock` files from the bundle.
 - **Docs:** removed the LibGDX prototype section, stale sprite-0/source-checkout
   claims, duplicate README heading, and updated third-party notices.
 - **Template:** the staged project now carries only the fat

@@ -208,7 +208,10 @@ tasks.register('stageReleaseBundle', Sync) {
   from(releaseStagingDirectory)
   from(releaseTemplateGradleHome) {
     into 'gradle-home'
+    // Lock files belong to the machine that warmed the cache. They can be
+    // locked by a running Gradle daemon, so never ship them to users.
     exclude 'daemon/**', 'kotlin-profile/**', '.tmp/**', 'build-cache-*/**', 'native/**', 'notifications/**'
+    exclude '**/*.lock'
   }
   from(releaseTemplateGradleHome.map { it.dir('wrapper/dists').asFile }) {
     include '**/gradle-9.8.0/LICENSE', '**/gradle-9.8.0/NOTICE'
