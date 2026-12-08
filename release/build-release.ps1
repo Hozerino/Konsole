@@ -1,10 +1,11 @@
 <#
 .SYNOPSIS
-Builds the portable FantasyKonsole IDE executable.
+Builds the portable FantasyKonsole IDE folder and ZIP.
 
 .DESCRIPTION
-The release bundles the IDE, the starter project, the JDK, and a dedicated
-Gradle home containing only the starter project's dependencies.
+The release bundles the runnable IDE JAR, the launcher, the FAT and LITE
+starter templates, the Kotlin compiler, the JDK, and a dedicated Gradle home
+containing only the starter project's dependencies.
 
 The first run needs internet access to populate
 build/release/template-gradle-home. Later runs reuse that home; use -Offline
@@ -39,9 +40,10 @@ if (-not $OutputDirectory) {
     $OutputDirectory = Join-Path $repositoryRoot "release\dist"
 }
 $OutputDirectory = [System.IO.Path]::GetFullPath($OutputDirectory)
-$executablePath = Join-Path $OutputDirectory "FantasyKonsoleIDE.exe"
-if ((Test-Path $executablePath) -and -not $Force) {
-    throw "Release executable already exists. Choose another OutputDirectory or pass -Force to replace it."
+$installDirectory = Join-Path $OutputDirectory "FantasyKonsole"
+$launcherPath = Join-Path $installDirectory "FantasyKonsoleIDE.cmd"
+if ((Test-Path $installDirectory) -and -not $Force) {
+    throw "Release folder already exists. Choose another OutputDirectory or pass -Force to replace it."
 }
 
 $mode = if ($Offline) { "offline" } else { "online (first run warms the template Gradle home)" }
@@ -49,7 +51,7 @@ $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 Write-Host "FantasyKonsole release build"
 Write-Host "  Repository : $repositoryRoot"
 Write-Host "  JDK        : $jdkRoot"
-Write-Host "  Output     : $executablePath"
+Write-Host "  Output     : $installDirectory"
 Write-Host "  Mode       : $mode"
 Write-Host "  Gradle logs each step below; the first build can take several minutes."
 Write-Host ""
@@ -60,7 +62,7 @@ try {
         throw "Cannot refresh the template Gradle home while building offline."
     }
     $arguments = @(
-        "packageRelease",
+        "packageReleaseArchive",
         "-PreleaseJdkPath=$jdkRoot",
         "-PreleaseOutputDirectory=$OutputDirectory",
         "-PreleaseForce=$($Force.ToString().ToLowerInvariant())",
@@ -91,14 +93,19 @@ try {
         throw "Gradle failed to build the portable Windows release (exit $gradleExitCode)."
     }
     $stopwatch.Stop()
-    if (-not (Test-Path $executablePath)) {
-        throw "Gradle reported success but the release executable was not found at $executablePath."
+    if (-not (Test-Path $launcherPath)) {
+        throw "Gradle reported success but the release launcher was not found at $launcherPath."
     }
-    $artifact = Get-Item $executablePath
+    $archive = Get-ChildItem -Path $OutputDirectory -Filter "FantasyKonsole-*-windows-x64.zip" |
+        Sort-Object LastWriteTime -Descending |
+        Select-Object -First 1
     Write-Host ""
     Write-Host ("Release built in {0:N1} min." -f $stopwatch.Elapsed.TotalMinutes)
-    Write-Host ("  Artifact : {0}" -f $artifact.FullName)
-    Write-Host ("  Size     : {0:N1} MB" -f ($artifact.Length / 1MB))
+    Write-Host ("  Folder  : {0}" -f (Get-Item $installDirectory).FullName)
+    Write-Host ("  Launcher: {0}" -f (Get-Item $launcherPath).FullName)
+    if ($archive) {
+        Write-Host ("  Archive : {0} ({1:N1} MB)" -f $archive.FullName, ($archive.Length / 1MB))
+    }
 } finally {
     Pop-Location
 }

@@ -1,5 +1,6 @@
 package ide.compose.infrastructure
 
+import ide.compose.domain.ProjectType
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.LinkOption
@@ -16,20 +17,32 @@ import konsole.PaletteEntry
 import konsole.PaletteFormat
 
 class ProjectRepository private constructor(val root: Path) {
-    val isJarBasedProject: Boolean =
-        Files.isRegularFile(root.resolve("src/main/kotlin/game/FakeGame.kt")) &&
-            Files.isDirectory(root.resolve("libs"))
-    val sourcePath: Path = if (isJarBasedProject) {
+    /** True for the repository's own `core/...` source layout, false for a bundled game project. */
+    val isRepositoryProject: Boolean =
+        Files.isRegularFile(root.resolve("core/src/main/kotlin/game/FakeGame.kt"))
+
+    /** True for both LITE and FAT bundled projects. */
+    val isBundledProject: Boolean = !isRepositoryProject
+
+    /** LITE or FAT for bundled projects; null for the repository source layout. */
+    val projectType: ProjectType? =
+        if (isRepositoryProject) null else detectProjectType(root)
+
+    /** True when the project builds through Gradle (FAT bundles and the repository layout). */
+    val isGradleProject: Boolean =
+        isRepositoryProject || projectType == ProjectType.FAT
+
+    val sourcePath: Path = if (isBundledProject) {
         root.resolve("src/main/kotlin/game/FakeGame.kt")
     } else {
         root.resolve("core/src/main/kotlin/game/FakeGame.kt")
     }
-    val spritesheetPath: Path = if (isJarBasedProject) {
+    val spritesheetPath: Path = if (isBundledProject) {
         root.resolve("assets/game/sprites.png")
     } else {
         root.resolve("core/src/main/resources/game/sprites.png")
     }
-    val palettePath: Path = if (isJarBasedProject) {
+    val palettePath: Path = if (isBundledProject) {
         root.resolve("assets/game/palette.txt")
     } else {
         root.resolve("core/src/main/resources/game/palette.txt")
@@ -72,7 +85,16 @@ class ProjectRepository private constructor(val root: Path) {
 
     fun projectTree(): List<ide.compose.domain.ProjectTreeNode> {
         val tree = TreeBranch("", "", true)
-        listOf("build.gradle", "settings.gradle", "gradle.properties", "README.md").forEach { name ->
+        val configurationFiles = buildList {
+            add("build.gradle")
+            add("build.gradle.kts")
+            add("settings.gradle")
+            add("settings.gradle.kts")
+            add("gradle.properties")
+            if (isBundledProject) add(PROJECT_TYPE_FILE)
+            add("README.md")
+        }
+        configurationFiles.forEach { name ->
             val file = root.resolve(name)
             if (!hasSymlinkFromRoot(file) && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
                 addTreePath(tree, file)
@@ -81,7 +103,7 @@ class ProjectRepository private constructor(val root: Path) {
         val allowedRoots = buildList {
             add(sourceDirectory)
             add(spritesheetPath.parent)
-            if (isJarBasedProject) add(root.resolve("libs"))
+            if (isBundledProject) add(root.resolve("libs"))
         }
         allowedRoots.forEach { allowedRoot ->
             if (Files.isDirectory(allowedRoot, LinkOption.NOFOLLOW_LINKS) &&
@@ -94,7 +116,7 @@ class ProjectRepository private constructor(val root: Path) {
                             !hasSymlinkFromRoot(path) &&
                             (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) ||
                                 Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) &&
-                                (!isJarBasedProject || allowedRoot != root.resolve("libs") ||
+                                (!isBundledProject || allowedRoot != root.resolve("libs") ||
                                     path.fileName.toString().endsWith(".jar")) &&
                                 (allowedRoot != sourceDirectory || path.fileName.toString().endsWith(".kt")))
                     }.forEach { addTreePath(tree, it) }
@@ -214,6 +236,9 @@ class ProjectRepository private constructor(val root: Path) {
     }
 
     companion object {
+        const val PROJECT_TYPE_FILE = "konsole.project"
+        private const val ENGINE_LIBRARY = "Konsole-1.0.0.jar"
+
         fun createProject(
             projectsDirectory: Path,
             projectName: String,
@@ -223,6 +248,7 @@ class ProjectRepository private constructor(val root: Path) {
             sheetWidth: Int,
             sheetHeight: Int,
             palette: List<PaletteEntry>,
+            projectType: ProjectType = ProjectType.FAT,
         ): ProjectRepository {
             require(projectName.matches(Regex("[A-Za-z0-9][A-Za-z0-9 _-]{0,63}")) &&
                 !projectName.endsWith('.') && !projectName.endsWith(' ')
@@ -260,11 +286,12 @@ class ProjectRepository private constructor(val root: Path) {
             Files.createDirectory(target)
 
             try {
-                val templateIssue = templateValidationError(template)
+                val templateIssue = templateValidationError(template, projectType)
                 require(templateIssue == null) {
                     "Project template at $template is incomplete: $templateIssue. " +
                         "Run :compose-ide:stageBundledProject to stage a complete starter project, " +
-                        "or set -Dkonsole.templateDir to the staged template."
+                        "or set -Dkonsole.templateDir (FAT) / -Dkonsole.liteTemplateDir (LITE) " +
+                        "to the staged template."
                 }
                 copyProjectTemplate(template, target)
                 val sheetPath = target.resolve("assets/game/sprites.png")
@@ -276,13 +303,17 @@ class ProjectRepository private constructor(val root: Path) {
 
                 val palettePath = target.resolve("assets/game/palette.txt")
                 Files.writeString(palettePath, PaletteFormat.format(palette))
-                Files.writeString(
-                    target.resolve("settings.gradle"),
-                    "rootProject.name = '${projectName.replace("'", "\\'")}'\n",
-                )
+                Files.writeString(target.resolve(PROJECT_TYPE_FILE), "${projectType.name}\n")
+                if (projectType == ProjectType.FAT) {
+                    Files.writeString(
+                        target.resolve("settings.gradle"),
+                        "rootProject.name = '${projectName.replace("'", "\\'")}'\n",
+                    )
+                }
                 val configuration = Properties().apply {
                     setProperty("screen.width", screenWidth.toString())
                     setProperty("screen.height", screenHeight.toString())
+                    setProperty("version", "1.0.0")
                 }
                 Files.newOutputStream(target.resolve("assets/game/konsole.properties")).use {
                     configuration.store(it, "Konsole game configuration")
@@ -322,6 +353,55 @@ class ProjectRepository private constructor(val root: Path) {
 
         fun validateProjectRoot(root: Path): String? {
             if (!Files.isDirectory(root)) return "Selected folder does not exist."
+
+            val repositoryProject = Files.isRegularFile(
+                root.resolve("core/src/main/kotlin/game/FakeGame.kt"),
+            )
+            if (!repositoryProject) {
+                val bundledSource = root.resolve("src/main/kotlin/game/FakeGame.kt")
+                val bundledSprites = root.resolve("assets/game/sprites.png")
+                val looksBundled = Files.isRegularFile(bundledSource) ||
+                    Files.isDirectory(root.resolve("libs")) ||
+                    Files.isRegularFile(root.resolve("build.gradle")) ||
+                    Files.isRegularFile(root.resolve("build.gradle.kts")) ||
+                    Files.isRegularFile(root.resolve("settings.gradle")) ||
+                    Files.isRegularFile(root.resolve("settings.gradle.kts"))
+                if (!looksBundled) {
+                    return "Missing required game source: src/main/kotlin/game/FakeGame.kt"
+                }
+                projectTypeMarkerError(root)?.let { return it }
+                val projectType = detectProjectType(root)
+                if (!Files.isRegularFile(bundledSource)) {
+                    return "Missing required game source: src/main/kotlin/game/FakeGame.kt"
+                }
+                if (!Files.isRegularFile(bundledSprites)) {
+                    return "Missing required spritesheet: assets/game/sprites.png"
+                }
+                val libraries = root.resolve("libs")
+                if (!Files.isDirectory(libraries)) return "Missing required folder: libs"
+                if (!Files.isRegularFile(libraries.resolve(ENGINE_LIBRARY))) {
+                    return "Missing required library: libs/$ENGINE_LIBRARY"
+                }
+                if (projectType == ProjectType.FAT) {
+                    if (!Files.isRegularFile(root.resolve("build.gradle")) &&
+                        !Files.isRegularFile(root.resolve("build.gradle.kts"))
+                    ) {
+                        return "Missing required Gradle file: build.gradle or build.gradle.kts"
+                    }
+                    if (!Files.isRegularFile(root.resolve("settings.gradle")) &&
+                        !Files.isRegularFile(root.resolve("settings.gradle.kts"))
+                    ) {
+                        return "Missing required Gradle file: settings.gradle or settings.gradle.kts"
+                    }
+                    if (!Files.isRegularFile(root.resolve("gradlew.bat")) &&
+                        !Files.isRegularFile(root.resolve("gradlew"))
+                    ) {
+                        return "Missing Gradle wrapper (gradlew.bat or gradlew)."
+                    }
+                }
+                return null
+            }
+
             for (required in listOf(
                 listOf("build.gradle", "build.gradle.kts"),
                 listOf("settings.gradle", "settings.gradle.kts"),
@@ -334,25 +414,6 @@ class ProjectRepository private constructor(val root: Path) {
                 !Files.isRegularFile(root.resolve("gradlew"))
             ) {
                 return "Missing Gradle wrapper (gradlew.bat or gradlew)."
-            }
-
-            val jarGame = root.resolve("src/main/kotlin/game/FakeGame.kt")
-            val jarSprites = root.resolve("assets/game/sprites.png")
-            if (Files.isRegularFile(jarGame) || Files.isDirectory(root.resolve("libs"))) {
-                if (!Files.isRegularFile(jarGame)) {
-                    return "Missing required game source: src/main/kotlin/game/FakeGame.kt"
-                }
-                if (!Files.isRegularFile(jarSprites)) {
-                    return "Missing required spritesheet: assets/game/sprites.png"
-                }
-                val libraries = root.resolve("libs")
-                if (!Files.isDirectory(libraries)) return "Missing required folder: libs"
-                for (library in listOf("Konsole-1.0.0.jar")) {
-                    if (!Files.isRegularFile(libraries.resolve(library))) {
-                        return "Missing required library: libs/$library"
-                    }
-                }
-                return null
             }
 
             val sourceGame = root.resolve("core/src/main/kotlin/game/FakeGame.kt")
@@ -378,37 +439,72 @@ class ProjectRepository private constructor(val root: Path) {
          * does not generate itself. The spritesheet, palette, and project
          * configuration are written by [createProject], so they may be absent.
          */
-        private fun templateValidationError(template: Path): String? {
-            if (!Files.isRegularFile(template.resolve("build.gradle")) &&
-                !Files.isRegularFile(template.resolve("build.gradle.kts"))
-            ) {
-                return "missing build.gradle"
-            }
-            if (!Files.isRegularFile(template.resolve("settings.gradle")) &&
-                !Files.isRegularFile(template.resolve("settings.gradle.kts"))
-            ) {
-                return "missing settings.gradle"
-            }
-            if (!Files.isRegularFile(template.resolve("gradlew.bat")) &&
-                !Files.isRegularFile(template.resolve("gradlew"))
-            ) {
-                return "missing the Gradle wrapper (gradlew.bat or gradlew)"
-            }
-            if (!Files.isRegularFile(template.resolve("gradle/wrapper/gradle-wrapper.jar")) ||
-                !Files.isRegularFile(template.resolve("gradle/wrapper/gradle-wrapper.properties"))
-            ) {
-                return "missing the Gradle wrapper files under gradle/wrapper"
+        private fun templateValidationError(template: Path, projectType: ProjectType): String? {
+            if (projectType == ProjectType.FAT) {
+                if (!Files.isRegularFile(template.resolve("build.gradle")) &&
+                    !Files.isRegularFile(template.resolve("build.gradle.kts"))
+                ) {
+                    return "missing build.gradle"
+                }
+                if (!Files.isRegularFile(template.resolve("settings.gradle")) &&
+                    !Files.isRegularFile(template.resolve("settings.gradle.kts"))
+                ) {
+                    return "missing settings.gradle"
+                }
+                if (!Files.isRegularFile(template.resolve("gradlew.bat")) &&
+                    !Files.isRegularFile(template.resolve("gradlew"))
+                ) {
+                    return "missing the Gradle wrapper (gradlew.bat or gradlew)"
+                }
+                if (!Files.isRegularFile(template.resolve("gradle/wrapper/gradle-wrapper.jar")) ||
+                    !Files.isRegularFile(template.resolve("gradle/wrapper/gradle-wrapper.properties"))
+                ) {
+                    return "missing the Gradle wrapper files under gradle/wrapper"
+                }
             }
             if (!Files.isRegularFile(template.resolve("src/main/kotlin/game/FakeGame.kt"))) {
                 return "missing src/main/kotlin/game/FakeGame.kt"
             }
-            for (library in listOf("Konsole-1.0.0.jar")) {
-                if (!Files.isRegularFile(template.resolve("libs/$library"))) {
-                    return "missing libs/$library"
-                }
+            if (!Files.isRegularFile(template.resolve("libs/$ENGINE_LIBRARY"))) {
+                return "missing libs/$ENGINE_LIBRARY"
             }
             return null
         }
+
+        private fun detectProjectType(root: Path): ProjectType {
+            val marker = root.resolve(PROJECT_TYPE_FILE)
+            if (Files.isRegularFile(marker)) {
+                return when (Files.readString(marker).trim().uppercase()) {
+                    "LITE" -> ProjectType.LITE
+                    "FAT" -> ProjectType.FAT
+                    else -> throw IllegalArgumentException(
+                        "$PROJECT_TYPE_FILE must contain LITE or FAT.",
+                    )
+                }
+            }
+            return if (hasGradleBuildFiles(root)) ProjectType.FAT else ProjectType.LITE
+        }
+
+        private fun projectTypeMarkerError(root: Path): String? {
+            val marker = root.resolve(PROJECT_TYPE_FILE)
+            if (!Files.isRegularFile(marker)) return null
+            val value = Files.readString(marker).trim()
+            if (value.isEmpty()) return "$PROJECT_TYPE_FILE is empty; it must contain LITE or FAT."
+            if (!value.equals("LITE", ignoreCase = true) &&
+                !value.equals("FAT", ignoreCase = true)
+            ) {
+                return "$PROJECT_TYPE_FILE must contain LITE or FAT."
+            }
+            return null
+        }
+
+        private fun hasGradleBuildFiles(root: Path): Boolean =
+            Files.isRegularFile(root.resolve("build.gradle")) ||
+                Files.isRegularFile(root.resolve("build.gradle.kts")) ||
+                Files.isRegularFile(root.resolve("settings.gradle")) ||
+                Files.isRegularFile(root.resolve("settings.gradle.kts")) ||
+                Files.isRegularFile(root.resolve("gradlew.bat")) ||
+                Files.isRegularFile(root.resolve("gradlew"))
 
         internal fun fromRoot(root: Path): ProjectRepository =
             ProjectRepository(root.toAbsolutePath().normalize())

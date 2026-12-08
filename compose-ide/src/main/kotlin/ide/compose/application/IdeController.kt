@@ -1,8 +1,11 @@
 package ide.compose.application
 
 import ide.compose.domain.IdeScreen
+import ide.compose.domain.ProjectType
 import ide.compose.domain.SourceDocument
 import ide.compose.domain.IdeUiState
+import ide.compose.infrastructure.IdePaths
+import ide.compose.infrastructure.LiteProjectBuilder
 import ide.compose.infrastructure.ProjectRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +34,7 @@ class IdeController(private var project: ProjectRepository) {
         ),
     )
     private val savedSources = ConcurrentHashMap<String, String>()
+    private val paths = IdePaths.resolve()
     val state: StateFlow<IdeUiState> = _state.asStateFlow()
     var spriteSheetEditor: SpriteSheetEditorModel? = null
         private set
@@ -377,33 +381,11 @@ class IdeController(private var project: ProjectRepository) {
                 stagedSheet = spriteSheetEditor?.let {
                     Files.createTempFile("fantasykonsole-compose-sheet-", ".png").also(it::exportTo)
                 }
-                val gradleArguments = buildList {
-                    add(runTask())
-                    add("--console=plain")
-                    if (System.getProperty("konsole.offline")?.toBoolean() == true) {
-                        add("--offline")
-                    }
-                }
-                val command = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
-                    listOf("cmd.exe", "/c", "gradlew.bat") + gradleArguments
+                val exitCode = if (project.projectType == ProjectType.LITE) {
+                    compileAndRunLite(stagedSheet)
                 } else {
-                    listOf("./gradlew") + gradleArguments
+                    compileAndRunGradle(stagedSheet)
                 }
-                val builder = ProcessBuilder(command)
-                    .directory(project.root.toFile())
-                    .redirectErrorStream(true)
-                stagedSheet?.let { builder.environment()["KONSOLE_SPRITESHEET"] = it.toString() }
-                System.getProperty("konsole.gradleUserHome")?.let {
-                    builder.environment()["GRADLE_USER_HOME"] = it
-                }
-                val launched = withContext(Dispatchers.IO) { builder.start() }
-                process = launched
-                if (stopRequested) terminate(launched)
-                launched.inputStream.bufferedReader().useLines { lines ->
-                    lines.forEach { appendOutput("$it\n") }
-                }
-                val exitCode = withContext(Dispatchers.IO) { launched.waitFor() }
-                process = null
                 stagedSheet?.let(Files::deleteIfExists)
                 stagedSheet = null
                 _state.value = _state.value.copy(
@@ -419,14 +401,14 @@ class IdeController(private var project: ProjectRepository) {
                 throw error
             } catch (error: IOException) {
                 process = null
-                reportFailure("Could not start Gradle", error)
+                reportFailure("Could not build the game", error)
             } catch (error: InterruptedException) {
                 Thread.currentThread().interrupt()
                 process = null
                 reportFailure("Build was interrupted", error)
             } catch (error: SecurityException) {
                 process = null
-                reportFailure("Gradle could not access the project", error)
+                reportFailure("The build could not access the project", error)
             } finally {
                 stagedSheet?.let { path ->
                     try {
@@ -437,6 +419,42 @@ class IdeController(private var project: ProjectRepository) {
                 }
             }
         }
+    }
+
+    private fun compileAndRunLite(stagedSheet: java.nio.file.Path?): Int {
+        val builder = LiteProjectBuilder(project, paths.kotlinCompilerDirectory, paths.javaHome)
+        val compileExit = builder.compile(::appendOutput) { process = it }
+        if (stopRequested || compileExit != 0) return compileExit
+        return builder.run(stagedSheet, ::appendOutput) { process = it }
+    }
+
+    private fun compileAndRunGradle(stagedSheet: java.nio.file.Path?): Int {
+        val gradleArguments = buildList {
+            add(runTask())
+            add("--console=plain")
+            if (System.getProperty("konsole.offline")?.toBoolean() == true) {
+                add("--offline")
+            }
+        }
+        val command = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
+            listOf("cmd.exe", "/c", "gradlew.bat") + gradleArguments
+        } else {
+            listOf("./gradlew") + gradleArguments
+        }
+        val builder = ProcessBuilder(command)
+            .directory(project.root.toFile())
+            .redirectErrorStream(true)
+        stagedSheet?.let { builder.environment()["KONSOLE_SPRITESHEET"] = it.toString() }
+        configureGradleEnvironment(builder.environment())
+        val launched = builder.start()
+        process = launched
+        if (stopRequested) terminate(launched)
+        launched.inputStream.bufferedReader().useLines { lines ->
+            lines.forEach { appendOutput("$it\n") }
+        }
+        val exitCode = launched.waitFor()
+        process = null
+        return exitCode
     }
 
     fun stop() {
@@ -466,75 +484,108 @@ class IdeController(private var project: ProjectRepository) {
 
                 if (!saveAssetsForRelease()) return@launch
 
-                val releaseTask = if (project.isJarBasedProject) "packageGameRelease" else ":konsole-runner:jar"
-                val gradleArguments = buildList {
-                    add(releaseTask)
-                    add("--console=plain")
-                    if (System.getProperty("konsole.offline")?.toBoolean() == true) {
-                        add("--offline")
-                    }
-                }
-                val command = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
-                    listOf("cmd.exe", "/c", "gradlew.bat") + gradleArguments
+                if (project.projectType == ProjectType.LITE) {
+                    generateReleaseLite()
                 } else {
-                    listOf("./gradlew") + gradleArguments
-                }
-                val builder = ProcessBuilder(command)
-                    .directory(project.root.toFile())
-                    .redirectErrorStream(true)
-
-                val process = builder.start()
-                process.inputStream.bufferedReader().useLines { lines ->
-                    lines.forEach { appendOutput("$it\n") }
-                }
-                val exitCode = process.waitFor()
-
-                if (exitCode == 0) {
-                    val releaseDir = project.root.resolve("release")
-                    Files.createDirectories(releaseDir)
-
-                    if (project.isJarBasedProject) {
-                        val archive = Files.list(releaseDir).use { stream ->
-                            stream.filter { it.fileName.toString().endsWith(".zip") }
-                                .max(Comparator.comparingLong { path ->
-                                    Files.getLastModifiedTime(path).toMillis()
-                                })
-                                .orElseThrow { IOException("Could not find generated release ZIP") }
-                        }
-                        _state.value = _state.value.copy(
-                            isBuilding = false,
-                            status = "Release generated: ${archive.fileName}",
-                            output = (_state.value.output +
-                                "Release saved to $releaseDir\n" +
-                                "The ZIP contains the game and its own Java runtime.\n"),
-                        )
-                    } else {
-                        val buildLibsDir = project.root.resolve("konsole-runner/build/libs")
-                        val jarFile = Files.list(buildLibsDir).use { stream ->
-                            stream.filter {
-                                it.fileName.toString().endsWith(".jar") &&
-                                !it.fileName.toString().contains("-plain")
-                            }.findFirst().orElseThrow { IOException("Could not find generated JAR file") }
-                        }
-
-                        val destination = releaseDir.resolve(jarFile.fileName)
-                        Files.copy(jarFile, destination, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-
-                        _state.value = _state.value.copy(
-                            isBuilding = false,
-                            status = "Release generated: ${destination.fileName}",
-                            output = (_state.value.output + "Release saved to $releaseDir\n"),
-                        )
-                    }
-                } else {
-                    _state.value = _state.value.copy(
-                        isBuilding = false,
-                        status = "Release failed (exit $exitCode)",
-                    )
+                    generateReleaseGradle()
                 }
             } catch (error: Exception) {
                 reportFailure("Could not generate release", error)
             }
+        }
+    }
+
+    private suspend fun generateReleaseLite() {
+        val builder = LiteProjectBuilder(project, paths.kotlinCompilerDirectory, paths.javaHome)
+        val compileExit = withContext(Dispatchers.IO) {
+            builder.compile(::appendOutput) { process = it }
+        }
+        if (compileExit != 0) {
+            _state.value = _state.value.copy(
+                isBuilding = false,
+                status = "Release failed (exit $compileExit)",
+            )
+            return
+        }
+        val archive = withContext(Dispatchers.IO) {
+            builder.packageRelease(::appendOutput) { process = it }
+        }
+        _state.value = _state.value.copy(
+            isBuilding = false,
+            status = "Release generated: ${archive.fileName}",
+            output = (_state.value.output +
+                "Release saved to ${archive.parent}\n" +
+                "The ZIP contains the game and its own Java runtime.\n"),
+        )
+    }
+
+    private suspend fun generateReleaseGradle() {
+        val releaseTask = if (project.isBundledProject) "packageGameRelease" else ":konsole-runner:jar"
+        val gradleArguments = buildList {
+            add(releaseTask)
+            add("--console=plain")
+            if (System.getProperty("konsole.offline")?.toBoolean() == true) {
+                add("--offline")
+            }
+        }
+        val command = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
+            listOf("cmd.exe", "/c", "gradlew.bat") + gradleArguments
+        } else {
+            listOf("./gradlew") + gradleArguments
+        }
+        val builder = ProcessBuilder(command)
+            .directory(project.root.toFile())
+            .redirectErrorStream(true)
+        configureGradleEnvironment(builder.environment())
+
+        val process = builder.start()
+        process.inputStream.bufferedReader().useLines { lines ->
+            lines.forEach { appendOutput("$it\n") }
+        }
+        val exitCode = process.waitFor()
+
+        if (exitCode == 0) {
+            val releaseDir = project.root.resolve("release")
+            Files.createDirectories(releaseDir)
+
+            if (project.isBundledProject) {
+                val archive = Files.list(releaseDir).use { stream ->
+                    stream.filter { it.fileName.toString().endsWith(".zip") }
+                        .max(Comparator.comparingLong { path ->
+                            Files.getLastModifiedTime(path).toMillis()
+                        })
+                        .orElseThrow { IOException("Could not find generated release ZIP") }
+                }
+                _state.value = _state.value.copy(
+                    isBuilding = false,
+                    status = "Release generated: ${archive.fileName}",
+                    output = (_state.value.output +
+                        "Release saved to $releaseDir\n" +
+                        "The ZIP contains the game and its own Java runtime.\n"),
+                )
+            } else {
+                val buildLibsDir = project.root.resolve("konsole-runner/build/libs")
+                val jarFile = Files.list(buildLibsDir).use { stream ->
+                    stream.filter {
+                        it.fileName.toString().endsWith(".jar") &&
+                        !it.fileName.toString().contains("-plain")
+                    }.findFirst().orElseThrow { IOException("Could not find generated JAR file") }
+                }
+
+                val destination = releaseDir.resolve(jarFile.fileName)
+                Files.copy(jarFile, destination, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+
+                _state.value = _state.value.copy(
+                    isBuilding = false,
+                    status = "Release generated: ${destination.fileName}",
+                    output = (_state.value.output + "Release saved to $releaseDir\n"),
+                )
+            }
+        } else {
+            _state.value = _state.value.copy(
+                isBuilding = false,
+                status = "Release failed (exit $exitCode)",
+            )
         }
     }
 
@@ -683,11 +734,32 @@ class IdeController(private var project: ProjectRepository) {
         running.destroy()
     }
 
-    private fun runTask(): String = if (project.isJarBasedProject) "run" else ":konsole-runner:run"
+    private fun runTask(): String = if (project.isBundledProject) "run" else ":konsole-runner:run"
 
-    private fun prepareTask(): String = if (project.isJarBasedProject) "classes" else ":konsole-runner:classes"
+    private fun prepareTask(): String = if (project.isBundledProject) "classes" else ":konsole-runner:classes"
+
+    private fun configureGradleEnvironment(environment: MutableMap<String, String>) {
+        if (environment["JAVA_HOME"].isNullOrBlank()) {
+            environment["JAVA_HOME"] = paths.javaHome.toString()
+        }
+        paths.gradleUserHome?.let { environment["GRADLE_USER_HOME"] = it.toString() }
+    }
 
     private fun prepareBuild() {
+        if (project.projectType == ProjectType.LITE) {
+            scope.launch {
+                try {
+                    _state.update { it.copy(status = "Preparing project...") }
+                    LiteProjectBuilder(project, paths.kotlinCompilerDirectory, paths.javaHome)
+                        .prepare(::appendOutput)
+                    _state.update { it.copy(status = "Ready") }
+                } catch (error: Exception) {
+                    appendOutput("Project preparation failed: ${error.message}\n")
+                    _state.update { it.copy(status = "Preparation failed") }
+                }
+            }
+            return
+        }
         scope.launch {
             try {
                 _state.update { it.copy(status = "Preparing project...") }
@@ -705,10 +777,11 @@ class IdeController(private var project: ProjectRepository) {
                 } else {
                     listOf("./gradlew") + gradleArguments
                 }
-                val process = ProcessBuilder(command)
+                val builder = ProcessBuilder(command)
                     .directory(project.root.toFile())
                     .redirectErrorStream(true)
-                    .start()
+                configureGradleEnvironment(builder.environment())
+                val process = builder.start()
 
                 process.inputStream.bufferedReader().useLines { lines ->
                     lines.forEach { appendOutput(" [PREPARE] $it\n") }

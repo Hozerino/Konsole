@@ -1,5 +1,17 @@
 package ide.compose.domain
 
+/**
+ * How a bundled game project is built.
+ *
+ * LITE projects contain only sources, assets, and jars. They are compiled
+ * directly with the bundled Kotlin compiler. FAT projects add Gradle so the
+ * user can declare additional dependencies.
+ */
+enum class ProjectType {
+    LITE,
+    FAT,
+}
+
 enum class IdeScreen(val label: String) {
     CODE("Code"),
     SPRITESHEET("Spritesheet"),

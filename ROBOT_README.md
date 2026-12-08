@@ -24,7 +24,8 @@ The project separates the game API, desktop runtime, and authoring tools:
   code separate from the runtime.
 - **`compose-ide`** is the Compose for Desktop editor. It edits the starter
   project's game source and pixel-art assets, provides a visual palette editor,
-  and runs that project through Gradle.
+  and creates LITE projects that compile directly with a bundled Kotlin
+  compiler or FAT projects that build through Gradle.
 
 In the development repository, the starter game lives in
 `core/src/main/kotlin/game/FakeGame.kt`, with its sprite sheet and palette in
@@ -35,7 +36,16 @@ those files and asks
 `core`; game-facing code does not need to use LibGDX directly. The portable
 release separates the user game from the engine: the starter project contains
 editable game source and assets, while the game API and desktop runner are
-provided as JAR dependencies under `Projects/<name>/libs/`.
+provided as a fat JAR dependency under `libs/`.
+
+New projects choose a **build type**:
+
+- **LITE** projects contain only `src/`, `assets/`, and `libs/`. The IDE
+  compiles them with the bundled Kotlin compiler and launches them with the
+  current runtime Java.
+- **FAT** projects add `build.gradle`, `settings.gradle`, and the Gradle
+  wrapper. Their default engine dependency stays the fat
+  `libs/Konsole-1.0.0.jar`, and extra dependencies can be declared in Gradle.
 
 The palette file is the source of truth. There is no generated Kotlin palette
 object and no `Colors.BLUE`-style constant for project colors: game code refers
@@ -210,25 +220,39 @@ registry, and save behavior.
 ## Compose Desktop IDE
 
 The Compose Desktop IDE has responsive Code, Spritesheet, and API screens,
-editable source, project saving, and the Gradle Compile & Run loop. Run it from
+editable source, project saving, and LITE/FAT Compile & Run loops. Run it from
 the repository root with:
 
 ```powershell
 .\gradlew.bat :compose-ide:run
 ```
 
-New projects are copied from a staged starter template. `release/template`
-contains only the Gradle build files; `:compose-ide:stageBundledProject` adds
-the Gradle wrapper, starter source, and engine JARs to
-`compose-ide/build/bundled-project`. The `run` task stages that directory and
-passes it as `konsole.templateDir`, so project creation works from Gradle. If
-you launch `IdeLauncher` directly from IntelliJ or another IDE, the launcher
-looks for the same staged template automatically; run
-`.\gradlew.bat :compose-ide:stageBundledProject` once first, or set the
-`konsole.templateDir` VM option to the staged directory. Pointing
-`konsole.templateDir` at `release/template` alone produces an
-"incomplete template" error because that folder has no wrapper, game source,
-or `libs/`.
+New projects are copied from one of two staged starter templates.
+`:compose-ide:stageBundledProject` stages both under
+`compose-ide/build/bundled-project/fat` and
+`compose-ide/build/bundled-project/lite`. `release/template` holds the FAT
+Gradle files, `release/template-lite` holds the LITE README, and staging adds
+the game source, assets, and `libs/Konsole-1.0.0.jar`. The `run` task passes
+both folders as `konsole.templateDir` and `konsole.liteTemplateDir`. If you
+launch `IdeLauncher` directly from IntelliJ or another IDE, the launcher looks
+for the same staged templates automatically; run
+`.\gradlew.bat :compose-ide:stageBundledProject` once first, or set those VM
+options to the staged directories. Pointing them at `release/template` alone
+produces an "incomplete template" error because that folder has no wrapper,
+game source, or `libs/`.
+
+The IDE itself is built as a runnable JAR:
+
+```powershell
+.\gradlew.bat :compose-ide:packageUberJarForCurrentOS
+java -jar compose-ide/build/ide/FantasyKonsoleIDE.jar
+```
+
+The JAR resolves its install folder from its own location. A `--check` argument
+validates the templates, Kotlin compiler, and Java runtime without opening a
+window. In the repository, a direct JAR launch finds the staged folders under
+`compose-ide/build`; in the portable release it finds `templates/`, `tools/`,
+and `runtime/` beside the JAR.
 
 The UI uses a shared Darcula-inspired dark palette. The code editor highlights
 common Kotlin keywords, strings, comments, numbers, and types. Its compact
@@ -286,17 +310,17 @@ parent types, such as **Game**, **Graphics**, **Input**, **Colors**, and
 annotations, so signatures, descriptions, and examples are maintained alongside
 the API. The **Palette** category documents alias resolution and runtime
 lookup; the **Colors** category documents `TRANSPARENT`, `rgb`, and `rgba`.
-Use **Open Project** to switch projects. The IDE accepts either the bundled
-JAR-based layout or the repository's source layout, and reports missing
-required Gradle, game-source, spritesheet, runner, or engine files as an
+Use **Open Project** to switch projects. The IDE accepts the LITE layout, the
+FAT Gradle layout, or the repository's source layout, and reports missing game
+source, spritesheet, engine library, or (for FAT projects) Gradle files as an
 invalid project. Save source and spritesheet changes before switching. Closing
 the editor with unsaved spritesheet or palette changes asks whether to save them
 first.
 
-The `:compose-ide:run` task stages the starter project under
-`compose-ide/build/bundled-project` and launches the IDE with that directory as
-its project template. The IDE therefore creates and runs projects in the same
-JAR-based layout used by the portable release.
+The `:compose-ide:run` task stages the LITE and FAT starter projects under
+`compose-ide/build/bundled-project` and launches the IDE with those directories
+as its project templates. The IDE therefore creates and runs projects in the
+same layout used by the portable release.
 
 The Compose spritesheet tab supports pencil, fill, line, circle, and rectangular
 selection tools; palette editing; wheel zoom; space or middle-button panning;
@@ -304,10 +328,26 @@ and Ctrl+Z/Y, Ctrl+X/C/V, Delete, and Escape shortcuts. **Save** persists its
 PNG and palette, while **Compile & Run** stages the current in-memory sheet
 without requiring an asset save.
 
-**Generate Release** saves the open source plus the live spritesheet and palette,
-then runs the starter project's `packageGameRelease` task offline. That task
-builds one runnable `game.jar`, uses `jpackage` to add a private Java runtime,
-and writes:
+**Compile & Run** branches on the project type. LITE projects run:
+
+```text
+<runtime java> -cp tools/kotlinc/lib/*
+  org.jetbrains.kotlin.cli.jvm.K2JVMCompiler
+  -classpath libs/*
+  -d build/classes -jvm-target 11 src/main/kotlin/game/*.kt
+```
+
+and then launch `konsole.runner.Lwjgl3Launcher` with `build/classes`, `assets`,
+and `libs/*` on the classpath. FAT projects run `gradlew run`. The Gradle home
+ships beside the IDE in the portable release, so the default engine jars build
+offline; newly declared FAT dependencies can download when a network is
+available.
+
+**Generate Release** saves the open source plus the live spritesheet and
+palette. FAT projects run the template's `packageGameRelease` task. LITE
+projects compile with the bundled Kotlin compiler, merge `build/classes`,
+`assets`, and `libs/*.jar` into `game.jar`, and call `jpackage` directly. Both
+paths write:
 
 ```text
 <project>/release/<project>-<platform>-<arch>.zip
@@ -319,11 +359,10 @@ is separate from the portable IDE release below.
 
 ## Portable Windows release
 
-`release/build-release.ps1` builds one self-contained Windows x64 executable
-containing the Compose Desktop IDE, a Java 21 JDK for building games, Gradle and
-its warmed dependency cache, and a starter game project. Build it on Windows
-from PowerShell with `JAVA_HOME` set to an extracted 64-bit JDK 21 and the
-.NET Framework 4.x compiler available (included with Windows):
+`release/build-release.ps1` builds a portable Windows x64 folder containing the
+runnable Compose Desktop IDE JAR, a launcher, a Java 21 JDK for building games,
+a warmed Gradle home, the Kotlin compiler, and both starter templates. Build it
+on Windows from PowerShell with `JAVA_HOME` set to an extracted 64-bit JDK 21:
 
 ```powershell
 .\release\build-release.ps1
@@ -331,22 +370,43 @@ from PowerShell with `JAVA_HOME` set to an extracted 64-bit JDK 21 and the
 
 You can override `JAVA_HOME` by passing `-JdkPath "C:\path\to\jdk-21"`.
 
-The script builds and tests the IDE and runner, then verifies that its
-project template compiles offline. By default, its only output is
-`release\dist\FantasyKonsoleIDE.exe`. The IDE, Java runtime, Gradle cache, and
-project template are embedded in that executable; runtime support files are
-unpacked into `FantasyKonsoleIDE-data` beside the EXE, so the whole folder can be
-moved or copied without using `%LOCALAPPDATA%`. Keep the bundled runtime a full
-JDK (with `bin/jpackage` and `jmods`); **Generate Release** uses it to add a
-private Java runtime to exported games. On startup, choose an existing
-project or create one. New projects default to the `Projects` folder beside the
-EXE, and the location can be changed in the IDE. Creation lets you set the game
-resolution, spritesheet dimensions, and starting RGBA palette. A project
-contains `src/main/kotlin/game/FakeGame.kt` and its spritesheet, palette, and
-resolution configuration under `assets/game/`; engine and runner
-implementations are binary JARs in `libs/`. Existing project files are
-preserved when opened. Users do not need to install Java or Gradle or download
-dependencies. This release script currently targets Windows x64 only.
+The script builds and tests the IDE and runner, verifies that the FAT template
+compiles offline, compiles the LITE template with the bundled Kotlin compiler,
+and runs the staged IDE JAR with `--check`. It writes:
+
+```text
+release\dist\FantasyKonsole\
+  FantasyKonsoleIDE.cmd
+  FantasyKonsoleIDE.jar
+  runtime\jdk\           # full JDK 21, including jpackage and jmods
+  runtime\gradle\        # warmed Gradle home and wrapper distribution
+  tools\kotlinc\         # Kotlin compiler used by LITE projects
+  templates\fat\         # Gradle starter project
+  templates\lite\        # no-build-tool starter project
+  Projects\
+  licenses\
+  README.txt
+release\dist\FantasyKonsole-1.0.0-windows-x64.zip
+```
+
+`FantasyKonsoleIDE.cmd` sets `JAVA_HOME` and `GRADLE_USER_HOME` to the bundled
+folders and starts `runtime\jdk\bin\javaw.exe` with `-jar
+FantasyKonsoleIDE.jar` plus the `konsole.*` path properties. Nothing is
+extracted and no runtime state is stored under `%LOCALAPPDATA%` or `%APPDATA%`.
+Moving or copying the whole folder moves the runtime, Gradle caches, templates,
+and Projects together.
+
+Keep the bundled runtime a full JDK (with `bin/jpackage` and `jmods`);
+**Generate Release** uses it to add a private Java runtime to exported games.
+On startup, choose an existing project or create one. New projects default to
+the `Projects` folder beside the launcher, and the location can be changed in
+the IDE. Creation lets you choose LITE or FAT and set the game resolution,
+spritesheet dimensions, and starting RGBA palette. A project contains
+`src/main/kotlin/game/FakeGame.kt` and its spritesheet, palette, and resolution
+configuration under `assets/game/`; the engine and runner implementation is a
+binary fat JAR in `libs/`. FAT projects also contain Gradle files and the
+wrapper. Existing project files are preserved when opened. Users do not need to
+install Java or Gradle. This release script currently targets Windows x64 only.
 
 Review `release/THIRD-PARTY-NOTICES.txt` and all bundled dependency licenses
 before redistributing a release.

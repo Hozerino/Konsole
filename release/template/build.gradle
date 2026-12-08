@@ -17,7 +17,14 @@ repositories {
 }
 
 dependencies {
+    // The Konsole engine and the desktop runner ship as JARs in libs/. They
+    // stay JARs; do not unpack them into the build.
     implementation fileTree(dir: 'libs', include: ['*.jar'])
+
+    // Add extra FAT-project dependencies here. Gradle resolves them on the
+    // first build; later builds reuse the downloaded jars. The bundled IDE
+    // cache already covers the default engine jars without a network.
+    // implementation 'com.example:some-library:1.2.3'
 }
 
 application {
@@ -151,7 +158,7 @@ tasks.register('packageGameImage', Exec) {
         if (releaseJdkHome == null) {
             throw new GradleException(
                 "jpackage was not found in ${releaseJdkCandidates*.absolutePath.join(' or ')}. " +
-                    "Run the IDE from FantasyKonsoleIDE.exe or use a full JDK 21 (with a jmods directory)."
+                    "Run the IDE from its portable folder or use a full JDK 21 (with a jmods directory)."
             )
         }
         commandLine jpackageFile.absolutePath,

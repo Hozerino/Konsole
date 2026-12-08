@@ -1,15 +1,18 @@
 FantasyKonsole IDE redistributes third-party software. The complete licenses and
-notices shipped with the JDK and Gradle are included in their respective
-`runtime` and `licenses/gradle` folders.
+notices shipped with the JDK and Gradle are included in `runtime/jdk` and
+`runtime/gradle`, and Gradle's own license files are copied to
+`licenses/gradle`.
 
 Direct project dependencies include:
 
 - Gradle, https://gradle.org/
-- Kotlin, https://kotlinlang.org/
+- Kotlin and the Kotlin compiler embeddable, https://kotlinlang.org/
 - libGDX, https://libgdx.com/
 
-The starter project keeps the engine and runner JARs in its `libs/` folder, and
-its Gradle build resolves the Kotlin plugin through Gradle's cache. Before
-publishing the IDE bundle, review the licenses and notices for every bundled
-dependency and include any required notices. Dependency versions are pinned in
-the template's Gradle files and `gradle.properties`.
+The starter projects keep the engine and runner fat JAR in their `libs/`
+folder. LITE projects compile with the Kotlin compiler jars under
+`tools/kotlinc`; FAT projects resolve the Kotlin Gradle plugin through the
+bundled `runtime/gradle` cache. Before publishing the IDE bundle, review the
+licenses and notices for every bundled dependency and include any required
+notices. Dependency versions are pinned in `gradle.properties` and the
+template's Gradle files.

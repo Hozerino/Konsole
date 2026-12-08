@@ -4,12 +4,23 @@ plugins {
   id "org.jetbrains.compose"
 }
 
+configurations {
+  // The LITE project builder compiles game sources without Gradle, so the
+  // Kotlin compiler and its runtime jars ship beside the IDE.
+  kotlinCompiler {
+    canBeConsumed = false
+    canBeResolved = true
+    transitive = true
+  }
+}
+
 dependencies {
   implementation project(":core")
   implementation "org.jetbrains.kotlin:kotlin-reflect:$kotlin_version"
   implementation compose.desktop.currentOs
   implementation compose.material3
   implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:$kotlinxCoroutinesVersion"
+  kotlinCompiler "org.jetbrains.kotlin:kotlin-compiler-embeddable:$kotlin_version"
   testImplementation "org.jetbrains.kotlin:kotlin-test-junit:$kotlin_version"
   testImplementation "junit:junit:4.13.2"
 }
@@ -32,22 +43,49 @@ tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
 }
 
 def bundledProjectDirectory = layout.buildDirectory.dir("bundled-project")
+def fatProjectDirectory = bundledProjectDirectory.map { it.dir("fat") }
+def liteProjectDirectory = bundledProjectDirectory.map { it.dir("lite") }
+def kotlinCompilerDirectory = layout.buildDirectory.dir("tools/kotlinc")
 
+// Keep the run task pointing at complete starter projects, exactly like a
+// release does. The IDE reads konsole.templateDir/konsole.liteTemplateDir.
 tasks.configureEach {
   if (name == "run") {
     workingDir = rootProject.projectDir
-    // A plain source launch has no staged template; keep the development run
-    // task pointing at the same complete starter project used by releases.
-    dependsOn("stageBundledProject")
-    systemProperty("konsole.templateDir", bundledProjectDirectory.get().asFile.absolutePath)
+    dependsOn("stageBundledProject", "stageKotlinCompiler")
+    systemProperty("konsole.templateDir", fatProjectDirectory.get().asFile.absolutePath)
+    systemProperty("konsole.liteTemplateDir", liteProjectDirectory.get().asFile.absolutePath)
+    systemProperty("konsole.kotlincDir", kotlinCompilerDirectory.get().asFile.absolutePath)
   }
 }
 
-tasks.register("stageBundledProject", Sync) {
+// Compose registers this lazily and applies its own destination settings. Use
+// afterEvaluate so `FantasyKonsoleIDE.jar` lands in build/ide regardless.
+afterEvaluate {
+  tasks.named("packageUberJarForCurrentOS") {
+    archiveFileName = "FantasyKonsoleIDE.jar"
+    destinationDirectory = layout.buildDirectory.dir("ide")
+    manifest {
+      attributes "Main-Class": "ide.compose.IdeLauncherKt"
+    }
+  }
+}
+
+tasks.register("cleanBundledProject", Delete) {
+  delete(bundledProjectDirectory)
+}
+
+tasks.register("stageBundledProject") {
   group = "application"
-  description = "Stages a starter project that uses the packaged core and runner JARs."
-  dependsOn(":konsole-runner:installDist")
-  into(bundledProjectDirectory)
+  description = "Stages the FAT and LITE starter projects used by the IDE."
+  dependsOn("stageBundledFatProject", "stageBundledLiteProject")
+}
+
+tasks.register("stageBundledFatProject", Sync) {
+  group = "application"
+  description = "Stages the FAT starter project with the Gradle wrapper and engine JARs."
+  dependsOn("cleanBundledProject", ":konsole-runner:installDist")
+  into(fatProjectDirectory)
 
   from(rootProject.file("release/template"))
   from(rootProject.file("gradle.properties"))
@@ -66,4 +104,33 @@ tasks.register("stageBundledProject", Sync) {
     include "Konsole-*.jar"
     into("libs")
   }
+}
+
+tasks.register("stageBundledLiteProject", Sync) {
+  group = "application"
+  description = "Stages the LITE starter project: sources, assets, libraries, and no Gradle."
+  dependsOn("cleanBundledProject", ":konsole-runner:installDist")
+  into(liteProjectDirectory)
+
+  from(rootProject.file("release/template-lite"))
+  from(rootProject.file("core/src/main/kotlin/game")) {
+    into("src/main/kotlin/game")
+  }
+  from(rootProject.file("core/src/main/resources/game")) {
+    into("assets/game")
+  }
+  from(rootProject.file("konsole-runner/build/install/Konsole/lib")) {
+    include "Konsole-*.jar"
+    into("libs")
+  }
+}
+
+tasks.register("stageKotlinCompiler", Sync) {
+  group = "application"
+  description = "Copies the embedded Kotlin compiler and its runtime jars for LITE builds."
+  from(configurations.kotlinCompiler) {
+    // Sources and javadoc jars are not needed at runtime.
+    exclude "**/*-sources.jar", "**/*-javadoc.jar"
+  }
+  into(kotlinCompilerDirectory.map { it.dir("lib") })
 }

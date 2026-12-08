@@ -2,6 +2,7 @@ package ide.compose.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.widthIn
+import ide.compose.domain.ProjectType
 import ide.compose.infrastructure.ProjectRepository
 import konsole.PaletteEntry
 import konsole.PaletteFormat
@@ -68,11 +70,13 @@ private val startPaletteStyle = PaletteEditorStyle(
 @Composable
 fun ProjectStartScreen(
     projectsDirectory: String,
-    templateDirectory: String,
+    fatTemplateDirectory: String,
+    liteTemplateDirectory: String,
     onProjectReady: (ProjectRepository) -> Unit,
 ) {
     var projectsPath by remember(projectsDirectory) { mutableStateOf(projectsDirectory) }
     var projectName by remember { mutableStateOf("MyGame") }
+    var projectType by remember { mutableStateOf(ProjectType.LITE) }
     var screenWidth by remember { mutableStateOf("64") }
     var screenHeight by remember { mutableStateOf("64") }
     var sheetWidth by remember { mutableStateOf("128") }
@@ -203,6 +207,30 @@ fun ProjectStartScreen(
                         fontSize = 12.sp,
                     )
 
+                    StartSectionTitle("BUILD TYPE")
+                    Text(
+                        "LITE builds directly with the bundled tools. FAT adds Gradle so you can declare extra dependencies.",
+                        color = StartMuted,
+                        fontSize = 12.sp,
+                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        ProjectTypeCard(
+                            type = ProjectType.LITE,
+                            selected = projectType == ProjectType.LITE,
+                            onSelect = { projectType = it },
+                            modifier = Modifier.weight(1f),
+                        )
+                        ProjectTypeCard(
+                            type = ProjectType.FAT,
+                            selected = projectType == ProjectType.FAT,
+                            onSelect = { projectType = it },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
                     StartSectionTitle("GAME DISPLAY")
                     Row(
                         Modifier.fillMaxWidth(),
@@ -314,12 +342,19 @@ fun ProjectStartScreen(
                                     ProjectRepository.createProject(
                                         projectsDirectory = Paths.get(projectsPath.trim()),
                                         projectName = projectName,
-                                        templateDirectory = Paths.get(templateDirectory),
+                                        templateDirectory = Paths.get(
+                                            if (projectType == ProjectType.LITE) {
+                                                liteTemplateDirectory
+                                            } else {
+                                                fatTemplateDirectory
+                                            },
+                                        ),
                                         screenWidth = screenWidth.toInt(),
                                         screenHeight = screenHeight.toInt(),
                                         sheetWidth = sheetWidth.toInt(),
                                         sheetHeight = sheetHeight.toInt(),
                                         palette = paletteEntries,
+                                        projectType = projectType,
                                     )
                                 }.onSuccess(onProjectReady)
                                     .onFailure { errorMessage = it.message ?: "Could not create project." }
@@ -389,6 +424,53 @@ private fun NumericField(
         singleLine = true,
         colors = startFieldColors(),
     )
+}
+
+@Composable
+private fun ProjectTypeCard(
+    type: ProjectType,
+    selected: Boolean,
+    onSelect: (ProjectType) -> Unit,
+    modifier: Modifier,
+) {
+    val borderColor = if (selected) StartAccent else StartBorder
+    val title = when (type) {
+        ProjectType.LITE -> "LITE"
+        ProjectType.FAT -> "FAT"
+    }
+    val tagline = when (type) {
+        ProjectType.LITE -> "No build tool"
+        ProjectType.FAT -> "Gradle + dependencies"
+    }
+    val description = when (type) {
+        ProjectType.LITE ->
+            "Compiles instantly with the bundled Kotlin compiler. Add extra jars by dropping them in libs/."
+        ProjectType.FAT ->
+            "Uses the Gradle wrapper, so you can declare extra dependencies. The default engine jar stays in libs/."
+    }
+    Column(
+        modifier
+            .background(StartCardInset, RoundedCornerShape(8.dp))
+            .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(8.dp))
+            .clickable { onSelect(type) }
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                title,
+                color = if (selected) StartAccent else StartText,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(tagline, color = StartMuted, fontSize = 11.sp)
+        }
+        Text(description, color = StartMuted, fontSize = 12.sp)
+    }
 }
 
 @Composable
