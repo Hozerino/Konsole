@@ -8,7 +8,9 @@ The project uses the Gradle wrapper and includes the Konsole engine and desktop
 runner as a fat JAR in `libs/`. To add another dependency, declare it in
 `dependencies { ... }` in `build.gradle`; Gradle downloads it the first time and
 caches it in the IDE's `runtime/gradle` folder. The bundled IDE already
-contains the default engine dependencies, so a new project builds offline.
+contains the default engine dependencies, so the starter project can build
+without internet access. Additional dependencies can be downloaded whenever a
+network is available.
 
 The game class receives `Graphics` and `Input` through its constructor. Store
 them as properties so `initialize`, `update`, and `draw` can all use them, for
@@ -20,7 +22,8 @@ the palette before the game starts, and unknown aliases fail with an error that
 lists the available colors. The Konsole game API and desktop runner are
 distributed as JAR files in `libs/`; their implementation source is not part of
 this project. The included Gradle wrapper and cached dependencies support
-offline builds when launched from the bundled FantasyKonsole IDE distribution.
+building without internet access when launched from the bundled FantasyKonsole
+IDE distribution; dependencies not already cached can be resolved online.
 In the IDE, use **Compile & Run** to build and launch the game, or **Generate
 Release** to export a self-contained ZIP under `release/` that already contains
 a private Java runtime. From a shell, the equivalent task is:

@@ -331,8 +331,8 @@ without requiring an asset save.
 
 **Compile & Run** runs `gradlew run` in the project folder. The Gradle home
 ships beside the IDE in the portable release, so the default engine jars build
-offline; newly declared dependencies can download when a network is available
-and are cached in the IDE's `runtime/gradle` folder.
+without internet access; newly declared dependencies can download when a network
+is available and are cached in the IDE's `runtime/gradle` folder.
 
 **Generate Release** saves the open source plus the live spritesheet and
 palette, then runs the template's `packageGameRelease` task. It writes:

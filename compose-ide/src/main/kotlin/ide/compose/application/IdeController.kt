@@ -545,9 +545,6 @@ class IdeController(private var project: ProjectRepository) {
         val gradleArguments = buildList {
             add(runTask())
             add("--console=plain")
-            if (System.getProperty("konsole.offline")?.toBoolean() == true) {
-                add("--offline")
-            }
         }
         val command = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
             listOf("cmd.exe", "/c", "gradlew.bat") + gradleArguments
@@ -609,9 +606,6 @@ class IdeController(private var project: ProjectRepository) {
         val gradleArguments = buildList {
             add(releaseTask)
             add("--console=plain")
-            if (System.getProperty("konsole.offline")?.toBoolean() == true) {
-                add("--offline")
-            }
         }
         val command = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
             listOf("cmd.exe", "/c", "gradlew.bat") + gradleArguments
@@ -848,9 +842,6 @@ class IdeController(private var project: ProjectRepository) {
                 val gradleArguments = buildList {
                     add(prepareTask())
                     add("--console=plain")
-                    if (System.getProperty("konsole.offline")?.toBoolean() == true) {
-                        add("--offline")
-                    }
                 }
                 val command = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
                     listOf("cmd.exe", "/c", "gradlew.bat") + gradleArguments
