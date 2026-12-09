@@ -260,7 +260,13 @@ private fun Toolbar(
             leading = { color -> StudioGlyph(StudioGlyphKind.Stop, color, Modifier.size(9.dp)) },
         )
         StudioButton(
-            "Release",
+            "Export .kcart",
+            onClick = controller::exportCartridge,
+            enabled = state.sourceLoaded && !state.isBuilding,
+            compact = true,
+        )
+        StudioButton(
+            "Standalone",
             onClick = controller::generateRelease,
             enabled = state.sourceLoaded && !state.isBuilding,
             compact = true,

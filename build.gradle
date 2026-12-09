@@ -67,8 +67,11 @@ def releaseRefreshTemplateHome = providers.gradleProperty('releaseRefreshTemplat
     .orElse(false)
 def releaseTemplateDirectory = releaseStagingDirectory.map { it.dir('templates/project').asFile }
 def releaseInstallDirectory = releaseOutputDirectory.map { new File(it, 'FantasyKonsole') }
+def releaseRunnerDirectory = releaseOutputDirectory.map { new File(it, 'FantasyKonsoleRunner') }
 def releaseArchiveFileName = "FantasyKonsole-${projectVersion}-windows-x64.zip"
 def releaseArchiveFile = releaseOutputDirectory.map { new File(it, releaseArchiveFileName) }
+def releaseRunnerArchiveFileName = "FantasyKonsoleRunner-${projectVersion}-windows-x64.zip"
+def releaseRunnerArchiveFile = releaseOutputDirectory.map { new File(it, releaseRunnerArchiveFileName) }
 def formatMb = { File file -> String.format(Locale.ROOT, '%.1f MB', file.length() / (1024.0 * 1024.0)) }
 
 tasks.register('stageReleaseContents', Sync) {
@@ -86,9 +89,12 @@ tasks.register('stageReleaseContents', Sync) {
   into(releaseStagingDirectory)
 
   from('modules/compose-ide/build/ide') {
-    include 'FantasyKonsoleIDE.jar'
+    include 'fantasy_konsole_ide.jar'
   }
-  from('releases/launcher')
+  from('releases/launcher') {
+    include 'FantasyKonsoleIDE.cmd'
+    include 'README.txt'
+  }
   from(project(':compose-ide').layout.buildDirectory.dir('bundled-project')) {
     into 'templates/project'
   }
@@ -204,7 +210,7 @@ tasks.register('verifyIdeLayout', Exec) {
     commandLine new File(jdkRoot, 'bin/java.exe').absolutePath,
         "-Dkonsole.installDir=${root}".toString(),
         "-Dkonsole.templateDir=${new File(root, 'templates/project')}".toString(),
-        '-jar', new File(root, 'FantasyKonsoleIDE.jar').absolutePath,
+        '-jar', new File(root, 'fantasy_konsole_ide.jar').absolutePath,
         '--check'
   }
 }
@@ -280,7 +286,7 @@ tasks.register('packageRelease', Sync) {
 tasks.register('packageReleaseArchive', Zip) {
   group = 'distribution'
   description = 'Zips the portable release folder.'
-  dependsOn tasks.named('packageRelease')
+  dependsOn tasks.named('packageRelease'), 'packageRunnerReleaseArchive'
   from(releaseInstallDirectory.get()) {
     into releaseInstallDirectory.get().name
   }
@@ -298,10 +304,69 @@ tasks.register('packageReleaseArchive', Zip) {
   }
 }
 
+tasks.register('packageRunnerRelease', Sync) {
+  group = 'distribution'
+  description = 'Packages the standalone cartridge runner with its own JDK.'
+  dependsOn tasks.named('stageReleaseContents'), ':konsole-runner:installDist'
+  into(releaseRunnerDirectory)
+
+  doFirst {
+    def runnerDirectory = releaseRunnerDirectory.get()
+    def runnerArchive = releaseRunnerArchiveFile.get()
+    def force = providers.gradleProperty('releaseForce').orElse('false').get().toBoolean()
+    def hasRunnerOutput = runnerDirectory.exists() && (runnerDirectory.listFiles()?.length ?: 0) > 0
+    if ((hasRunnerOutput || runnerArchive.exists()) && !force) {
+      throw new GradleException(
+          "Runner release output already exists. Pass -PreleaseForce=true to replace it: ${runnerDirectory}")
+    }
+    logger.quiet('[release] Writing the standalone runner folder...')
+    project.delete(runnerDirectory)
+    project.delete(runnerArchive)
+  }
+
+  from('releases/launcher/KonsoleRunner.cmd')
+  from('releases/launcher/KonsoleRunner-README.txt') {
+    rename { 'README.txt' }
+  }
+  from('releases/THIRD-PARTY-NOTICES.txt') {
+    into 'licenses'
+  }
+  from('modules/konsole-runner/build/install/Konsole/lib') {
+    include 'konsole_runner.jar'
+    into 'Runner'
+  }
+  from(releaseStagingDirectory.map { it.dir('runtime/jdk') }) {
+    into 'runtime/jdk'
+  }
+
+  doLast {
+    logger.quiet("[release] Standalone runner folder: ${releaseRunnerDirectory.get()}")
+  }
+}
+
+tasks.register('packageRunnerReleaseArchive', Zip) {
+  group = 'distribution'
+  description = 'Zips the standalone cartridge runner and its private JDK.'
+  dependsOn 'packageRunnerRelease'
+  from(releaseRunnerDirectory) {
+    into releaseRunnerDirectory.get().name
+  }
+  destinationDirectory = file(releaseOutputDirectory.get())
+  archiveFileName = releaseRunnerArchiveFileName
+  entryCompression = ZipEntryCompression.DEFLATED
+
+  doLast {
+    def archive = releaseRunnerArchiveFile.get()
+    logger.quiet("[release] Runner archive: ${archive.absolutePath} (${formatMb(archive)})")
+  }
+}
+
 def releaseBuildActive = false
 def releaseTaskStartTimes = [:]
 def releaseEntryTasks = [
     ':packageReleaseArchive',
+    ':packageRunnerReleaseArchive',
+    ':packageRunnerRelease',
     ':packageRelease',
     ':stageReleaseBundle',
     ':verifyIdeLayout',

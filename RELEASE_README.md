@@ -92,14 +92,14 @@ Gradle build files and wrapper.
   assets/game/palette.txt
   assets/game/sprites.png
   assets/game/konsole.properties
-  libs/Konsole-1.0.0.jar
+  libs/konsole_runner.jar
   build.gradle
   settings.gradle
   gradlew, gradlew.bat
   gradle/wrapper/...
 ```
 
-The default engine and runner ship as `libs/Konsole-1.0.0.jar`. Extra
+The default engine and runner ship as `libs/konsole_runner.jar`. Extra
 dependencies are declared in `build.gradle`; Gradle resolves them once and
 caches them under the IDE's `runtime/gradle` folder so the portable
 installation does not duplicate dependency files per project.
@@ -113,8 +113,8 @@ self-extracting executable and no payload extraction.
 
 | Artifact | Location |
 |---|---|
-| Runnable IDE JAR | `modules/compose-ide/build/ide/FantasyKonsoleIDE.jar` |
-| Runner fat JAR | `modules/konsole-runner/build/install/Konsole/lib/Konsole-1.0.0.jar` |
+| Runnable IDE JAR | `modules/compose-ide/build/ide/fantasy_konsole_ide.jar` |
+| Runner fat JAR | `modules/konsole-runner/build/install/Konsole/lib/konsole_runner.jar` |
 | Starter template | `modules/compose-ide/build/bundled-project/` |
 
 `stageBundledProject` stages the Gradle starter template. The IDE JAR is
@@ -127,7 +127,7 @@ produced by Compose's `packageUberJarForCurrentOS` with a `Main-Class` of
 
 ```text
 releases/build/staging/
-  FantasyKonsoleIDE.jar
+  fantasy_konsole_ide.jar
   FantasyKonsoleIDE.cmd
   README.txt
   templates/
@@ -137,7 +137,7 @@ releases/build/staging/
   licenses/
 ```
 
-The runtime must stay a full JDK, not a stripped JRE: **Generate Release** uses
+The runtime must stay a full JDK, not a stripped JRE: **Standalone** uses
 its `bin/jpackage` and `jmods` to build self-contained game ZIPs.
 
 ### Stage 3 — warm and verify
@@ -162,7 +162,7 @@ later runs reuse the warm home. The verification chain then:
 
 ```text
 releases/build/bundle/
-  FantasyKonsoleIDE.jar
+  fantasy_konsole_ide.jar
   FantasyKonsoleIDE.cmd
   README.txt
   templates/project/
@@ -200,7 +200,7 @@ The portable folder is self-contained:
 ```text
 FantasyKonsole/
   FantasyKonsoleIDE.cmd
-  FantasyKonsoleIDE.jar
+  fantasy_konsole_ide.jar
   runtime/
     jdk/
     gradle/
@@ -217,7 +217,7 @@ FantasyKonsole/
 - `PATH=%JAVA_HOME%\bin;...`
 - `GRADLE_USER_HOME=<folder>\runtime\gradle`
 
-then starts `runtime\jdk\bin\javaw.exe -jar FantasyKonsoleIDE.jar` with
+then starts `runtime\jdk\bin\javaw.exe -jar fantasy_konsole_ide.jar` with
 `-Dkonsole.installDir`, `-Dkonsole.projectsDir`, `-Dkonsole.templateDir`, and
 `-Dkonsole.gradleUserHome`.
 
@@ -229,13 +229,32 @@ together. Nothing is extracted and no runtime state is stored under
 The folder must be writable. Do not place it in `Program Files`, on read-only
 media, or anywhere the current user cannot create files.
 
+## Standalone cartridge runner
+
+The build also creates a separate runner distribution next to the IDE release:
+
+```text
+releases\dist\FantasyKonsoleRunner\
+  KonsoleRunner.cmd
+  Runner\konsole_runner.jar
+  runtime\jdk\
+  licenses\
+  README.txt
+releases\dist\FantasyKonsoleRunner-1.0.0-windows-x64.zip
+```
+
+Extract the runner ZIP, then run `KonsoleRunner.cmd` to browse for a cartridge,
+pass `path\to\MyGame.kcart` as an argument, or drag a `.kcart` file onto the
+launcher. This package includes its own JDK and does not require the IDE or
+Gradle.
+
 ## Compile & Run
 
 `IdeController` saves the source, palette, and live spritesheet, then runs in
 the project folder:
 
 ```text
-cmd.exe /c gradlew.bat run --console=plain
+cmd.exe /c gradlew.bat runCartridge --console=plain
 ```
 
 with:
@@ -244,30 +263,33 @@ with:
 - `JAVA_HOME = <folder>\runtime\jdk`
 - `KONSOLE_SPRITESHEET = <temporary spritesheet>`
 
-The template's `run` task turns that into `-Dkonsole.spritesheet=...`, sets the
-working directory to `assets/`, and applies the game resolution from
+The template's `runCartridge` task turns that into
+`-Dkonsole.spritesheet=...`, builds a temporary `.kcart`, and launches the
+runner with the cartridge. The game resolution is read from the cartridge's
 `assets/game/konsole.properties`.
 
 The release launcher does not force `-Dkonsole.offline=true`. The bundled
 Gradle home covers the default engine jars without a network, while newly added
 dependencies can download when a network is available. Downloads are cached in
-the portable `runtime/gradle` folder. Set `-Dkonsole.offline=true` explicitly
-to restore forced-offline behavior.
+the portable `runtime/gradle` folder. There is no Konsole offline-mode property.
 
 The runner then:
 
-- loads `game/sprites.png` from the working directory or classpath,
-- loads `/game/palette.txt` from the project resources,
-- constructs `game.FakeGame(Graphics, Input)`,
+- loads sprites, palette, settings, game classes, and user dependencies from the cartridge,
+- constructs the configured game with `Graphics` and `Input`,
 - runs the fixed-step loop.
 
-## Generate Release
+## Cartridge and standalone release
 
-Generate Release saves every open source file plus the live spritesheet and
-palette before packaging, then runs the template's `packageGameRelease` task.
-Gradle builds `game.jar` with the engine, assets, and resolved dependencies,
-and `jpackage` adds a private, trimmed Java runtime. The app image and
-`README.txt` are then zipped.
+**Export .kcart** saves every open source file plus the live spritesheet and
+palette, then runs `packageGameCartridge`. The resulting `.kcart` contains
+compiled game code, assets, and resolved user runtime dependencies. The runner
+and core API are not duplicated in the cartridge; the runner loads it using a
+child classloader and provides the shared API.
+
+**Standalone** runs `packageGameRelease`. Gradle packages the runner JAR and
+cartridge side-by-side, and `jpackage` adds a private Java runtime. The app
+image and `README.txt` are then zipped.
 
 The release is written to:
 
@@ -311,9 +333,9 @@ support:
 - **Docs:** removed the LibGDX prototype section, stale sprite-0/source-checkout
   claims, duplicate README heading, and updated third-party notices.
 - **Template:** the staged project now carries the fat
-  `libs/Konsole-1.0.0.jar` instead of the old per-dependency jars.
+  `libs/konsole_runner.jar` instead of the old per-dependency jars.
 
 Validation: `.\gradlew.bat build` passes, `:compose-ide:stageBundledProject`
 passes, the staged template compiles offline against the warmed Gradle home,
-and the staged IDE JAR passes `--check`. `Generate Release` produces and
+and the staged IDE JAR passes `--check`. **Standalone** produces and
 packages a self-contained Windows game ZIP.

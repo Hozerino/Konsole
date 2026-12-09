@@ -24,9 +24,20 @@ distributed as JAR files in `libs/`; their implementation source is not part of
 this project. The included Gradle wrapper and cached dependencies support
 building without internet access when launched from the bundled FantasyKonsole
 IDE distribution; dependencies not already cached can be resolved online.
-In the IDE, use **Compile & Run** to build and launch the game, or **Generate
-Release** to export a self-contained ZIP under `release/` that already contains
-a private Java runtime. From a shell, the equivalent task is:
+In the IDE, use **Compile & Run** to build and launch the game, or **Standalone**
+to export a self-contained ZIP under `release/` that already contains
+a private Java runtime. Compile & Run packages a temporary cartridge before
+launching it; use **Export .kcart** to keep a slim cartridge that can be opened
+by any compatible Konsole runner. Cartridges include the game classes, assets,
+and extra runtime dependencies, but not a second copy of the runner or API.
+From a shell, create a cartridge with:
+
+```text
+gradlew.bat packageGameCartridge
+```
+
+The `.kcart` is written under `build/distributions/`. To create the standalone
+ZIP with its private Java runtime, run:
 
 ```text
 gradlew.bat packageGameRelease

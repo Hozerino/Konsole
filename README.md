@@ -54,9 +54,9 @@ This project is subdivided into 3 Gradle modules under `modules/`:
 ```mermaid
 flowchart TD
     root["Root Gradle project<br/>Wrapper and shared build config"]
-    core["modules/core-api<br/>Game API and framebuffer<br/>Produces core-api JAR"]
-    runner["modules/konsole-runner<br/>LibGDX game loop and renderer<br/>Runner JAR packs core-api + dependencies"]
-    ide["modules/compose-ide<br/>Kotlin Compose IDE<br/>Produces IDE uber-JAR"]
+    core["modules/core-api<br/>Game API and framebuffer<br/>Produces core_api.jar"]
+    runner["modules/konsole-runner<br/>LibGDX game loop and renderer<br/>Produces konsole_runner.jar with core API + dependencies"]
+    ide["modules/compose-ide<br/>Kotlin Compose IDE<br/>Produces fantasy_konsole_ide.jar"]
     releases["releases/<br/>Starter template and release tools<br/>Generated release output (ignored)"]
 
     root --> core
@@ -71,6 +71,17 @@ flowchart TD
 
 The root `gradle/` directory contains the standard Gradle wrapper configuration
 used to build this repository and is copied into the starter project.
+
+## Game builds and distribution
+
+The IDE uses Gradle to compile the editable Kotlin game. **Run** builds a
+versioned `.kcart` and opens it in the runner; **Export .kcart** creates a slim
+cartridge containing the game classes, assets, and additional runtime
+dependencies, but not a copy of the runner or core API. The runner loads game
+classes and dependencies separately so they share the runner's API types.
+**Standalone** packages the runner, cartridge, and a private Java runtime in a
+platform-specific ZIP. Players can also open a `.kcart` with the runner using
+`java -jar konsole_runner.jar --cartridge MyGame.kcart`.
 
 ## Overall architecture
 This is not a real fantasy console, so there isn't a CPU, Memory, GPU etc, the most "low-level" part we got are the APIs for each "in/out" device, those being:

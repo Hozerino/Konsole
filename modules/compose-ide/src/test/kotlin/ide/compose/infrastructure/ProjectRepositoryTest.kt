@@ -31,7 +31,7 @@ class ProjectRepositoryTest {
             Files.writeString(template.resolve("gradle/wrapper/gradle-wrapper.properties"), "")
             Files.writeString(template.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
             Files.writeString(template.resolve("assets/game/palette.txt"), "BACKGROUND=000000FF\n")
-            Files.createFile(template.resolve("libs/Konsole-1.0.0.jar"))
+            Files.createFile(template.resolve("libs/konsole_runner.jar"))
 
             val repository = ProjectRepository.createProject(
                 projectsDirectory = projects,
@@ -84,7 +84,7 @@ class ProjectRepositoryTest {
             Files.createDirectories(root.resolve("libs"))
             Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
             Files.writeString(root.resolve("assets/game/sprites.png"), "png")
-            Files.writeString(root.resolve("libs/Konsole-1.0.0.jar"), "")
+            Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
 
             assertEquals(
                 "Missing required Gradle file: build.gradle or build.gradle.kts",
@@ -107,7 +107,7 @@ class ProjectRepositoryTest {
             Files.createDirectories(root.resolve("libs"))
             Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
             Files.writeString(root.resolve("assets/game/sprites.png"), "png")
-            Files.writeString(root.resolve("libs/Konsole-1.0.0.jar"), "")
+            Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
 
             val repository = ProjectRepository.openProject(root)
             assertEquals(root, repository.root)
@@ -183,7 +183,7 @@ class ProjectRepositoryTest {
             Files.createDirectories(root.resolve("libs"))
             Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
             Files.writeString(root.resolve("assets/game/sprites.png"), "png")
-            Files.writeString(root.resolve("libs/Konsole-1.0.0.jar"), "")
+            Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
 
             assertNull(ProjectRepository.validateProjectRoot(root))
             assertEquals(root, ProjectRepository.openProject(root).root)

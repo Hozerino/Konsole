@@ -7,10 +7,10 @@ import java.nio.file.Paths
 /**
  * Resolves the folders the IDE needs at runtime.
  *
- * In a portable release everything lives beside `FantasyKonsoleIDE.jar`:
+ * In a portable release everything lives beside `fantasy_konsole_ide.jar`:
  *
  * ```
- * FantasyKonsoleIDE.jar
+ * fantasy_konsole_ide.jar
  * runtime/jdk
  * runtime/gradle
  * templates/project
@@ -38,8 +38,8 @@ data class IdePaths(
         if (!Files.isRegularFile(templateDirectory.resolve("src/main/kotlin/game/FakeGame.kt"))) {
             add("Project template is missing src/main/kotlin/game/FakeGame.kt: $templateDirectory")
         }
-        if (!Files.isRegularFile(templateDirectory.resolve("libs/Konsole-1.0.0.jar"))) {
-            add("Project template is missing libs/Konsole-1.0.0.jar: $templateDirectory")
+        if (!Files.isRegularFile(templateDirectory.resolve("libs/konsole_runner.jar"))) {
+            add("Project template is missing libs/konsole_runner.jar: $templateDirectory")
         }
         if (!Files.isRegularFile(javaExecutable(javaHome))) {
             add("Java runtime executable is missing: ${javaExecutable(javaHome)}")

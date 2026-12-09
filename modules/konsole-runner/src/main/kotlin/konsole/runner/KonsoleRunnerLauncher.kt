@@ -4,19 +4,68 @@ package konsole.runner
 
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.Paths
+import javax.swing.JFileChooser
+import javax.swing.filechooser.FileNameExtensionFilter
 
 
 /** Launches the desktop (LWJGL3) application. */
 
-fun main() {
-    startApp()
+fun main(args: Array<String>) {
+    val cartridgePath = when {
+        args.isEmpty() -> chooseCartridge() ?: return
+        args.size == 2 && args[0] == "--cartridge" -> Paths.get(args[1]).toAbsolutePath().normalize()
+        else -> throw IllegalArgumentException("Usage: java -jar konsole_runner.jar [--cartridge <file.kcart>]")
+    }
+    val cartridge = cartridgePath?.let(GameCartridge::open)
+    try {
+        if (cartridge != null) {
+            System.setProperty("konsole.assetsDir", cartridge.assetsDirectory().toString())
+            val settings = cartridge.gameProperties()
+            System.setProperty("konsole.width", settings.getProperty("screen.width", "64"))
+            System.setProperty("konsole.height", settings.getProperty("screen.height", "64"))
+        }
+        startApp(cartridge, arrayOf("--cartridge", cartridgePath.toString()))
+    } catch (error: Exception) {
+        cartridge?.close()
+        throw error
+    }
 }
 
-fun startApp() {
+private fun chooseCartridge(): Path? {
+    val chooser = JFileChooser().apply {
+        dialogTitle = "Open Konsole Cartridge"
+        dialogType = JFileChooser.OPEN_DIALOG
+        currentDirectory = runnerDirectory()
+        isAcceptAllFileFilterUsed = false
+        fileFilter = FileNameExtensionFilter("Konsole cartridges (*.kcart)", "kcart")
+    }
+    return if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
+        chooser.selectedFile.toPath().toAbsolutePath().normalize()
+    } else {
+        null
+    }
+}
+
+private fun runnerDirectory(): java.io.File {
+    val location = Paths.get(GameCartridge::class.java.protectionDomain.codeSource.location.toURI())
+    val directory = if (Files.isDirectory(location)) location else location.parent
+        ?: throw IllegalStateException("Could not determine the Konsole runner directory.")
+    require(Files.isDirectory(directory)) {
+        "Konsole runner directory does not exist: $directory"
+    }
+    return directory.toFile()
+}
+
+internal fun startApp(cartridge: GameCartridge? = null, args: Array<String> = emptyArray()) {
     // This handles macOS support and helps on Windows.
-    if (StartupHelper.startNewJvmIfRequired())
+    if (StartupHelper.startNewJvmIfRequired(args = args)) {
+        cartridge?.close()
         return
-    Lwjgl3Application(Main(), Lwjgl3ApplicationConfiguration().apply {
+    }
+    Lwjgl3Application(Main(cartridge), Lwjgl3ApplicationConfiguration().apply {
         setTitle("Konsole")
         //// Vsync limits the frames per second to what your hardware can display, and helps eliminate
         //// screen tearing. This setting doesn't always work on Linux, so the line after is a safeguard.

@@ -22,8 +22,8 @@ import java.util.Properties
  * It owns the platform-independent [Framebuffer], runs the fixed-step game
  * loop, and hands the pixel matrix to [FramebufferRenderer] once per frame.
  */
-class Main : ApplicationAdapter() {
-    private val gameResolution = readGameResolution()
+class Main internal constructor(private val cartridge: GameCartridge? = null) : ApplicationAdapter() {
+    private val gameResolution = readGameResolution(cartridge?.classLoader)
     private val framebuffer = Framebuffer(gameResolution.first, gameResolution.second)
     private lateinit var graphics: Graphics
     private lateinit var game: Game
@@ -37,6 +37,10 @@ class Main : ApplicationAdapter() {
     private var accumulator = 0f
 
     private fun createGame(graphics: Graphics, input: Input): Game {
+        if (cartridge != null) {
+            cartridge.loadPalette()
+            return cartridge.createGame(graphics, input)
+        }
         Palette.loadFromClasspath("/game/palette.txt")
         val gameClassName = System.getProperty("konsole.gameClass", "game.FakeGame")
         val gameClass = Class.forName(gameClassName)
@@ -48,8 +52,7 @@ class Main : ApplicationAdapter() {
                 error,
             )
         }
-        val gameInstance = constructor.newInstance(graphics, input)
-        return gameInstance as? Game
+        return constructor.newInstance(graphics, input) as? Game
             ?: throw IllegalArgumentException("$gameClassName does not implement konsole.Game")
     }
 
@@ -62,9 +65,10 @@ class Main : ApplicationAdapter() {
         private const val MAX_FRAME_TIME = 0.25f
         private const val MAX_UPDATES_PER_FRAME = 5
 
-        private fun readGameResolution(): Pair<Int, Int> {
+        private fun readGameResolution(classLoader: ClassLoader? = null): Pair<Int, Int> {
             val configuration = Properties()
-            Main::class.java.getResourceAsStream("/game/konsole.properties")?.use {
+            (classLoader?.getResourceAsStream("game/konsole.properties")
+                ?: Main::class.java.getResourceAsStream("/game/konsole.properties"))?.use {
                 configuration.load(it)
             }
             return resolveGameResolution(
@@ -132,5 +136,6 @@ class Main : ApplicationAdapter() {
     override fun dispose() {
         batch.dispose()
         renderer.dispose()
+        cartridge?.close()
     }
 }

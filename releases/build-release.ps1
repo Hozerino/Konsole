@@ -42,8 +42,11 @@ if (-not $OutputDirectory) {
 $OutputDirectory = [System.IO.Path]::GetFullPath($OutputDirectory)
 $installDirectory = Join-Path $OutputDirectory "FantasyKonsole"
 $launcherPath = Join-Path $installDirectory "FantasyKonsoleIDE.cmd"
-if ((Test-Path $installDirectory) -and -not $Force) {
-    throw "Release folder already exists. Choose another OutputDirectory or pass -Force to replace it."
+$runnerDirectory = Join-Path $OutputDirectory "FantasyKonsoleRunner"
+$runnerLauncherPath = Join-Path $runnerDirectory "KonsoleRunner.cmd"
+$runnerJarPath = Join-Path $runnerDirectory "Runner\konsole_runner.jar"
+if (((Test-Path $installDirectory) -or (Test-Path $runnerDirectory)) -and -not $Force) {
+    throw "Release output already exists. Choose another OutputDirectory or pass -Force to replace it."
 }
 
 $mode = if ($Offline) { "offline" } else { "online (first run warms the template Gradle home)" }
@@ -96,15 +99,31 @@ try {
     if (-not (Test-Path $launcherPath)) {
         throw "Gradle reported success but the release launcher was not found at $launcherPath."
     }
+    if (-not (Test-Path $runnerLauncherPath) -or -not (Test-Path $runnerJarPath)) {
+        throw "Gradle reported success but the standalone runner is incomplete at $runnerDirectory."
+    }
+    if (-not (Test-Path (Join-Path $runnerDirectory "runtime\jdk\bin\java.exe"))) {
+        throw "Gradle reported success but the standalone runner JDK is missing from $runnerDirectory."
+    }
     $archive = Get-ChildItem -Path $OutputDirectory -Filter "FantasyKonsole-*-windows-x64.zip" |
         Sort-Object LastWriteTime -Descending |
         Select-Object -First 1
+    $runnerArchive = Get-ChildItem -Path $OutputDirectory -Filter "FantasyKonsoleRunner-*-windows-x64.zip" |
+        Sort-Object LastWriteTime -Descending |
+        Select-Object -First 1
+    if (-not $runnerArchive) {
+        throw "Gradle reported success but the standalone runner ZIP was not found in $OutputDirectory."
+    }
     Write-Host ""
     Write-Host ("Release built in {0:N1} min." -f $stopwatch.Elapsed.TotalMinutes)
     Write-Host ("  Folder  : {0}" -f (Get-Item $installDirectory).FullName)
     Write-Host ("  Launcher: {0}" -f (Get-Item $launcherPath).FullName)
     if ($archive) {
         Write-Host ("  Archive : {0} ({1:N1} MB)" -f $archive.FullName, ($archive.Length / 1MB))
+    }
+    Write-Host ("  Runner  : {0}" -f (Get-Item $runnerLauncherPath).FullName)
+    if ($runnerArchive) {
+        Write-Host ("  Runner ZIP: {0} ({1:N1} MB)" -f $runnerArchive.FullName, ($runnerArchive.Length / 1MB))
     }
 } finally {
     Pop-Location

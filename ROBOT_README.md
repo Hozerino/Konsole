@@ -19,9 +19,9 @@ The project separates the game API, desktop runtime, and authoring tools:
   sprite sheet, and its project palette, maps desktop keyboard input to the
   console controls, advances the game loop, and displays the framebuffer in a
   resizable window. The palette is loaded before the game class is created, so
-  `graphics.cls("BACKGROUND")` is valid from the first frame. The packaged
-  runner instantiates the game class from the project classpath, keeping game
-  code separate from the runtime.
+  `graphics.cls("BACKGROUND")` is valid from the first frame. It opens `.kcart`
+  files, loading game classes and dependencies in a child classloader while
+  sharing the runner's core API.
 - **`compose-ide`** (`modules/compose-ide`) is the Compose for Desktop editor. It edits the starter
   project's game source and pixel-art assets, provides a visual palette editor,
   and creates Gradle projects that build with the bundled Gradle runtime.
@@ -31,7 +31,7 @@ The starter game lives in
 palette in `releases/template/assets/game/`. The starter draws its player with
 `graphics.dot`, so it renders before any spritesheet art exists. The IDE edits
 those files and asks
-:konsole-runner:run` to compile and launch the game. The runner depends on
+:konsole-runner:runCartridge` to compile and launch the game. The runner depends on
 `core-api`; game-facing code does not need to use LibGDX directly. The portable
 release separates the user game from the engine: the starter project contains
 editable game source and assets, while the game API and desktop runner are
@@ -39,7 +39,7 @@ provided as a fat JAR dependency under `libs/`.
 
 Every new project is a Gradle project. It contains `src/`, `assets/`, and
 `libs/`, plus `build.gradle`, `settings.gradle`, and the Gradle wrapper. The
-default engine dependency stays the fat `libs/Konsole-1.0.0.jar`, and extra
+default engine dependency stays the fat `libs/konsole_runner.jar`, and extra
 dependencies can be declared in Gradle. Downloads are cached in the IDE's
 `runtime/gradle` folder so the portable installation does not duplicate
 dependencies.
@@ -228,7 +228,7 @@ New projects are copied from the staged starter template.
 `:compose-ide:stageBundledProject` stages it under
 `modules/compose-ide/build/bundled-project`. `releases/template` holds the
 Gradle files, game source, and starter assets; staging adds the wrapper and
-`libs/Konsole-1.0.0.jar`. The `run` task passes that folder as
+`libs/konsole_runner.jar`. The `run` task passes that folder as
 `konsole.templateDir`. If you launch `IdeLauncher` directly from IntelliJ or
 another IDE, the launcher looks for the same staged template automatically;
 run `.\gradlew.bat :compose-ide:stageBundledProject` once first, or set the VM
@@ -240,7 +240,7 @@ The IDE itself is built as a runnable JAR:
 
 ```powershell
 .\gradlew.bat :compose-ide:packageUberJarForCurrentOS
-java -jar modules/compose-ide/build/ide/FantasyKonsoleIDE.jar
+java -jar modules/compose-ide/build/ide/fantasy_konsole_ide.jar
 ```
 
 The JAR resolves its install folder from its own location. A `--check` argument
@@ -329,13 +329,23 @@ and Ctrl+Z/Y, Ctrl+X/C/V, Delete, and Escape shortcuts. **Save** persists its
 PNG and palette, while **Compile & Run** stages the current in-memory sheet
 without requiring an asset save.
 
-**Compile & Run** runs `gradlew run` in the project folder. The Gradle home
+**Compile & Run** runs `gradlew runCartridge` in the project folder. Gradle
+packages the current game as a temporary `.kcart` and the runner opens it. The Gradle home
 ships beside the IDE in the portable release, so the default engine jars build
 without internet access; newly declared dependencies can download when a network
 is available and are cached in the IDE's `runtime/gradle` folder.
 
-**Generate Release** saves the open source plus the live spritesheet and
-palette, then runs the template's `packageGameRelease` task. It writes:
+**Export .kcart** saves the open source and live assets, then runs
+`packageGameCartridge`. It writes a cartridge containing compiled game code,
+assets, and resolved user runtime dependencies, but no runner/core API copy:
+
+```text
+<project>/build/distributions/<project>.kcart
+```
+
+The cartridge can be opened by a compatible Konsole runner. **Standalone**
+saves the same project files and runs the template's `packageGameRelease` task.
+It writes:
 
 ```text
 <project>/release/<project>-<platform>-<arch>.zip
@@ -364,7 +374,7 @@ compiles offline, and runs the staged IDE JAR with `--check`. It writes:
 ```text
 releases\dist\FantasyKonsole\
   FantasyKonsoleIDE.cmd
-  FantasyKonsoleIDE.jar
+  fantasy_konsole_ide.jar
   runtime\jdk\           # full JDK 21, including jpackage and jmods
   runtime\gradle\        # warmed Gradle home and wrapper distribution
   templates\project\     # Gradle starter project
@@ -372,17 +382,28 @@ releases\dist\FantasyKonsole\
   licenses\
   README.txt
 releases\dist\FantasyKonsole-1.0.0-windows-x64.zip
+releases\dist\FantasyKonsoleRunner\
+  KonsoleRunner.cmd
+  Runner\konsole_runner.jar
+  runtime\jdk\
+  licenses\
+  README.txt
+releases\dist\FantasyKonsoleRunner-1.0.0-windows-x64.zip
 ```
+
+The separate runner ZIP can play cartridges without the IDE or Gradle. Run
+`KonsoleRunner.cmd` to browse for a cartridge, pass
+`path\to\MyGame.kcart`, or drag a `.kcart` onto the launcher.
 
 `FantasyKonsoleIDE.cmd` sets `JAVA_HOME` and `GRADLE_USER_HOME` to the bundled
 folders and starts `runtime\jdk\bin\javaw.exe` with `-jar
-FantasyKonsoleIDE.jar` plus the `konsole.*` path properties. Nothing is
+fantasy_konsole_ide.jar` plus the `konsole.*` path properties. Nothing is
 extracted and no runtime state is stored under `%LOCALAPPDATA%` or `%APPDATA%`.
 Moving or copying the whole folder moves the runtime, Gradle caches, templates,
 and Projects together.
 
 Keep the bundled runtime a full JDK (with `bin/jpackage` and `jmods`);
-**Generate Release** uses it to add a private Java runtime to exported games.
+**Standalone** uses it to add a private Java runtime to exported games.
 On startup, choose an existing project or create one. New projects default to
 the `Projects` folder beside the launcher, and the location can be changed in
 the IDE. Creation sets the game resolution, spritesheet dimensions, and

@@ -17,7 +17,7 @@ repositories {
 }
 
 dependencies {
-    // The Konsole engine and the desktop runner ship as JARs in libs/. They
+    // The Konsole engine and the desktop runner ship as a fat JAR in libs/. It
     // stay JARs; do not unpack them into the build.
     implementation fileTree(dir: 'libs', include: ['*.jar'])
 
@@ -80,6 +80,9 @@ def exeSuffix = hostOsName.contains('win') ? '.exe' : ''
 def releaseInputDirectory = layout.buildDirectory.dir('release/input')
 def releaseImageDirectory = layout.buildDirectory.dir('release/app')
 def releaseReadmeFile = layout.buildDirectory.file('release/README.txt')
+def cartridgeManifest = layout.buildDirectory.file('cartridge/META-INF/konsole-cartridge.properties')
+def cartridgeArchive = layout.buildDirectory.file("distributions/${releaseSafeName}.kcart")
+def runnerJar = file('libs/konsole_runner.jar')
 
 // jpackage and jlink need a full JDK: a jpackage binary plus the `jmods`
 // directory next to it. Prefer JAVA_HOME (the portable IDE sets it to its
@@ -97,29 +100,77 @@ def jpackageFile = releaseJdkHome == null
     ? new File(releaseJdkCandidates[0], "bin/jpackage${exeSuffix}")
     : new File(releaseJdkHome, "bin/jpackage${exeSuffix}")
 
-tasks.register('releaseJar', Jar) {
+tasks.register('generateCartridgeManifest') {
     group = 'distribution'
-    description = 'Builds one runnable game JAR with the engine, dependencies, assets, and natives.'
-    dependsOn tasks.named('classes')
-    archiveFileName = 'game.jar'
-    destinationDirectory = releaseInputDirectory
-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    manifest {
-        attributes 'Main-Class': 'konsole.runner.Lwjgl3Launcher'
+    description = 'Writes version and entry-point metadata for the game cartridge.'
+    outputs.file(cartridgeManifest)
+    doLast {
+        def manifest = cartridgeManifest.get().asFile
+        manifest.parentFile.mkdirs()
+        manifest.text = """formatVersion=1
+apiVersion=1
+entryPoint=game.FakeGame
+"""
     }
+}
+
+tasks.register('packageGameCartridge', Zip) {
+    group = 'distribution'
+    description = 'Packages game classes, assets, and user runtime dependencies as a .kcart.'
+    dependsOn tasks.named('classes'), tasks.named('generateCartridgeManifest')
+    archiveFileName = "${releaseSafeName}.kcart"
+    destinationDirectory = layout.buildDirectory.dir('distributions')
     from sourceSets.main.output
-    from({
-        configurations.runtimeClasspath.collect { file ->
-            file.isDirectory() ? file : zipTree(file)
+    from(cartridgeManifest) {
+        into 'META-INF'
+    }
+    into('lib') {
+        from(configurations.runtimeClasspath) {
+            include { details ->
+                details.file.isFile() &&
+                    details.file.name.endsWith('.jar') &&
+                    details.file.name != 'konsole_runner.jar' &&
+                    !details.file.name.startsWith('kotlin-stdlib') &&
+                    !details.file.name.startsWith('annotations-')
+            }
         }
-    }) {
-        // The project owns the game package and assets; never let an engine
-        // JAR's copy of `game/*` shadow the user's code.
-        exclude 'game/**'
-        exclude 'META-INF/MANIFEST.MF'
-        exclude 'META-INF/*.SF'
-        exclude 'META-INF/*.DSA'
-        exclude 'META-INF/*.RSA'
+    }
+}
+
+tasks.register('runCartridge', JavaExec) {
+    group = 'application'
+    description = 'Builds and launches the current game cartridge in the Konsole runner.'
+    dependsOn tasks.named('packageGameCartridge')
+    classpath = files(runnerJar)
+    mainClass = 'konsole.runner.Lwjgl3Launcher'
+    args '--cartridge', cartridgeArchive.get().asFile.absolutePath
+    workingDir = file('assets')
+    standardInput = System.in
+    def stagedSpritesheet = System.getenv('KONSOLE_SPRITESHEET')
+    if (stagedSpritesheet) systemProperty 'konsole.spritesheet', stagedSpritesheet
+}
+
+tasks.register('stageGameRelease') {
+    group = 'distribution'
+    description = 'Stages the runner and cartridge for standalone packaging.'
+    dependsOn tasks.named('packageGameCartridge')
+    inputs.files(runnerJar)
+    inputs.file(cartridgeArchive)
+    outputs.dir(releaseInputDirectory)
+    doLast {
+        def input = releaseInputDirectory.get().asFile
+        delete input
+        input.mkdirs()
+        def runner = runnerJar
+        copy {
+            from runner
+            into input
+            rename { 'konsole_runner.jar' }
+        }
+        copy {
+            from cartridgeArchive
+            into input
+        }
     }
 }
 
@@ -152,7 +203,7 @@ Do not move the executable away from app/ and runtime/.
 tasks.register('packageGameImage', Exec) {
     group = 'distribution'
     description = 'Creates a native game image with a private Java runtime via jpackage.'
-    dependsOn tasks.named('releaseJar')
+    dependsOn tasks.named('stageGameRelease')
     doFirst {
         delete releaseImageDirectory.get().asFile
         if (releaseJdkHome == null) {
@@ -166,12 +217,11 @@ tasks.register('packageGameImage', Exec) {
             '--name', releaseAppName,
             '--app-version', releaseAppVersion,
             '--input', releaseInputDirectory.get().asFile.absolutePath,
-            '--main-jar', 'game.jar',
+            '--main-jar', 'konsole_runner.jar',
             '--main-class', 'konsole.runner.Lwjgl3Launcher',
             '--dest', releaseImageDirectory.get().asFile.absolutePath,
-            '--add-modules', 'java.base,java.desktop,java.logging,java.xml,jdk.unsupported',
-            '--java-options', '-Dfile.encoding=UTF-8',
-            '--java-options', '-Dkonsole.gameClass=game.FakeGame'
+            '--add-modules', 'java.se,jdk.unsupported,jdk.crypto.ec,jdk.localedata,jdk.net',
+            '--java-options', '-Dfile.encoding=UTF-8'
     }
 }
 

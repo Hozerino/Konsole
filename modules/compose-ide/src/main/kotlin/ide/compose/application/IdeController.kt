@@ -486,7 +486,7 @@ class IdeController(private var project: ProjectRepository) {
         if (current.isBuilding || !current.sourceLoaded) return
         _state.value = current.copy(
             isBuilding = true,
-            status = "Building and launching…",
+            status = "Building and launching cartridge…",
             output = "",
         )
         stopRequested = false
@@ -599,6 +599,68 @@ class IdeController(private var project: ProjectRepository) {
                 reportFailure("Could not generate release", error)
             }
         }
+    }
+
+    fun exportCartridge() {
+        val current = _state.value
+        if (current.isBuilding || !current.sourceLoaded) return
+        _state.value = current.copy(
+            isBuilding = true,
+            status = "Exporting game cartridge…",
+            output = "",
+        )
+        scope.launch {
+            try {
+                if (!saveSourceFiles(current.openSourceFiles)) {
+                    _state.value = _state.value.copy(
+                        isBuilding = false,
+                        status = "Could not save game source",
+                    )
+                    return@launch
+                }
+                refreshSourceDirtyState()
+                if (!saveAssetsForRelease()) return@launch
+                runDistributionTask("packageGameCartridge", "Cartridge exported", ".kcart")
+            } catch (error: Exception) {
+                reportFailure("Could not export game cartridge", error)
+            }
+        }
+    }
+
+    private suspend fun runDistributionTask(task: String, successLabel: String, extension: String) {
+        val gradleArguments = listOf(task, "--console=plain")
+        val command = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
+            listOf("cmd.exe", "/c", "gradlew.bat") + gradleArguments
+        } else {
+            listOf("./gradlew") + gradleArguments
+        }
+        val builder = ProcessBuilder(command)
+            .directory(project.root.toFile())
+            .redirectErrorStream(true)
+        configureGradleEnvironment(builder.environment())
+        val process = builder.start()
+        process.inputStream.bufferedReader().useLines { lines ->
+            lines.forEach { appendOutput("$it\n") }
+        }
+        val exitCode = process.waitFor()
+        if (exitCode != 0) {
+            _state.value = _state.value.copy(
+                isBuilding = false,
+                status = "$successLabel failed (exit $exitCode)",
+            )
+            return
+        }
+        val outputDirectory = project.root.resolve("build/distributions")
+        val archive = Files.list(outputDirectory).use { stream ->
+            stream.filter { it.fileName.toString().endsWith(extension, ignoreCase = true) }
+                .max(Comparator.comparingLong { path -> Files.getLastModifiedTime(path).toMillis() })
+                .orElseThrow { IOException("Could not find generated $extension archive") }
+        }
+        _state.value = _state.value.copy(
+            isBuilding = false,
+            status = "$successLabel: ${archive.fileName}",
+            output = _state.value.output + "$successLabel saved to $archive\n",
+        )
     }
 
     private suspend fun generateReleaseGradle() {

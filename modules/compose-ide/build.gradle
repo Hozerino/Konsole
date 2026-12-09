@@ -44,10 +44,10 @@ tasks.configureEach {
 }
 
 // Compose registers this lazily and applies its own destination settings. Use
-// afterEvaluate so `FantasyKonsoleIDE.jar` lands in build/ide regardless.
+// afterEvaluate so `fantasy_konsole_ide.jar` lands in build/ide regardless.
 afterEvaluate {
   tasks.named("packageUberJarForCurrentOS") {
-    archiveFileName = "FantasyKonsoleIDE.jar"
+    archiveFileName = "fantasy_konsole_ide.jar"
     destinationDirectory = layout.buildDirectory.dir("ide")
     manifest {
       attributes "Main-Class": "ide.compose.IdeLauncherKt"
@@ -73,7 +73,7 @@ tasks.register("stageBundledProject", Sync) {
     into("gradle")
   }
   from(rootProject.file("modules/konsole-runner/build/install/Konsole/lib")) {
-    include "Konsole-*.jar"
+    include "konsole_runner.jar"
     into("libs")
   }
 }

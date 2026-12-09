@@ -12,8 +12,8 @@ if not exist "%JAVA_HOME%\bin\javaw.exe" (
   pause
   exit /b 1
 )
-if not exist "%ROOT%\FantasyKonsoleIDE.jar" (
-  echo Could not find FantasyKonsoleIDE.jar next to this launcher.
+if not exist "%ROOT%\fantasy_konsole_ide.jar" (
+  echo Could not find fantasy_konsole_ide.jar next to this launcher.
   pause
   exit /b 1
 )
@@ -24,7 +24,7 @@ if /I "%~1"=="--check" (
     "-Dkonsole.projectsDir=%ROOT%\Projects" ^
     "-Dkonsole.templateDir=%ROOT%\templates\project" ^
     "-Dkonsole.gradleUserHome=%GRADLE_USER_HOME%" ^
-    -jar "%ROOT%\FantasyKonsoleIDE.jar" --check
+    -jar "%ROOT%\fantasy_konsole_ide.jar" --check
   exit /b %ERRORLEVEL%
 )
 
@@ -33,6 +33,6 @@ start "" "%JAVA_HOME%\bin\javaw.exe" ^
   "-Dkonsole.projectsDir=%ROOT%\Projects" ^
   "-Dkonsole.templateDir=%ROOT%\templates\project" ^
   "-Dkonsole.gradleUserHome=%GRADLE_USER_HOME%" ^
-  -jar "%ROOT%\FantasyKonsoleIDE.jar"
+  -jar "%ROOT%\fantasy_konsole_ide.jar"
 
 endlocal

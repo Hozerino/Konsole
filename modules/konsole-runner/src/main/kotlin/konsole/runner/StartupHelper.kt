@@ -64,9 +64,9 @@ object StartupHelper {
 	 * @return whether a child JVM process was spawned or not.
 	 */
 	@JvmOverloads
-	fun startNewJvmIfRequired(inheritIO: Boolean = true): Boolean {
+	fun startNewJvmIfRequired(inheritIO: Boolean = true, args: Array<String> = emptyArray()): Boolean {
 		val osName: String = System.getProperty("os.name").lowercase()
-		if ("mac" in osName) return startNewJvm0(isMac = true, inheritIO)
+		if ("mac" in osName) return startNewJvm0(isMac = true, inheritIO, args)
 		if ("windows" in osName) {
 			// Here, we are trying to work around an issue with how LWJGL3 loads its extracted .dll files.
 			// By default, LWJGL3 extracts to the directory specified by "java.io.tmpdir": usually, the user's home.
@@ -87,7 +87,7 @@ object StartupHelper {
 			System.setProperty("user.name", prevUser)
 			return false
 		}
-		return startNewJvm0(isMac = false, inheritIO)
+		return startNewJvm0(isMac = false, inheritIO, args)
 	}
 
 	private const val MAC_JRE_ERR_MSG: String = "A Java installation could not be found. If you are distributing this app with a bundled JRE, be sure to set the '-XstartOnFirstThread' argument manually!"
@@ -103,7 +103,8 @@ object StartupHelper {
 	 * @param inheritIO whether I/O should be inherited in the child JVM process. Please note that enabling this will block the thread until the child JVM process stops executing.
 	 * @return whether a child JVM process was spawned or not.
 	 */
-	fun startNewJvm0(isMac: Boolean, inheritIO: Boolean): Boolean {
+	@JvmOverloads
+	fun startNewJvm0(isMac: Boolean, inheritIO: Boolean, args: Array<String> = emptyArray()): Boolean {
 		val processID: Long = if (isMac) LibC.getpid() else UNISTD.getpid().toLong()
 		if (!isMac) {
 			// No need to restart non-NVIDIA Linux
@@ -156,6 +157,7 @@ object StartupHelper {
 				return false
 			}
 		}
+		jvmArgs.addAll(args)
 
 		try {
 			val processBuilder = ProcessBuilder(jvmArgs)

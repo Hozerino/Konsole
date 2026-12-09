@@ -8,10 +8,11 @@ import konsole.SpriteSheet
 object SpriteSheetLoader {
     fun load(path: String, tileWidth: Int = 8, tileHeight: Int = 8): SpriteSheet {
         val stagedPath = System.getProperty("konsole.spritesheet")
-        val pixmap = if (stagedPath == null) {
-            Pixmap(Gdx.files.classpath(path))
-        } else {
-            Pixmap(Gdx.files.absolute(stagedPath))
+        val assetsDirectory = System.getProperty("konsole.assetsDir")
+        val pixmap = when {
+            stagedPath != null -> Pixmap(Gdx.files.absolute(stagedPath))
+            assetsDirectory != null -> Pixmap(Gdx.files.absolute("$assetsDirectory/$path"))
+            else -> Pixmap(Gdx.files.classpath(path))
         }
         try {
             val pixels = IntArray(pixmap.width * pixmap.height)

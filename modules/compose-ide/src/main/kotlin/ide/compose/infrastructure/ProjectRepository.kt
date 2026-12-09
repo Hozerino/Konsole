@@ -282,7 +282,7 @@ class ProjectRepository private constructor(val root: Path) {
     }
 
     companion object {
-        private const val ENGINE_LIBRARY = "Konsole-1.0.0.jar"
+        private const val ENGINE_LIBRARY = "konsole_runner.jar"
 
         fun createProject(
             projectsDirectory: Path,
