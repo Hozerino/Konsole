@@ -52,7 +52,6 @@ subprojects {
 def releaseStagingDirectory = layout.buildDirectory.dir('release/staging')
 def releaseBundleDirectory = layout.buildDirectory.dir('release/bundle')
 def releaseTemplateGradleHome = layout.buildDirectory.dir('release/template-gradle-home')
-def releaseLiteCheckDirectory = layout.buildDirectory.dir('release/lite-check')
 def releaseOutputDirectory = providers.gradleProperty('releaseOutputDirectory')
     .orElse(layout.projectDirectory.dir('release/dist').asFile.absolutePath)
 def releaseJdkPath = providers.gradleProperty('releaseJdkPath')
@@ -65,9 +64,7 @@ def releaseOffline = providers.gradleProperty('releaseOffline')
 def releaseRefreshTemplateHome = providers.gradleProperty('releaseRefreshTemplateHome')
     .map { it.toBoolean() }
     .orElse(false)
-def releaseTemplateDirectory = releaseStagingDirectory.map { it.dir('templates/fat').asFile }
-def releaseLiteTemplateDirectory = releaseStagingDirectory.map { it.dir('templates/lite').asFile }
-def releaseKotlinCompilerDirectory = releaseStagingDirectory.map { it.dir('tools/kotlinc').asFile }
+def releaseTemplateDirectory = releaseStagingDirectory.map { it.dir('templates/project').asFile }
 def releaseInstallDirectory = releaseOutputDirectory.map { new File(it, 'FantasyKonsole') }
 def releaseArchiveFileName = "FantasyKonsole-${projectVersion}-windows-x64.zip"
 def releaseArchiveFile = releaseOutputDirectory.map { new File(it, releaseArchiveFileName) }
@@ -75,11 +72,10 @@ def formatMb = { File file -> String.format(Locale.ROOT, '%.1f MB', file.length(
 
 tasks.register('stageReleaseContents', Sync) {
   group = 'distribution'
-  description = 'Stages the IDE JAR, launcher, templates, Kotlin tools, JDK, and licenses.'
+  description = 'Stages the IDE JAR, launcher, project template, JDK, and licenses.'
   dependsOn(
       ':compose-ide:packageUberJarForCurrentOS',
       ':compose-ide:stageBundledProject',
-      ':compose-ide:stageKotlinCompiler',
       ':compose-ide:test',
       ':konsole-runner:installDist',
       ':core:test',
@@ -92,14 +88,8 @@ tasks.register('stageReleaseContents', Sync) {
     include 'FantasyKonsoleIDE.jar'
   }
   from('release/launcher')
-  from(project(':compose-ide').layout.buildDirectory.dir('bundled-project/fat')) {
-    into 'templates/fat'
-  }
-  from(project(':compose-ide').layout.buildDirectory.dir('bundled-project/lite')) {
-    into 'templates/lite'
-  }
-  from(project(':compose-ide').layout.buildDirectory.dir('tools/kotlinc')) {
-    into 'tools/kotlinc'
+  from(project(':compose-ide').layout.buildDirectory.dir('bundled-project')) {
+    into 'templates/project'
   }
   from(releaseJdkPath) {
     into 'runtime/jdk'
@@ -109,7 +99,7 @@ tasks.register('stageReleaseContents', Sync) {
   }
 
   doFirst {
-    logger.quiet('[release] Staging the IDE, launcher, templates, Kotlin compiler, JDK, and licenses...')
+    logger.quiet('[release] Staging the IDE, launcher, project template, JDK, and licenses...')
     def jdkRoot = releaseJdkDirectory.get()
     def releaseMetadata = new File(jdkRoot, 'release')
     if (!new File(jdkRoot, 'bin/java.exe').isFile() || !releaseMetadata.isFile()) {
@@ -133,7 +123,7 @@ tasks.register('stageReleaseContents', Sync) {
 
 tasks.register('warmTemplateGradleHome', Exec) {
   group = 'distribution'
-  description = 'Builds the staged FAT starter project into a dedicated, pruned Gradle home for offline use.'
+  description = 'Builds the staged starter project into a dedicated, pruned Gradle home for offline use.'
   dependsOn tasks.named('stageReleaseContents')
 
   def templateHome = releaseTemplateGradleHome.get().asFile
@@ -162,9 +152,9 @@ tasks.register('warmTemplateGradleHome', Exec) {
               "Run once without -PreleaseOffline=true and with internet access to populate ${templateHome}.")
     }
     if (offline) {
-      logger.quiet('[release] Building the FAT starter project with the warm offline Gradle home...')
+      logger.quiet('[release] Building the starter project with the warm offline Gradle home...')
     } else {
-      logger.quiet('[release] Warming the FAT template Gradle home (the first run downloads Gradle and the Kotlin plugin)...')
+      logger.quiet('[release] Warming the template Gradle home (the first run downloads Gradle and the Kotlin plugin)...')
     }
   }
 
@@ -175,7 +165,7 @@ tasks.register('warmTemplateGradleHome', Exec) {
 
 tasks.register('verifyReleaseTemplate', Exec) {
   group = 'distribution'
-  description = 'Verifies the staged FAT starter project compiles with the bundled, pruned Gradle home offline.'
+  description = 'Verifies the staged starter project compiles with the bundled, pruned Gradle home offline.'
   dependsOn tasks.named('warmTemplateGradleHome')
 
   def templateHome = releaseTemplateGradleHome.get().asFile
@@ -191,44 +181,11 @@ tasks.register('verifyReleaseTemplate', Exec) {
       'compileKotlin', 'jar', '--offline', '--no-daemon', '--console=plain'
 
   doFirst {
-    logger.quiet('[release] Verifying the FAT starter project builds offline with the bundled Gradle home...')
+    logger.quiet('[release] Verifying the starter project builds offline with the bundled Gradle home...')
   }
 
   doLast {
-    logger.quiet('[release] Offline FAT template verification passed.')
-  }
-}
-
-tasks.register('verifyLiteProject', Exec) {
-  group = 'distribution'
-  description = 'Compiles the staged LITE template with the bundled JDK and Kotlin compiler.'
-  dependsOn tasks.named('stageReleaseContents')
-
-  def jdkRoot = new File(releaseStagingDirectory.get().asFile, 'runtime/jdk')
-  def liteTemplate = releaseLiteTemplateDirectory.get()
-  def compilerLib = new File(releaseKotlinCompilerDirectory.get(), 'lib')
-  def outputDirectory = releaseLiteCheckDirectory.get().asFile
-
-  doFirst {
-    project.delete(outputDirectory)
-    outputDirectory.mkdirs()
-    logger.quiet('[release] Verifying the LITE template compiles with the bundled Kotlin compiler...')
-    commandLine new File(jdkRoot, 'bin/java.exe').absolutePath,
-        '-cp', new File(compilerLib, '*').absolutePath,
-        'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler',
-        '-classpath', new File(liteTemplate, 'libs/Konsole-1.0.0.jar').absolutePath,
-        '-d', outputDirectory.absolutePath,
-        '-jvm-target', '11',
-        '-no-stdlib',
-        '-no-reflect',
-        new File(liteTemplate, 'src/main/kotlin/game/FakeGame.kt').absolutePath
-  }
-
-  doLast {
-    if (!new File(outputDirectory, 'game/FakeGame.class').isFile()) {
-      throw new GradleException('The LITE template did not produce game/FakeGame.class.')
-    }
-    logger.quiet('[release] LITE template verification passed.')
+    logger.quiet('[release] Offline template verification passed.')
   }
 }
 
@@ -245,9 +202,7 @@ tasks.register('verifyIdeLayout', Exec) {
     logger.quiet('[release] Checking the staged IDE JAR and runtime layout...')
     commandLine new File(jdkRoot, 'bin/java.exe').absolutePath,
         "-Dkonsole.installDir=${root}".toString(),
-        "-Dkonsole.fatTemplateDir=${new File(root, 'templates/fat')}".toString(),
-        "-Dkonsole.liteTemplateDir=${new File(root, 'templates/lite')}".toString(),
-        "-Dkonsole.kotlincDir=${new File(root, 'tools/kotlinc')}".toString(),
+        "-Dkonsole.templateDir=${new File(root, 'templates/project')}".toString(),
         '-jar', new File(root, 'FantasyKonsoleIDE.jar').absolutePath,
         '--check'
   }
@@ -255,23 +210,22 @@ tasks.register('verifyIdeLayout', Exec) {
 
 tasks.register('cleanVerifiedReleaseTemplate', Delete) {
   group = 'distribution'
-  description = 'Removes generated build state from the verified FAT starter project before packaging.'
+  description = 'Removes generated build state from the verified starter project before packaging.'
   dependsOn tasks.named('verifyReleaseTemplate')
   doFirst {
     logger.quiet('[release] Removing generated template build state...')
   }
   delete(
-      releaseStagingDirectory.map { it.dir('templates/fat/.gradle') },
-      releaseStagingDirectory.map { it.dir('templates/fat/.kotlin') },
-      releaseStagingDirectory.map { it.dir('templates/fat/build') }
+      releaseStagingDirectory.map { it.dir('templates/project/.gradle') },
+      releaseStagingDirectory.map { it.dir('templates/project/.kotlin') },
+      releaseStagingDirectory.map { it.dir('templates/project/build') }
   )
 }
 
 tasks.register('stageReleaseBundle', Sync) {
   group = 'distribution'
   description = 'Assembles the portable folder from staged files and the pruned offline Gradle home.'
-  dependsOn tasks.named('cleanVerifiedReleaseTemplate'), tasks.named('verifyLiteProject'),
-      tasks.named('verifyIdeLayout')
+  dependsOn tasks.named('cleanVerifiedReleaseTemplate'), tasks.named('verifyIdeLayout')
   into(releaseBundleDirectory)
 
   doFirst {
@@ -350,7 +304,6 @@ def releaseEntryTasks = [
     ':packageRelease',
     ':stageReleaseBundle',
     ':verifyIdeLayout',
-    ':verifyLiteProject',
     ':verifyReleaseTemplate',
     ':warmTemplateGradleHome',
     ':stageReleaseContents'

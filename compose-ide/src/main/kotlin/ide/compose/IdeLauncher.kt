@@ -36,9 +36,7 @@ private fun checkInstallation() {
         println("FantasyKonsole IDE layout OK")
         println("  Install     : ${paths.installDirectory}")
         println("  Projects    : ${paths.projectsDirectory}")
-        println("  FAT template: ${paths.fatTemplateDirectory}")
-        println("  LITE template: ${paths.liteTemplateDirectory}")
-        println("  Kotlin tools: ${paths.kotlinCompilerDirectory}")
+        println("  Template    : ${paths.templateDirectory}")
         println("  Java        : ${paths.javaHome}")
         paths.gradleUserHome?.let { println("  Gradle home : $it") }
         return
@@ -81,8 +79,7 @@ private fun launchIde() = application {
         if (activeController == null) {
             ProjectStartScreen(
                 projectsDirectory = paths.projectsDirectory.toString(),
-                fatTemplateDirectory = paths.fatTemplateDirectory.toString(),
-                liteTemplateDirectory = paths.liteTemplateDirectory.toString(),
+                templateDirectory = paths.templateDirectory.toString(),
                 onProjectReady = { project ->
                     controller = IdeController(project)
                 },

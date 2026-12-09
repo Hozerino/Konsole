@@ -1,11 +1,9 @@
 package ide.compose.application
 
 import ide.compose.domain.IdeScreen
-import ide.compose.domain.ProjectType
 import ide.compose.domain.SourceDocument
 import ide.compose.domain.IdeUiState
 import ide.compose.infrastructure.IdePaths
-import ide.compose.infrastructure.LiteProjectBuilder
 import ide.compose.infrastructure.ProjectRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -18,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.awt.Desktop
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Paths
@@ -145,6 +144,26 @@ class IdeController(private var project: ProjectRepository) {
         } catch (error: IllegalArgumentException) {
             reportProjectSwitchFailure(error.message ?: "The selected folder is not a valid project.")
             false
+        }
+    }
+
+    fun openProjectFolder() {
+        try {
+            if (!Desktop.isDesktopSupported()) {
+                throw IOException("This system does not support opening folders from the IDE.")
+            }
+            val desktop = Desktop.getDesktop()
+            if (!desktop.isSupported(Desktop.Action.OPEN)) {
+                throw IOException("This system does not support opening folders from the IDE.")
+            }
+            desktop.open(project.root.toFile())
+            _state.value = _state.value.copy(status = "Opened project folder")
+        } catch (error: IOException) {
+            reportOpenFolderFailure(error)
+        } catch (error: SecurityException) {
+            reportOpenFolderFailure(error)
+        } catch (error: UnsupportedOperationException) {
+            reportOpenFolderFailure(error)
         }
     }
 
@@ -381,11 +400,7 @@ class IdeController(private var project: ProjectRepository) {
                 stagedSheet = spriteSheetEditor?.let {
                     Files.createTempFile("fantasykonsole-compose-sheet-", ".png").also(it::exportTo)
                 }
-                val exitCode = if (project.projectType == ProjectType.LITE) {
-                    compileAndRunLite(stagedSheet)
-                } else {
-                    compileAndRunGradle(stagedSheet)
-                }
+                val exitCode = compileAndRunGradle(stagedSheet)
                 stagedSheet?.let(Files::deleteIfExists)
                 stagedSheet = null
                 _state.value = _state.value.copy(
@@ -419,13 +434,6 @@ class IdeController(private var project: ProjectRepository) {
                 }
             }
         }
-    }
-
-    private fun compileAndRunLite(stagedSheet: java.nio.file.Path?): Int {
-        val builder = LiteProjectBuilder(project, paths.kotlinCompilerDirectory, paths.javaHome)
-        val compileExit = builder.compile(::appendOutput) { process = it }
-        if (stopRequested || compileExit != 0) return compileExit
-        return builder.run(stagedSheet, ::appendOutput) { process = it }
     }
 
     private fun compileAndRunGradle(stagedSheet: java.nio.file.Path?): Int {
@@ -484,39 +492,11 @@ class IdeController(private var project: ProjectRepository) {
 
                 if (!saveAssetsForRelease()) return@launch
 
-                if (project.projectType == ProjectType.LITE) {
-                    generateReleaseLite()
-                } else {
-                    generateReleaseGradle()
-                }
+                generateReleaseGradle()
             } catch (error: Exception) {
                 reportFailure("Could not generate release", error)
             }
         }
-    }
-
-    private suspend fun generateReleaseLite() {
-        val builder = LiteProjectBuilder(project, paths.kotlinCompilerDirectory, paths.javaHome)
-        val compileExit = withContext(Dispatchers.IO) {
-            builder.compile(::appendOutput) { process = it }
-        }
-        if (compileExit != 0) {
-            _state.value = _state.value.copy(
-                isBuilding = false,
-                status = "Release failed (exit $compileExit)",
-            )
-            return
-        }
-        val archive = withContext(Dispatchers.IO) {
-            builder.packageRelease(::appendOutput) { process = it }
-        }
-        _state.value = _state.value.copy(
-            isBuilding = false,
-            status = "Release generated: ${archive.fileName}",
-            output = (_state.value.output +
-                "Release saved to ${archive.parent}\n" +
-                "The ZIP contains the game and its own Java runtime.\n"),
-        )
     }
 
     private suspend fun generateReleaseGradle() {
@@ -666,6 +646,15 @@ class IdeController(private var project: ProjectRepository) {
         )
     }
 
+    private fun reportOpenFolderFailure(error: Exception) {
+        val message = error.message ?: error.javaClass.simpleName
+        _state.value = _state.value.copy(
+            status = "Could not open project folder",
+            output = (_state.value.output + "Could not open project folder: $message\n")
+                .takeLast(MAX_OUTPUT_LENGTH),
+        )
+    }
+
     private fun savePaletteForBuild(): Boolean {
         return try {
             spriteSheetEditor?.savePalette()
@@ -746,20 +735,6 @@ class IdeController(private var project: ProjectRepository) {
     }
 
     private fun prepareBuild() {
-        if (project.projectType == ProjectType.LITE) {
-            scope.launch {
-                try {
-                    _state.update { it.copy(status = "Preparing project...") }
-                    LiteProjectBuilder(project, paths.kotlinCompilerDirectory, paths.javaHome)
-                        .prepare(::appendOutput)
-                    _state.update { it.copy(status = "Ready") }
-                } catch (error: Exception) {
-                    appendOutput("Project preparation failed: ${error.message}\n")
-                    _state.update { it.copy(status = "Preparation failed") }
-                }
-            }
-            return
-        }
         scope.launch {
             try {
                 _state.update { it.copy(status = "Preparing project...") }

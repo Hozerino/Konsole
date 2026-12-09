@@ -3,9 +3,9 @@
 Builds the portable FantasyKonsole IDE folder and ZIP.
 
 .DESCRIPTION
-The release bundles the runnable IDE JAR, the launcher, the FAT and LITE
-starter templates, the Kotlin compiler, the JDK, and a dedicated Gradle home
-containing only the starter project's dependencies.
+The release bundles the runnable IDE JAR, the launcher, the Gradle starter
+template, the JDK, and a dedicated Gradle home containing only the starter
+project's dependencies.
 
 The first run needs internet access to populate
 build/release/template-gradle-home. Later runs reuse that home; use -Offline

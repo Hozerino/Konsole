@@ -51,7 +51,6 @@ import ide.compose.application.IdeController
 import ide.compose.domain.IdeScreen
 import ide.compose.domain.IdeUiState
 import java.awt.Cursor
-import javax.swing.JFileChooser
 
 private val SurfaceColor = StudioTheme.Window
 private val PanelColor = StudioTheme.Panel
@@ -233,19 +232,8 @@ private fun Header(
             OutlinedButton(onClick = controller::stop, enabled = state.isBuilding) {
                 Text("Stop")
             }
-            OutlinedButton(
-                onClick = {
-                    val chooser = JFileChooser(state.projectPath).apply {
-                        fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-                        dialogTitle = "Open Konsole Project"
-                    }
-                    if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-                        chooser.selectedFile?.let { controller.switchProject(it.absolutePath) }
-                    }
-                },
-                enabled = !state.isBuilding,
-            ) {
-                Text("Open Project")
+            OutlinedButton(onClick = controller::openProjectFolder) {
+                Text("Open in Explorer")
             }
             if (wideLayout) {
                 Spacer(Modifier.weight(1f))

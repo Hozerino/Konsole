@@ -80,21 +80,11 @@ Names can be assigned later in the spritesheet palette panel. **Save**,
 **Compile & Run**, and release generation persist pending spritesheet and
 palette edits.
 
-## Project types
+## Projects
 
-A new project is created as **LITE** or **FAT**. The choice is stored in a
-`konsole.project` marker at the project root; projects created before the split
-are treated as FAT when they contain Gradle files.
-
-| | LITE | FAT |
-|---|---|---|
-| Build files | none | `build.gradle`, `settings.gradle`, Gradle wrapper |
-| Compile | bundled Kotlin compiler | `gradlew` |
-| Extra libraries | JARs in `libs/` | Gradle dependencies or JARs in `libs/` |
-| Default engine | `libs/Konsole-1.0.0.jar` | `libs/Konsole-1.0.0.jar` |
-| Generate Release | IDE builds `game.jar` and calls `jpackage` | `packageGameRelease` Gradle task |
-
-Both types share the same game layout:
+Every project is a Gradle project. New projects are copied from the staged
+Gradle starter template, and opening an existing project always requires the
+Gradle build files and wrapper.
 
 ```text
 <project>/
@@ -103,17 +93,16 @@ Both types share the same game layout:
   assets/game/sprites.png
   assets/game/konsole.properties
   libs/Konsole-1.0.0.jar
-  konsole.project          # LITE or FAT
+  build.gradle
+  settings.gradle
+  gradlew, gradlew.bat
+  gradle/wrapper/...
 ```
 
-FAT adds:
-
-```text
-build.gradle
-settings.gradle
-gradlew, gradlew.bat
-gradle/wrapper/...
-```
+The default engine and runner ship as `libs/Konsole-1.0.0.jar`. Extra
+dependencies are declared in `build.gradle`; Gradle resolves them once and
+caches them under the IDE's `runtime/gradle` folder so the portable
+installation does not duplicate dependency files per project.
 
 ## Building the portable IDE release
 
@@ -126,13 +115,10 @@ self-extracting executable and no payload extraction.
 |---|---|
 | Runnable IDE JAR | `compose-ide/build/ide/FantasyKonsoleIDE.jar` |
 | Runner fat JAR | `konsole-runner/build/install/Konsole/lib/Konsole-1.0.0.jar` |
-| FAT starter template | `compose-ide/build/bundled-project/fat/` |
-| LITE starter template | `compose-ide/build/bundled-project/lite/` |
-| Kotlin compiler | `compose-ide/build/tools/kotlinc/lib/` |
+| Starter template | `compose-ide/build/bundled-project/` |
 
-`stageBundledProject` stages both templates. `stageKotlinCompiler` copies the
-embedded Kotlin compiler and its transitive jars. The IDE JAR is produced by
-Compose's `packageUberJarForCurrentOS` with a `Main-Class` of
+`stageBundledProject` stages the Gradle starter template. The IDE JAR is
+produced by Compose's `packageUberJarForCurrentOS` with a `Main-Class` of
 `ide.compose.IdeLauncherKt`.
 
 ### Stage 2 — release staging
@@ -145,10 +131,7 @@ build/release/staging/
   FantasyKonsoleIDE.cmd
   README.txt
   templates/
-    fat/                 # complete Gradle starter project
-    lite/                # source, assets, libs, README
-  tools/
-    kotlinc/lib/         # bundled Kotlin compiler
+    project/             # complete Gradle starter project
   runtime/
     jdk/                 # full JDK 21, including jmods and jpackage
   licenses/
@@ -159,7 +142,7 @@ its `bin/jpackage` and `jmods` to build self-contained game ZIPs.
 
 ### Stage 3 — warm and verify
 
-`warmTemplateGradleHome` runs the staged FAT template with:
+`warmTemplateGradleHome` runs the staged template with:
 
 - `JAVA_HOME` = staged JDK
 - `GRADLE_USER_HOME` = `build/release/template-gradle-home`
@@ -168,12 +151,10 @@ its `bin/jpackage` and `jmods` to build self-contained game ZIPs.
 The first online run downloads and caches everything the starter project needs;
 later runs reuse the warm home. The verification chain then:
 
-- `verifyReleaseTemplate` recompiles the staged FAT template offline.
-- `verifyLiteProject` compiles the staged LITE template with the staged JDK and
-  Kotlin compiler.
+- `verifyReleaseTemplate` recompiles the staged template offline.
 - `verifyIdeLayout` runs the staged IDE JAR with `--check`.
 - `cleanVerifiedReleaseTemplate` removes generated `.gradle`, `.kotlin`, and
-  `build` state from the staged FAT template.
+  `build` state from the staged template.
 
 ### Stage 4 — bundle
 
@@ -184,9 +165,7 @@ build/release/bundle/
   FantasyKonsoleIDE.jar
   FantasyKonsoleIDE.cmd
   README.txt
-  templates/fat/
-  templates/lite/
-  tools/kotlinc/
+  templates/project/
   runtime/jdk/
   runtime/gradle/        # pruned Gradle caches and wrapper distribution
   licenses/
@@ -225,11 +204,8 @@ FantasyKonsole/
   runtime/
     jdk/
     gradle/
-  tools/
-    kotlinc/
   templates/
-    fat/
-    lite/
+    project/
   Projects/
   licenses/
   README.txt
@@ -242,8 +218,7 @@ FantasyKonsole/
 - `GRADLE_USER_HOME=<folder>\runtime\gradle`
 
 then starts `runtime\jdk\bin\javaw.exe -jar FantasyKonsoleIDE.jar` with
-`-Dkonsole.installDir`, `-Dkonsole.projectsDir`, `-Dkonsole.templateDir`,
-`-Dkonsole.liteTemplateDir`, `-Dkonsole.kotlincDir`, and
+`-Dkonsole.installDir`, `-Dkonsole.projectsDir`, `-Dkonsole.templateDir`, and
 `-Dkonsole.gradleUserHome`.
 
 The folder containing the launcher is the installation root. Moving or copying
@@ -256,34 +231,8 @@ media, or anywhere the current user cannot create files.
 
 ## Compile & Run
 
-**LITE** projects do not use Gradle. `IdeController` saves the source, palette,
-and live spritesheet, then runs:
-
-```text
-<runtime java> -cp tools/kotlinc/lib/*
-  org.jetbrains.kotlin.cli.jvm.K2JVMCompiler
-  -classpath "libs\*"
-  -d build/classes
-  -jvm-target 11
-  src/main/kotlin/game/*.kt
-```
-
-After a successful compile it launches:
-
-```text
-<runtime java> --add-exports=java.base/jdk.internal.misc=ALL-UNNAMED
-  -Dkonsole.gameClass=game.FakeGame
-  -Dkonsole.width=... -Dkonsole.height=...
-  [-Dkonsole.spritesheet=<temporary spritesheet>]
-  -cp "build/classes;assets;libs\*"
-  konsole.runner.Lwjgl3Launcher
-```
-
-The runtime Java is `java.home` from the IDE process. In the portable release
-that is `runtime/jdk`; a direct `java -jar FantasyKonsoleIDE.jar` uses the
-user's Java.
-
-**FAT** projects run in the project folder:
+`IdeController` saves the source, palette, and live spritesheet, then runs in
+the project folder:
 
 ```text
 cmd.exe /c gradlew.bat run --console=plain
@@ -299,10 +248,11 @@ The template's `run` task turns that into `-Dkonsole.spritesheet=...`, sets the
 working directory to `assets/`, and applies the game resolution from
 `assets/game/konsole.properties`.
 
-The release launcher no longer forces `-Dkonsole.offline=true`. The bundled
+The release launcher does not force `-Dkonsole.offline=true`. The bundled
 Gradle home covers the default engine jars without a network, while newly added
-FAT dependencies can download when a network is available. Set
-`-Dkonsole.offline=true` explicitly to restore the old forced-offline behavior.
+dependencies can download when a network is available. Downloads are cached in
+the portable `runtime/gradle` folder. Set `-Dkonsole.offline=true` explicitly
+to restore forced-offline behavior.
 
 The runner then:
 
@@ -313,23 +263,13 @@ The runner then:
 
 ## Generate Release
 
-Both project types save every open source file plus the live spritesheet and
-palette before packaging.
+Generate Release saves every open source file plus the live spritesheet and
+palette before packaging, then runs the template's `packageGameRelease` task.
+Gradle builds `game.jar` with the engine, assets, and resolved dependencies,
+and `jpackage` adds a private, trimmed Java runtime. The app image and
+`README.txt` are then zipped.
 
-**LITE** packages without Gradle:
-
-1. Compile the project with the bundled Kotlin compiler.
-2. Merge `build/classes`, `assets/`, and every `libs/*.jar` into
-   `build/release/input/game.jar`. Engine copies of `game/**` are excluded so
-   the project's own classes and assets win.
-3. Run `jpackage --type app-image` from `runtime/jdk` (or the user's full JDK)
-   with `game.jar` as the main JAR and a private, trimmed Java runtime.
-4. Zip the app image plus `README.txt`.
-
-**FAT** runs the template's `packageGameRelease` task, which performs the same
-steps through Gradle.
-
-Both paths produce:
+The release is written to:
 
 ```text
 <project>/release/<project>-<platform>-<arch>.zip
@@ -374,7 +314,6 @@ support:
   `libs/Konsole-1.0.0.jar` instead of the old per-dependency jars.
 
 Validation: `.\gradlew.bat build` passes, `:compose-ide:stageBundledProject`
-and `:compose-ide:stageKotlinCompiler` pass, the staged FAT template compiles
-offline against the warmed Gradle home, the LITE template compiles with the
-bundled Kotlin compiler, and the staged IDE JAR passes `--check`. A LITE
-`Generate Release` produces and packages a self-contained Windows game ZIP.
+passes, the staged template compiles offline against the warmed Gradle home,
+and the staged IDE JAR passes `--check`. `Generate Release` produces and
+packages a self-contained Windows game ZIP.

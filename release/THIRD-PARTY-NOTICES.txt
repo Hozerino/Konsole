@@ -9,9 +9,8 @@ Direct project dependencies include:
 - Kotlin and the Kotlin compiler embeddable, https://kotlinlang.org/
 - libGDX, https://libgdx.com/
 
-The starter projects keep the engine and runner fat JAR in their `libs/`
-folder. LITE projects compile with the Kotlin compiler jars under
-`tools/kotlinc`; FAT projects resolve the Kotlin Gradle plugin through the
+The starter project keeps the engine and runner fat JAR in its `libs/` folder.
+Projects build through Gradle and resolve the Kotlin Gradle plugin through the
 bundled `runtime/gradle` cache. Before publishing the IDE bundle, review the
 licenses and notices for every bundled dependency and include any required
 notices. Dependency versions are pinned in `gradle.properties` and the

@@ -4,11 +4,11 @@ This Gradle project contains your game source at
 `src/main/kotlin/game/FakeGame.kt`, and its spritesheet and palette under
 `assets/game/`. Import this folder into your external editor to edit the game.
 
-This is a **FAT** project. It uses the Gradle wrapper and includes the Konsole
-engine and desktop runner as a fat JAR in `libs/`. To add another dependency, declare
-it in `dependencies { ... }` in `build.gradle`; Gradle downloads it the first
-time and reuses it afterwards. Projects created as **LITE** skip Gradle entirely
-and compile with the IDE's bundled Kotlin compiler.
+The project uses the Gradle wrapper and includes the Konsole engine and desktop
+runner as a fat JAR in `libs/`. To add another dependency, declare it in
+`dependencies { ... }` in `build.gradle`; Gradle downloads it the first time and
+caches it in the IDE's `runtime/gradle` folder. The bundled IDE already
+contains the default engine dependencies, so a new project builds offline.
 
 The game class receives `Graphics` and `Input` through its constructor. Store
 them as properties so `initialize`, `update`, and `draw` can all use them, for

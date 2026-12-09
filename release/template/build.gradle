@@ -21,8 +21,8 @@ dependencies {
     // stay JARs; do not unpack them into the build.
     implementation fileTree(dir: 'libs', include: ['*.jar'])
 
-    // Add extra FAT-project dependencies here. Gradle resolves them on the
-    // first build; later builds reuse the downloaded jars. The bundled IDE
+    // Add extra project dependencies here. Gradle resolves them on the first
+    // build and caches them in the IDE's runtime/gradle folder. The bundled
     // cache already covers the default engine jars without a network.
     // implementation 'com.example:some-library:1.2.3'
 }

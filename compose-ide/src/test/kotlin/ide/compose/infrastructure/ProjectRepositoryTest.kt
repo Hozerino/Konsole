@@ -48,8 +48,7 @@ class ProjectRepositoryTest {
             )
 
             assertEquals(projects.resolve("Pixel Quest"), repository.root)
-            assertTrue(repository.isGradleProject)
-            assertEquals(ide.compose.domain.ProjectType.FAT, repository.projectType)
+            assertTrue(repository.isBundledProject)
             assertEquals(
                 "rootProject.name = 'Pixel Quest'\n",
                 Files.readString(repository.root.resolve("settings.gradle")),
@@ -78,45 +77,28 @@ class ProjectRepositoryTest {
     }
 
     @Test
-    fun createsLiteProjectsWithoutGradleFiles() {
-        val projects = Files.createTempDirectory("konsole-lite-projects")
-        val template = Files.createTempDirectory("konsole-lite-template")
+    fun requiresGradleFilesForBundledProjects() {
+        val root = Files.createTempDirectory("konsole-gradle-required")
         try {
-            Files.createDirectories(template.resolve("src/main/kotlin/game"))
-            Files.createDirectories(template.resolve("assets/game"))
-            Files.createDirectories(template.resolve("libs"))
-            Files.writeString(template.resolve("README.md"), "LITE\n")
-            Files.writeString(template.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
-            Files.createFile(template.resolve("libs/Konsole-1.0.0.jar"))
+            Files.createDirectories(root.resolve("src/main/kotlin/game"))
+            Files.createDirectories(root.resolve("assets/game"))
+            Files.createDirectories(root.resolve("libs"))
+            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("assets/game/sprites.png"), "png")
+            Files.writeString(root.resolve("libs/Konsole-1.0.0.jar"), "")
 
-            val repository = ProjectRepository.createProject(
-                projectsDirectory = projects,
-                projectName = "Lite Game",
-                templateDirectory = template,
-                screenWidth = 64,
-                screenHeight = 64,
-                sheetWidth = 128,
-                sheetHeight = 128,
-                palette = listOf(PaletteEntry("BLACK", 0x000000FF)),
-                projectType = ide.compose.domain.ProjectType.LITE,
+            assertEquals(
+                "Missing required Gradle file: build.gradle or build.gradle.kts",
+                ProjectRepository.validateProjectRoot(root),
             )
-
-            assertEquals(ide.compose.domain.ProjectType.LITE, repository.projectType)
-            assertFalse(repository.isGradleProject)
-            assertEquals("LITE", Files.readString(repository.root.resolve(ProjectRepository.PROJECT_TYPE_FILE)).trim())
-            assertFalse(Files.exists(repository.root.resolve("build.gradle")))
-            assertFalse(Files.exists(repository.root.resolve("settings.gradle")))
-            assertNull(ProjectRepository.validateProjectRoot(repository.root))
-            assertTrue(Files.isRegularFile(repository.spritesheetPath))
         } finally {
-            projects.toFile().deleteRecursively()
-            template.toFile().deleteRecursively()
+            root.toFile().deleteRecursively()
         }
     }
 
     @Test
-    fun infersFatForProjectsWithoutAMarkerFile() {
-        val root = Files.createTempDirectory("konsole-legacy-project")
+    fun opensBundledProjectsWithoutAMarkerFile() {
+        val root = Files.createTempDirectory("konsole-bundled-project")
         try {
             Files.writeString(root.resolve("build.gradle"), "")
             Files.writeString(root.resolve("settings.gradle"), "")
@@ -129,29 +111,7 @@ class ProjectRepositoryTest {
             Files.writeString(root.resolve("libs/Konsole-1.0.0.jar"), "")
 
             val repository = ProjectRepository.openProject(root)
-            assertEquals(ide.compose.domain.ProjectType.FAT, repository.projectType)
-            assertTrue(repository.isGradleProject)
-        } finally {
-            root.toFile().deleteRecursively()
-        }
-    }
-
-    @Test
-    fun liteProjectsDoNotRequireGradleToValidate() {
-        val root = Files.createTempDirectory("konsole-lite-validation")
-        try {
-            Files.createDirectories(root.resolve("src/main/kotlin/game"))
-            Files.createDirectories(root.resolve("assets/game"))
-            Files.createDirectories(root.resolve("libs"))
-            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
-            Files.writeString(root.resolve("assets/game/sprites.png"), "png")
-            Files.writeString(root.resolve("libs/Konsole-1.0.0.jar"), "")
-            Files.writeString(root.resolve(ProjectRepository.PROJECT_TYPE_FILE), "LITE\n")
-
-            assertNull(ProjectRepository.validateProjectRoot(root))
-            val repository = ProjectRepository.openProject(root)
-            assertEquals(ide.compose.domain.ProjectType.LITE, repository.projectType)
-            assertFalse(repository.isGradleProject)
+            assertTrue(repository.isBundledProject)
         } finally {
             root.toFile().deleteRecursively()
         }
@@ -227,7 +187,7 @@ class ProjectRepositoryTest {
             Files.writeString(root.resolve("libs/Konsole-1.0.0.jar"), "")
 
             assertNull(ProjectRepository.validateProjectRoot(root))
-            assertTrue(ProjectRepository.openProject(root).isGradleProject)
+            assertTrue(ProjectRepository.openProject(root).isBundledProject)
 
             Files.delete(root.resolve("assets/game/sprites.png"))
             assertEquals(
@@ -259,7 +219,6 @@ class ProjectRepositoryTest {
 
             assertNull(ProjectRepository.validateProjectRoot(root))
             assertTrue(ProjectRepository.openProject(root).isRepositoryProject)
-            assertNull(ProjectRepository.openProject(root).projectType)
 
             Files.delete(root.resolve("build.gradle"))
             assertEquals(
@@ -406,7 +365,6 @@ class ProjectRepositoryTest {
 
             val repository = ProjectRepository.fromRoot(root)
             assertTrue(repository.isRepositoryProject)
-            assertNull(repository.projectType)
             assertEquals(
                 listOf("core/src/main/kotlin/game/FakeGame.kt"),
                 repository.sourceFiles(),

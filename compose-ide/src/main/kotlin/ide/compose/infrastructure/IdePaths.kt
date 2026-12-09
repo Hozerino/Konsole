@@ -13,9 +13,7 @@ import java.nio.file.Paths
  * FantasyKonsoleIDE.jar
  * runtime/jdk
  * runtime/gradle
- * tools/kotlinc
- * templates/fat
- * templates/lite
+ * templates/project
  * Projects
  * ```
  *
@@ -26,9 +24,7 @@ import java.nio.file.Paths
 data class IdePaths(
     val installDirectory: Path,
     val projectsDirectory: Path,
-    val fatTemplateDirectory: Path,
-    val liteTemplateDirectory: Path,
-    val kotlinCompilerDirectory: Path,
+    val templateDirectory: Path,
     val gradleUserHome: Path?,
     val javaHome: Path,
 ) {
@@ -36,28 +32,14 @@ data class IdePaths(
         if (!Files.isDirectory(installDirectory)) {
             add("Install folder does not exist: $installDirectory")
         }
-        if (!Files.isRegularFile(fatTemplateDirectory.resolve("build.gradle"))) {
-            add("FAT template is missing build.gradle: $fatTemplateDirectory")
+        if (!Files.isRegularFile(templateDirectory.resolve("build.gradle"))) {
+            add("Project template is missing build.gradle: $templateDirectory")
         }
-        if (!Files.isRegularFile(fatTemplateDirectory.resolve("src/main/kotlin/game/FakeGame.kt"))) {
-            add("FAT template is missing src/main/kotlin/game/FakeGame.kt: $fatTemplateDirectory")
+        if (!Files.isRegularFile(templateDirectory.resolve("src/main/kotlin/game/FakeGame.kt"))) {
+            add("Project template is missing src/main/kotlin/game/FakeGame.kt: $templateDirectory")
         }
-        if (!Files.isRegularFile(fatTemplateDirectory.resolve("libs/Konsole-1.0.0.jar"))) {
-            add("FAT template is missing libs/Konsole-1.0.0.jar: $fatTemplateDirectory")
-        }
-        if (!Files.isRegularFile(liteTemplateDirectory.resolve("src/main/kotlin/game/FakeGame.kt"))) {
-            add("LITE template is missing src/main/kotlin/game/FakeGame.kt: $liteTemplateDirectory")
-        }
-        if (!Files.isRegularFile(liteTemplateDirectory.resolve("libs/Konsole-1.0.0.jar"))) {
-            add("LITE template is missing libs/Konsole-1.0.0.jar: $liteTemplateDirectory")
-        }
-        val kotlinCompilerLib = kotlinCompilerDirectory.resolve("lib")
-        if (!Files.isDirectory(kotlinCompilerLib) ||
-            Files.list(kotlinCompilerLib).use { stream ->
-                stream.noneMatch { it.fileName.toString().startsWith("kotlin-compiler-embeddable") }
-            }
-        ) {
-            add("Kotlin compiler is missing from $kotlinCompilerLib")
+        if (!Files.isRegularFile(templateDirectory.resolve("libs/Konsole-1.0.0.jar"))) {
+            add("Project template is missing libs/Konsole-1.0.0.jar: $templateDirectory")
         }
         if (!Files.isRegularFile(javaExecutable(javaHome))) {
             add("Java runtime executable is missing: ${javaExecutable(javaHome)}")
@@ -66,9 +48,6 @@ data class IdePaths(
 
     companion object {
         private const val TEMPLATE_PROPERTY = "konsole.templateDir"
-        private const val FAT_TEMPLATE_PROPERTY = "konsole.fatTemplateDir"
-        private const val LITE_TEMPLATE_PROPERTY = "konsole.liteTemplateDir"
-        private const val KOTLINC_PROPERTY = "konsole.kotlincDir"
         private const val PROJECTS_PROPERTY = "konsole.projectsDir"
         private const val GRADLE_HOME_PROPERTY = "konsole.gradleUserHome"
         private const val INSTALL_DIR_PROPERTY = "konsole.installDir"
@@ -79,14 +58,7 @@ data class IdePaths(
                 installDirectory = installDirectory,
                 projectsDirectory = property(PROJECTS_PROPERTY)?.toPath()
                     ?: installDirectory.resolve("Projects"),
-                fatTemplateDirectory = resolveFatTemplate(installDirectory),
-                liteTemplateDirectory = resolveLiteTemplate(installDirectory),
-                kotlinCompilerDirectory = property(KOTLINC_PROPERTY)?.toPath()
-                    ?: firstExistingDirectory(
-                        installDirectory.resolve("tools/kotlinc"),
-                        installDirectory.resolve("compose-ide/build/tools/kotlinc"),
-                    )
-                    ?: installDirectory.resolve("tools/kotlinc"),
+                templateDirectory = resolveTemplate(installDirectory),
                 gradleUserHome = property(GRADLE_HOME_PROPERTY)?.toPath()
                     ?: installDirectory.resolve("runtime/gradle")
                         .takeIf(Files::isDirectory),
@@ -137,22 +109,12 @@ data class IdePaths(
             return null
         }
 
-        private fun resolveFatTemplate(installDirectory: Path): Path {
-            property(FAT_TEMPLATE_PROPERTY)?.let { return Paths.get(it).toAbsolutePath().normalize() }
-            // konsole.templateDir predates the LITE/FAT split and still means FAT.
+        private fun resolveTemplate(installDirectory: Path): Path {
             property(TEMPLATE_PROPERTY)?.let { return Paths.get(it).toAbsolutePath().normalize() }
             return firstExistingDirectory(
-                installDirectory.resolve("templates/fat"),
-                installDirectory.resolve("compose-ide/build/bundled-project/fat"),
-            ) ?: installDirectory.resolve("templates/fat")
-        }
-
-        private fun resolveLiteTemplate(installDirectory: Path): Path {
-            property(LITE_TEMPLATE_PROPERTY)?.let { return Paths.get(it).toAbsolutePath().normalize() }
-            return firstExistingDirectory(
-                installDirectory.resolve("templates/lite"),
-                installDirectory.resolve("compose-ide/build/bundled-project/lite"),
-            ) ?: installDirectory.resolve("templates/lite")
+                installDirectory.resolve("templates/project"),
+                installDirectory.resolve("compose-ide/build/bundled-project"),
+            ) ?: installDirectory.resolve("templates/project")
         }
 
         private fun firstExistingDirectory(vararg candidates: Path): Path? =

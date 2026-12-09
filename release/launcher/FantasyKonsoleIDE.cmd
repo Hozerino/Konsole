@@ -22,9 +22,7 @@ if /I "%~1"=="--check" (
   "%JAVA_HOME%\bin\java.exe" ^
     "-Dkonsole.installDir=%ROOT%" ^
     "-Dkonsole.projectsDir=%ROOT%\Projects" ^
-    "-Dkonsole.templateDir=%ROOT%\templates\fat" ^
-    "-Dkonsole.liteTemplateDir=%ROOT%\templates\lite" ^
-    "-Dkonsole.kotlincDir=%ROOT%\tools\kotlinc" ^
+    "-Dkonsole.templateDir=%ROOT%\templates\project" ^
     "-Dkonsole.gradleUserHome=%GRADLE_USER_HOME%" ^
     -jar "%ROOT%\FantasyKonsoleIDE.jar" --check
   exit /b %ERRORLEVEL%
@@ -33,9 +31,7 @@ if /I "%~1"=="--check" (
 start "" "%JAVA_HOME%\bin\javaw.exe" ^
   "-Dkonsole.installDir=%ROOT%" ^
   "-Dkonsole.projectsDir=%ROOT%\Projects" ^
-  "-Dkonsole.templateDir=%ROOT%\templates\fat" ^
-  "-Dkonsole.liteTemplateDir=%ROOT%\templates\lite" ^
-  "-Dkonsole.kotlincDir=%ROOT%\tools\kotlinc" ^
+  "-Dkonsole.templateDir=%ROOT%\templates\project" ^
   "-Dkonsole.gradleUserHome=%GRADLE_USER_HOME%" ^
   -jar "%ROOT%\FantasyKonsoleIDE.jar"
 
