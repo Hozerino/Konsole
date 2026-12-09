@@ -1,5 +1,8 @@
 package ide.compose
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -11,6 +14,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import ide.compose.application.IdeController
 import ide.compose.domain.ApiDocumentation
 import ide.compose.infrastructure.IdePaths
@@ -51,6 +61,7 @@ private fun launchIde() = application {
     var controller by remember { mutableStateOf<IdeController?>(null) }
     var closePromptVisible by remember { mutableStateOf(false) }
     var savingBeforeClose by remember { mutableStateOf(false) }
+    var uiZoom by remember { mutableStateOf(1f) }
     val scope = rememberCoroutineScope()
 
     fun closeApplication() {
@@ -78,39 +89,71 @@ private fun launchIde() = application {
                 ApiDocumentation.warmUp()
             }
         }
-        val activeController = controller
-        if (activeController == null) {
-            ProjectStartScreen(
-                projectsDirectory = paths.projectsDirectory.toString(),
-                templateDirectory = paths.templateDirectory.toString(),
-                onProjectReady = { project ->
-                    controller = IdeController(project)
-                },
-            )
-        } else {
-            IdeWindow(
-                controller = activeController,
-                closePromptVisible = closePromptVisible,
-                savingBeforeClose = savingBeforeClose,
-                onSaveAndClose = {
-                    if (!savingBeforeClose) {
-                        savingBeforeClose = true
-                        scope.launch {
-                            val saved = activeController.saveSpritesheetBeforeClosing()
-                            savingBeforeClose = false
-                            if (saved) {
-                                closePromptVisible = false
-                                closeApplication()
+        val density = LocalDensity.current
+        Box(
+            Modifier.fillMaxSize().pointerInput(uiZoom) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.type == PointerEventType.Scroll &&
+                            event.keyboardModifiers.isCtrlPressed
+                        ) {
+                            val scroll = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
+                            if (scroll != 0f) {
+                                uiZoom = (uiZoom + if (scroll < 0f) ZOOM_STEP else -ZOOM_STEP)
+                                    .coerceIn(MIN_ZOOM, MAX_ZOOM)
+                                event.changes.forEach { it.consume() }
                             }
                         }
                     }
-                },
-                onDiscardAndClose = {
-                    closePromptVisible = false
-                    closeApplication()
-                },
-                onCancelClose = { closePromptVisible = false },
-            )
+                }
+            },
+        ) {
+            CompositionLocalProvider(
+                LocalDensity provides Density(
+                    density.density * uiZoom,
+                    density.fontScale,
+                ),
+            ) {
+                val activeController = controller
+                if (activeController == null) {
+                    ProjectStartScreen(
+                        projectsDirectory = paths.projectsDirectory.toString(),
+                        templateDirectory = paths.templateDirectory.toString(),
+                        onProjectReady = { project ->
+                            controller = IdeController(project)
+                        },
+                    )
+                } else {
+                    IdeWindow(
+                        controller = activeController,
+                        closePromptVisible = closePromptVisible,
+                        savingBeforeClose = savingBeforeClose,
+                        onSaveAndClose = {
+                            if (!savingBeforeClose) {
+                                savingBeforeClose = true
+                                scope.launch {
+                                    val saved = activeController.saveSpritesheetBeforeClosing()
+                                    savingBeforeClose = false
+                                    if (saved) {
+                                        closePromptVisible = false
+                                        closeApplication()
+                                    }
+                                }
+                            }
+                        },
+                        onDiscardAndClose = {
+                            closePromptVisible = false
+                            closeApplication()
+                        },
+                        onCancelClose = { closePromptVisible = false },
+                    )
+                }
+            }
         }
     }
 }
+
+private const val MIN_ZOOM = 0.75f
+private const val MAX_ZOOM = 1.5f
+private const val ZOOM_STEP = 0.05f

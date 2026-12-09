@@ -53,6 +53,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.areAnyPressed
+import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -370,7 +371,7 @@ private fun SpriteCanvas(
                                 canvasSize.height.toFloat(),
                             )
                             PointerEventType.Exit -> editor.hoverAt(null, null, 0f, 0f)
-                            PointerEventType.Scroll -> {
+                            PointerEventType.Scroll -> if (!event.keyboardModifiers.isCtrlPressed) {
                                 val direction = if (change.scrollDelta.y > 0f) -1 else 1
                                 editor.zoomAt(
                                     change.position.x,

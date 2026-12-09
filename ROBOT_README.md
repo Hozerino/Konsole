@@ -328,6 +328,9 @@ selection tools; palette editing; wheel zoom; space or middle-button panning;
 and Ctrl+Z/Y, Ctrl+X/C/V, Delete, and Escape shortcuts. **Save** persists its
 PNG and palette, while **Compile & Run** stages the current in-memory sheet
 without requiring an asset save.
+Use **Ctrl+mouse wheel** anywhere in the IDE to scale the full interface from
+75% to 150%; plain wheel scrolling over the spritesheet continues to zoom its
+canvas.
 
 **Compile & Run** runs `gradlew runCartridge` in the project folder. Gradle
 packages the current game as a temporary `.kcart` and the runner opens it. The Gradle home
