@@ -38,6 +38,7 @@ class ProjectRepository private constructor(val root: Path) {
     } else {
         root.resolve("core/src/main/resources/game/palette.txt")
     }
+    val propertiesPath: Path = spritesheetPath.parent.resolve("konsole.properties")
     private val sourceDirectory: Path = sourcePath.parent
 
     fun sourceFiles(): List<String> = Files.walk(sourceDirectory).use { paths ->
@@ -75,48 +76,78 @@ class ProjectRepository private constructor(val root: Path) {
     }
 
     fun projectTree(): List<ide.compose.domain.ProjectTreeNode> {
+        if (!Files.isDirectory(sourceDirectory, LinkOption.NOFOLLOW_LINKS) ||
+            hasSymlinkFromRoot(sourceDirectory)
+        ) {
+            return emptyList()
+        }
         val tree = TreeBranch("", "", true)
-        val configurationFiles = buildList {
-            add("build.gradle")
-            add("build.gradle.kts")
-            add("settings.gradle")
-            add("settings.gradle.kts")
-            add("gradle.properties")
-            add("README.md")
-        }
-        configurationFiles.forEach { name ->
-            val file = root.resolve(name)
-            if (!hasSymlinkFromRoot(file) && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-                addTreePath(tree, file)
-            }
-        }
-        val allowedRoots = buildList {
-            add(sourceDirectory)
-            add(spritesheetPath.parent)
-            if (isBundledProject) add(root.resolve("libs"))
-        }
-        allowedRoots.forEach { allowedRoot ->
-            if (Files.isDirectory(allowedRoot, LinkOption.NOFOLLOW_LINKS) &&
-                allowedRoot.startsWith(root) &&
-                !hasSymlinkFromRoot(allowedRoot)
-            ) {
-                Files.walk(allowedRoot).use { paths ->
-                    paths.filter { path ->
-                        path != allowedRoot &&
-                            !hasSymlinkFromRoot(path) &&
-                            (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) ||
-                                Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) &&
-                                (!isBundledProject || allowedRoot != root.resolve("libs") ||
-                                    path.fileName.toString().endsWith(".jar")) &&
-                                (allowedRoot != sourceDirectory || path.fileName.toString().endsWith(".kt")))
-                    }.forEach { addTreePath(tree, it) }
-                }
-                addTreePath(tree, allowedRoot)
-            }
+        Files.walk(sourceDirectory).use { paths ->
+            paths.filter { path ->
+                path != sourceDirectory &&
+                    !hasSymlinkFromRoot(path) &&
+                    (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) ||
+                        Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) &&
+                        path.fileName.toString().endsWith(".kt"))
+            }.forEach { addTreePath(tree, it, sourceDirectory) }
         }
         return tree.children.values
             .sortedWith(compareBy<TreeBranch> { !it.isDirectory }.thenBy { it.name.lowercase() })
             .map(TreeBranch::toNode)
+    }
+
+    /**
+     * The only project files exposed to the user: the game code tree plus the
+     * spritesheet, palette, and game configuration. Gradle, wrapper, and
+     * dependency files stay hidden.
+     */
+    fun projectAssets(): List<ide.compose.domain.ProjectAsset> = buildList {
+        add(ide.compose.domain.ProjectAsset("sprites.png", toProjectRelativePath(spritesheetPath), ide.compose.domain.ProjectAssetKind.SPRITESHEET))
+        add(ide.compose.domain.ProjectAsset("palette.txt", toProjectRelativePath(palettePath), ide.compose.domain.ProjectAssetKind.PALETTE))
+        add(ide.compose.domain.ProjectAsset("konsole.properties", toProjectRelativePath(propertiesPath), ide.compose.domain.ProjectAssetKind.PROPERTIES))
+    }.filter { asset ->
+        Files.isRegularFile(root.resolve(asset.path), LinkOption.NOFOLLOW_LINKS) &&
+            !hasSymlinkFromRoot(root.resolve(asset.path))
+    }
+
+    fun readSettings(): ide.compose.domain.ProjectSettings {
+        val defaults = ide.compose.domain.ProjectSettings()
+        if (!Files.isRegularFile(propertiesPath, LinkOption.NOFOLLOW_LINKS) ||
+            hasSymlinkFromRoot(propertiesPath)
+        ) {
+            return defaults
+        }
+        val properties = Properties()
+        Files.newInputStream(propertiesPath).use(properties::load)
+        return ide.compose.domain.ProjectSettings(
+            screenWidth = properties.getProperty("screen.width")
+                ?.toIntOrNull()
+                ?.takeIf { it in 16..2048 }
+                ?: defaults.screenWidth,
+            screenHeight = properties.getProperty("screen.height")
+                ?.toIntOrNull()
+                ?.takeIf { it in 16..2048 }
+                ?: defaults.screenHeight,
+        )
+    }
+
+    fun saveSettings(settings: ide.compose.domain.ProjectSettings) {
+        require(settings.screenWidth in 16..2048 && settings.screenHeight in 16..2048) {
+            "Game resolution dimensions must be between 16 and 2048 pixels."
+        }
+        require(!hasSymlinkFromRoot(propertiesPath)) {
+            "The project configuration cannot be a symbolic link."
+        }
+        val properties = Properties()
+        if (Files.isRegularFile(propertiesPath, LinkOption.NOFOLLOW_LINKS)) {
+            Files.newInputStream(propertiesPath).use(properties::load)
+        }
+        properties.setProperty("screen.width", settings.screenWidth.toString())
+        properties.setProperty("screen.height", settings.screenHeight.toString())
+        Files.createDirectories(propertiesPath.parent)
+        Files.newOutputStream(propertiesPath).use {
+            properties.store(it, "Konsole game configuration")
+        }
     }
 
     private fun resolveSourcePath(projectRelativePath: String): Path {
@@ -209,10 +240,10 @@ class ProjectRepository private constructor(val root: Path) {
     private fun toProjectRelativePath(path: Path): String =
         root.relativize(path).toString().replace('\\', '/')
 
-    private fun addTreePath(tree: TreeBranch, path: Path) {
-        val relative = root.relativize(path.normalize())
+    private fun addTreePath(tree: TreeBranch, path: Path, base: Path = root) {
+        val relative = base.relativize(path.normalize())
         var current = tree
-        var currentPath = root
+        var currentPath = base
         relative.forEachIndexed { index, segment ->
             currentPath = currentPath.resolve(segment)
             val name = segment.toString()

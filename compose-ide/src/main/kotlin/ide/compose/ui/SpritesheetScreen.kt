@@ -23,13 +23,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollbarAdapter
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +58,7 @@ import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,8 +77,7 @@ fun SpritesheetScreen(editor: SpriteSheetEditorModel?, error: String?) {
         Box(
             Modifier.fillMaxSize()
                 .clipToBounds()
-                .background(StudioTheme.Panel, RoundedCornerShape(8.dp))
-                .border(1.dp, StudioTheme.Border, RoundedCornerShape(8.dp))
+                .background(StudioTheme.EditorBackground)
                 .padding(20.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -95,8 +90,7 @@ fun SpritesheetScreen(editor: SpriteSheetEditorModel?, error: String?) {
     var canvasSize by remember(editor) { mutableStateOf(IntSize.Zero) }
     BoxWithConstraints(
         Modifier.fillMaxSize()
-            .background(StudioTheme.Panel, RoundedCornerShape(8.dp))
-            .border(1.dp, StudioTheme.Border, RoundedCornerShape(8.dp))
+            .background(StudioTheme.EditorBackground)
             .padding(8.dp),
     ) {
         val narrow = maxWidth < 720.dp
@@ -138,10 +132,11 @@ private fun EditorTools(
     onFit: () -> Unit,
 ) {
     Row(
-        modifier.background(StudioTheme.InputBackground, RoundedCornerShape(6.dp))
+        modifier.background(StudioTheme.Panel)
+            .border(1.dp, StudioTheme.Border)
             .horizontalScroll(rememberScrollState())
-            .padding(5.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+            .padding(horizontal = 6.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SpriteTool.entries.forEach { tool ->
@@ -149,61 +144,57 @@ private fun EditorTools(
             val interactionSource = remember { MutableInteractionSource() }
             val hovered by interactionSource.collectIsHoveredAsState()
             Box {
-                OutlinedButton(
+                StudioIconButton(
                     onClick = { editor.selectTool(tool) },
-                    modifier = Modifier.size(40.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                    interactionSource = interactionSource,
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = if (selected) StudioTheme.Selection else Color.Transparent,
-                        contentColor = if (selected) StudioTheme.TextBright else StudioTheme.Text,
-                    ),
-                ) {
-                    SpriteToolIcon(tool, selected)
+                    selected = selected,
+                    size = 30.dp,
+                ) { color ->
+                    SpriteToolIcon(tool, color)
                 }
                 if (hovered) {
                     Popup(
                         alignment = Alignment.TopCenter,
                         offset = with(LocalDensity.current) {
-                            IntOffset(0, 40.dp.roundToPx())
+                            IntOffset(0, 32.dp.roundToPx())
                         },
                         properties = PopupProperties(focusable = false),
                     ) {
-                    Surface(
-                        color = StudioTheme.PanelRaised,
-                        contentColor = StudioTheme.TextBright,
-                        shape = RoundedCornerShape(5.dp),
-                        shadowElevation = 4.dp,
-                    ) {
-                        Text(
-                            tool.label,
-                            Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                            fontSize = 12.sp,
-                        )
-                    }
+                        Box(
+                            Modifier.background(StudioTheme.PanelRaised)
+                                .border(1.dp, StudioTheme.BorderStrong)
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                        ) {
+                            Text(tool.label, color = StudioTheme.TextBright, fontSize = 10.sp)
+                        }
                     }
                 }
             }
         }
-        OutlinedButton(onClick = onFit) { Text("Fit") }
-        Text("Zoom ${state.zoom}×", color = StudioTheme.Text, fontSize = 12.sp)
+        Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(16.dp).background(StudioTheme.Border))
+        StudioButton("Fit", onClick = onFit, compact = true)
+        Text(
+            "ZOOM ${state.zoom}×",
+            color = StudioTheme.TextMuted,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 9.sp,
+        )
         Text(
             if (state.hoverX == null || state.hoverY == null) {
-                "Pixel: —  Tile: —"
+                "PIXEL —  TILE —"
             } else {
-                "Pixel: ${state.hoverX}, ${state.hoverY}  Tile: ${state.hoverX / 8}, ${state.hoverY / 8}"
+                "PIXEL ${state.hoverX}, ${state.hoverY}  TILE ${state.hoverX / 8}, ${state.hoverY / 8}"
             },
-            color = StudioTheme.TextMuted,
-            fontSize = 11.sp,
+            color = StudioTheme.TextFaint,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 9.sp,
             maxLines = 1,
         )
     }
 }
 
 @Composable
-private fun SpriteToolIcon(tool: SpriteTool, selected: Boolean) {
-    val color = if (selected) StudioTheme.TextBright else StudioTheme.Text
-    Canvas(Modifier.size(20.dp)) {
+private fun SpriteToolIcon(tool: SpriteTool, color: Color) {
+    Canvas(Modifier.size(16.dp)) {
         val stroke = 1.8.dp.toPx()
         val start = Offset(size.width * 0.22f, size.height * 0.78f)
         val end = Offset(size.width * 0.76f, size.height * 0.24f)
@@ -293,8 +284,8 @@ private fun SpriteCanvas(
 
     Canvas(
         modifier.clipToBounds()
-            .background(StudioTheme.EditorBackground, RoundedCornerShape(6.dp))
-            .border(1.dp, StudioTheme.Border, RoundedCornerShape(6.dp))
+            .background(StudioTheme.EditorBackground)
+            .border(1.dp, StudioTheme.Border)
             .focusRequester(focusRequester)
             .onFocusChanged { if (!it.isFocused) spacePressed = false }
             .onPreviewKeyEvent { event ->
@@ -499,8 +490,8 @@ private fun PalettePanel(
 
     val scrollState = rememberScrollState()
     Box(
-        modifier.background(StudioTheme.EditorBackground, RoundedCornerShape(6.dp))
-            .border(1.dp, StudioTheme.Border, RoundedCornerShape(6.dp)),
+        modifier.background(StudioTheme.EditorBackground)
+            .border(1.dp, StudioTheme.Border),
     ) {
         Column(
             Modifier.fillMaxSize()
@@ -533,9 +524,10 @@ private fun PalettePanel(
             )
             Text(
                 "Wheel: zoom\nSpace/middle drag: pan\nCtrl+Z/Y: undo/redo\nCtrl+X/C/V: cut/copy/paste\nDelete: clear selection\nEsc: cancel paste",
-                color = StudioTheme.TextMuted,
-                fontSize = 9.sp,
-                lineHeight = 13.sp,
+                color = StudioTheme.TextFaint,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 8.sp,
+                lineHeight = 12.sp,
             )
         }
         VerticalScrollbar(
@@ -544,8 +536,8 @@ private fun PalettePanel(
                 .padding(vertical = 4.dp, horizontal = 2.dp),
             style = androidx.compose.foundation.ScrollbarStyle(
                 minimalHeight = 28.dp,
-                thickness = 7.dp,
-                shape = RoundedCornerShape(4.dp),
+                thickness = 6.dp,
+                shape = androidx.compose.ui.graphics.RectangleShape,
                 hoverDurationMillis = 250,
                 unhoverColor = StudioTheme.Border.copy(alpha = 0.55f),
                 hoverColor = StudioTheme.Accent.copy(alpha = 0.8f),

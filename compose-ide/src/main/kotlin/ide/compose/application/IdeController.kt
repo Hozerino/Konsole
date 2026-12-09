@@ -3,6 +3,7 @@ package ide.compose.application
 import ide.compose.domain.IdeScreen
 import ide.compose.domain.SourceDocument
 import ide.compose.domain.IdeUiState
+import ide.compose.domain.ProjectSettings
 import ide.compose.infrastructure.IdePaths
 import ide.compose.infrastructure.ProjectRepository
 import kotlinx.coroutines.CancellationException
@@ -66,6 +67,8 @@ class IdeController(private var project: ProjectRepository) {
                 openSourceFiles = listOf(SourceDocument(initialPath, source)),
                 activeSourceFile = initialPath,
                 projectTree = project.projectTree(),
+                projectAssets = project.projectAssets(),
+                projectSettings = project.readSettings(),
                 status = "Editing ${project.sourcePath.fileName}",
                 output = "Ready. Save your code, then click Compile & Run.\n",
             )
@@ -90,6 +93,27 @@ class IdeController(private var project: ProjectRepository) {
 
     fun selectScreen(screen: IdeScreen) {
         _state.value = _state.value.copy(screen = screen)
+    }
+
+    fun saveProjectSettings(width: Int, height: Int): Boolean {
+        return try {
+            val settings = ProjectSettings(width, height)
+            project.saveSettings(settings)
+            _state.value = _state.value.copy(
+                projectSettings = settings,
+                status = "Updated game resolution to ${width}x$height",
+            )
+            true
+        } catch (error: IOException) {
+            reportFailure("Could not save project properties", error)
+            false
+        } catch (error: SecurityException) {
+            reportFailure("Could not save project properties", error)
+            false
+        } catch (error: IllegalArgumentException) {
+            reportFailure("Could not save project properties", error)
+            false
+        }
     }
 
     fun switchProject(projectPath: String): Boolean {
@@ -124,6 +148,8 @@ class IdeController(private var project: ProjectRepository) {
                 openSourceFiles = listOf(SourceDocument(initialPath, source)),
                 activeSourceFile = initialPath,
                 projectTree = newTree,
+                projectAssets = newProject.projectAssets(),
+                projectSettings = newProject.readSettings(),
                 externalEditorEnabled = false,
                 projectPath = newProject.root.toString(),
                 sourcePath = newProject.sourcePath.toString(),

@@ -4,12 +4,14 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,14 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,16 +28,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -71,7 +61,6 @@ internal data class PaletteEditorItem(
 internal data class PaletteEditorStyle(
     val tile: Color,
     val tileRaised: Color,
-    val input: Color,
     val border: Color,
     val text: Color,
     val muted: Color,
@@ -85,21 +74,19 @@ internal data class PaletteEditorStyle(
 internal val StudioPaletteStyle = PaletteEditorStyle(
     tile = StudioTheme.EditorBackground,
     tileRaised = StudioTheme.PanelRaised,
-    input = StudioTheme.InputBackground,
     border = StudioTheme.Border,
     text = StudioTheme.Text,
     muted = StudioTheme.TextMuted,
     accent = StudioTheme.Accent,
-    onAccent = Color(0xFF241A10),
+    onAccent = StudioTheme.AccentText,
     selection = StudioTheme.Selection,
     error = StudioTheme.Error,
     success = StudioTheme.Success,
 )
 
 /**
- * A palette editor that teaches the alias model while staying efficient:
- * swatches show every color at a glance, and the selected color gets one
- * focused form for naming, recoloring, and removal.
+ * Palette editor that teaches the alias model while staying dense: swatches
+ * show every color at a glance, and the selected color gets one form.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -122,9 +109,9 @@ internal fun PaletteEditor(
     compact: Boolean = false,
 ) {
     val selected = items.firstOrNull { it.key == selectedKey }
-    val tileWidth: Dp = if (compact) 86.dp else 108.dp
+    val tileWidth: Dp = if (compact) 84.dp else 104.dp
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(9.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -135,44 +122,40 @@ internal fun PaletteEditor(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    title,
-                    color = style.accent,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
+                    title.uppercase(),
+                    color = style.muted,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.9.sp,
                 )
-                Box(
-                    Modifier.background(style.tileRaised, RoundedCornerShape(20.dp))
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                ) {
-                    Text("${items.count { it.editable }}", color = style.muted, fontSize = 9.sp)
-                }
+                Text(
+                    items.count { it.editable }.toString().padStart(2, '0'),
+                    color = style.accent,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                )
             }
-            Button(
+            StudioButton(
+                "+ $addLabel",
                 onClick = {
                     pickRgbaColor(selected?.color ?: OPAQUE_WHITE)?.let(onAddColor)
                 },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = style.accent,
-                    contentColor = style.onAccent,
-                ),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                modifier = Modifier.height(30.dp),
-            ) {
-                Text("+ $addLabel", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-            }
+                compact = true,
+                variant = StudioButtonVariant.Secondary,
+            )
         }
 
-        Text(subtitle, color = style.muted, fontSize = 11.sp, lineHeight = 15.sp)
+        Text(subtitle, color = style.muted, fontSize = 10.sp, lineHeight = 15.sp)
 
         if (items.isEmpty()) {
             Box(
                 Modifier.fillMaxWidth()
-                    .background(style.tile, RoundedCornerShape(6.dp))
-                    .border(1.dp, style.border, RoundedCornerShape(6.dp))
+                    .background(style.tile)
+                    .border(1.dp, style.border)
                     .padding(horizontal = 12.dp, vertical = 18.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(emptyMessage, color = style.muted, fontSize = 11.sp)
+                Text(emptyMessage, color = style.muted, fontSize = 10.sp)
             }
         } else {
             FlowRow(
@@ -216,15 +199,11 @@ internal fun PaletteEditor(
         if (!status.isNullOrBlank()) {
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.Top,
             ) {
-                Box(
-                    Modifier.padding(top = 4.dp)
-                        .size(6.dp)
-                        .background(style.accent, RoundedCornerShape(50)),
-                )
-                Text(status, color = style.muted, fontSize = 10.sp, lineHeight = 14.sp)
+                Box(Modifier.padding(top = 5.dp).size(4.dp).background(style.accent))
+                Text(status, color = style.muted, fontSize = 9.sp, lineHeight = 13.sp)
             }
         }
     }
@@ -239,41 +218,45 @@ private fun PaletteTile(
     compact: Boolean,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(7.dp)
+    val interaction = remember(item.key) { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
     Column(
         Modifier.width(width)
-            .clip(shape)
             .background(
-                if (selected) style.selection.copy(alpha = 0.20f) else style.tile,
-                shape,
+                when {
+                    selected -> style.selection.copy(alpha = 0.30f)
+                    hovered -> style.tileRaised
+                    else -> style.tile
+                },
             )
-            .border(
-                width = if (selected) 2.dp else 1.dp,
-                color = if (selected) style.accent else style.border,
-                shape = shape,
+            .border(1.dp, if (selected) style.accent else style.border)
+            .hoverable(interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
             )
-            .clickable(onClick = onClick)
-            .padding(6.dp),
+            .padding(5.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Box {
             PaletteColorSwatch(
                 color = item.color,
                 style = style,
-                modifier = Modifier.fillMaxWidth().height(if (compact) 26.dp else 30.dp),
-                shape = RoundedCornerShape(4.dp),
+                modifier = Modifier.fillMaxWidth().height(if (compact) 24.dp else 28.dp),
             )
             if (selected) {
-                SelectedBadge(
-                    style = style,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(3.dp),
+                Box(
+                    Modifier.align(Alignment.TopStart)
+                        .size(5.dp)
+                        .background(style.accent),
                 )
             }
         }
         Text(
             item.alias.ifBlank { if (item.editable) "Unnamed" else "Eraser" },
             color = if (item.alias.isBlank() && item.editable) style.error else style.text,
-            fontSize = 10.sp,
+            fontSize = 9.sp,
             fontWeight = if (item.alias.isBlank()) FontWeight.Normal else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -282,8 +265,8 @@ private fun PaletteTile(
             Text(
                 "#" + PaletteFormat.hex(item.color).take(6),
                 color = style.muted,
-                fontSize = 9.sp,
                 fontFamily = FontFamily.Monospace,
+                fontSize = 8.sp,
                 maxLines = 1,
             )
         }
@@ -301,13 +284,12 @@ private fun PaletteColorDetails(
     onChangeColor: ((String, Int) -> Unit)?,
     onRemove: ((String) -> Unit)?,
 ) {
-    val shape = RoundedCornerShape(7.dp)
     Column(
         Modifier.fillMaxWidth()
-            .background(style.tile, shape)
-            .border(1.dp, style.border, shape)
+            .background(style.tile)
+            .border(1.dp, style.border)
             .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         Row(
             Modifier.fillMaxWidth(),
@@ -317,14 +299,13 @@ private fun PaletteColorDetails(
             PaletteColorSwatch(
                 color = item.color,
                 style = style,
-                modifier = Modifier.size(40.dp),
-                shape = RoundedCornerShape(6.dp),
+                modifier = Modifier.size(34.dp),
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     item.alias.ifBlank { if (item.editable) "Unnamed color" else "Eraser" },
                     color = if (item.alias.isBlank() && item.editable) style.error else style.text,
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -333,18 +314,18 @@ private fun PaletteColorDetails(
                     Text(
                         "#" + PaletteFormat.hex(item.color),
                         color = style.muted,
-                        fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
+                        fontSize = 9.sp,
                     )
                 }
                 item.usage?.let { usage ->
-                    Text(usage, color = style.muted, fontSize = 10.sp, lineHeight = 13.sp)
+                    Text(usage, color = style.muted, fontSize = 9.sp, lineHeight = 13.sp)
                 }
                 if (sameColorAliases.isNotEmpty()) {
                     Text(
                         "Same value as ${sameColorAliases.joinToString()}.",
                         color = style.muted,
-                        fontSize = 10.sp,
+                        fontSize = 9.sp,
                         lineHeight = 13.sp,
                     )
                 }
@@ -353,10 +334,10 @@ private fun PaletteColorDetails(
 
         if (!item.editable) {
             Text(
-                "The eraser clears pixels back to transparent. It is always available and cannot be renamed.",
+                "The eraser clears pixels back to transparent. It cannot be renamed.",
                 color = style.muted,
-                fontSize = 10.sp,
-                lineHeight = 14.sp,
+                fontSize = 9.sp,
+                lineHeight = 13.sp,
             )
             return@Column
         }
@@ -366,36 +347,25 @@ private fun PaletteColorDetails(
         val validationError = paletteAliasIssue(trimmed, takenAliases, allowEmptyAliases)
         val canApply = validationError == null && trimmed != item.alias
         val supportingMessage = validationError ?: when {
-            canApply -> "Press Enter or choose Rename to apply this name."
+            canApply -> "Press Enter or Rename to apply this name."
             trimmed.isEmpty() -> "Optional. Name this color before using it in code."
             else -> "This is how the color appears in code."
         }
 
-        OutlinedTextField(
+        StudioTextField(
             value = aliasDraft,
             onValueChange = { aliasDraft = it },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("Code name", fontSize = 10.sp) },
-            singleLine = true,
+            label = "Code name",
+            placeholder = "BLUE",
             isError = validationError != null,
-            textStyle = TextStyle(fontSize = 12.sp),
-            supportingText = {
-                Text(
-                    supportingMessage,
-                    color = when {
-                        validationError != null -> style.error
-                        canApply -> style.success
-                        else -> style.muted
-                    },
-                    fontSize = 10.sp,
-                    maxLines = 2,
-                )
+            supportingText = supportingMessage,
+            supportingColor = when {
+                validationError != null -> style.error
+                canApply -> style.success
+                else -> style.muted
             },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(
-                onDone = { if (canApply) onRename(item.key, trimmed) },
-            ),
-            colors = paletteFieldColors(style),
+            onDone = { if (canApply) onRename(item.key, trimmed) },
         )
 
         Row(
@@ -403,49 +373,36 @@ private fun PaletteColorDetails(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Button(
+            StudioButton(
+                if (item.alias.isBlank()) "Name color" else "Rename",
                 onClick = { onRename(item.key, trimmed) },
                 enabled = canApply,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = style.accent,
-                    contentColor = style.onAccent,
-                ),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                modifier = Modifier.height(30.dp),
-            ) {
-                Text(if (item.alias.isBlank()) "Name color" else "Rename", fontSize = 10.sp)
-            }
+                variant = StudioButtonVariant.Primary,
+                compact = true,
+            )
             if (onChangeColor != null) {
-                OutlinedButton(
+                StudioButton(
+                    "Change…",
                     onClick = {
                         pickRgbaColor(item.color)?.let { color -> onChangeColor(item.key, color) }
                     },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = style.accent),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier.height(30.dp),
-                ) {
-                    Text("Change…", fontSize = 10.sp)
-                }
+                    compact = true,
+                )
             }
             if (onRemove != null) {
                 Spacer(Modifier.weight(1f))
-                OutlinedButton(
+                StudioButton(
+                    "Remove",
                     onClick = { onRemove(item.key) },
                     enabled = item.removable,
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = style.error,
-                        disabledContentColor = style.muted,
-                    ),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier.height(30.dp),
-                ) {
-                    Text("Remove", fontSize = 10.sp)
-                }
+                    variant = StudioButtonVariant.Danger,
+                    compact = true,
+                )
             }
         }
 
         if (onRemove != null && !item.removable && item.removeHint != null) {
-            Text(item.removeHint, color = style.muted, fontSize = 10.sp, lineHeight = 14.sp)
+            Text(item.removeHint, color = style.muted, fontSize = 9.sp, lineHeight = 13.sp)
         }
     }
 }
@@ -455,14 +412,13 @@ private fun PaletteColorSwatch(
     color: Int,
     style: PaletteEditorStyle,
     modifier: Modifier,
-    shape: Shape,
 ) {
-    Box(modifier.clip(shape)) {
+    Box(modifier.clipToBounds().border(1.dp, style.border)) {
         if ((color and 0xff) < 0xff) {
             Canvas(Modifier.fillMaxSize()) {
                 val cell = 6.dp.toPx()
-                val first = Color(0xFF50565E)
-                val second = Color(0xFF393E45)
+                val first = Color(0xFF2B3037)
+                val second = Color(0xFF20242A)
                 var y = 0f
                 var row = 0
                 while (y < size.height) {
@@ -485,46 +441,6 @@ private fun PaletteColorSwatch(
         Box(Modifier.fillMaxSize().background(rgbaToComposeColor(color)))
     }
 }
-
-@Composable
-private fun SelectedBadge(style: PaletteEditorStyle, modifier: Modifier) {
-    Canvas(modifier.size(16.dp)) {
-        drawCircle(style.accent)
-        val stroke = 1.7.dp.toPx()
-        drawLine(
-            color = style.onAccent,
-            start = Offset(size.width * 0.28f, size.height * 0.53f),
-            end = Offset(size.width * 0.44f, size.height * 0.68f),
-            strokeWidth = stroke,
-            cap = StrokeCap.Round,
-        )
-        drawLine(
-            color = style.onAccent,
-            start = Offset(size.width * 0.44f, size.height * 0.68f),
-            end = Offset(size.width * 0.74f, size.height * 0.34f),
-            strokeWidth = stroke,
-            cap = StrokeCap.Round,
-        )
-    }
-}
-
-@Composable
-internal fun paletteFieldColors(style: PaletteEditorStyle) = OutlinedTextFieldDefaults.colors(
-    focusedTextColor = style.text,
-    unfocusedTextColor = style.text,
-    focusedContainerColor = style.input,
-    unfocusedContainerColor = style.input,
-    focusedBorderColor = style.accent,
-    unfocusedBorderColor = style.border,
-    focusedLabelColor = style.accent,
-    unfocusedLabelColor = style.muted,
-    cursorColor = style.accent,
-    errorBorderColor = style.error,
-    errorLabelColor = style.error,
-    errorSupportingTextColor = style.error,
-    focusedSupportingTextColor = style.muted,
-    unfocusedSupportingTextColor = style.muted,
-)
 
 /** Converts an RGBA8888 palette value into a Compose color. */
 internal fun rgbaToComposeColor(value: Int): Color = Color(

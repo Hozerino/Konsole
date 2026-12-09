@@ -68,8 +68,11 @@ private fun launchIde() = application {
             }
         },
         state = rememberWindowState(size = DpSize(1280.dp, 900.dp)),
-        title = "Konsole IDE — Compose",
+        title = "Konsole IDE",
     ) {
+        LaunchedEffect(Unit) {
+            window.minimumSize = java.awt.Dimension(1024, 680)
+        }
         LaunchedEffect(Unit) {
             withContext(Dispatchers.Default) {
                 ApiDocumentation.warmUp()

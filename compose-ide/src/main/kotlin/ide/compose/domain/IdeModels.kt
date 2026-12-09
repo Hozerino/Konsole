@@ -20,6 +20,8 @@ data class IdeUiState(
     val openSourceFiles: List<SourceDocument> = emptyList(),
     val activeSourceFile: String = "",
     val projectTree: List<ProjectTreeNode> = emptyList(),
+    val projectAssets: List<ProjectAsset> = emptyList(),
+    val projectSettings: ProjectSettings = ProjectSettings(),
     val externalEditorEnabled: Boolean = false,
     val projectPath: String = "",
     val sourcePath: String = "",
@@ -50,4 +52,23 @@ data class ProjectTreeNode(
     val path: String,
     val isDirectory: Boolean,
     val children: List<ProjectTreeNode> = emptyList(),
+)
+
+enum class ProjectAssetKind {
+    SPRITESHEET,
+    PALETTE,
+    PROPERTIES,
+}
+
+/** A user-facing project file that is exposed in the IDE's project panel. */
+data class ProjectAsset(
+    val name: String,
+    val path: String,
+    val kind: ProjectAssetKind,
+)
+
+/** Editable values stored in the project's game configuration file. */
+data class ProjectSettings(
+    val screenWidth: Int = 64,
+    val screenHeight: Int = 64,
 )

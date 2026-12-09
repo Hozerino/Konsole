@@ -277,11 +277,15 @@ class ProjectRepositoryTest {
             val treePaths = repository.projectTree().flatMap(::flattenTreePaths)
             assertTrue("src/main/kotlin/game/entities/Player.kt" in treePaths)
             assertTrue("src/main/kotlin/game/World.kt" in treePaths)
-            assertTrue("assets/game/sprites.png" in treePaths)
-            assertTrue("libs/konsole.jar" in treePaths)
+            assertFalse("assets/game/sprites.png" in treePaths)
+            assertFalse("libs/konsole.jar" in treePaths)
             assertFalse("libs/notes.txt" in treePaths)
             assertFalse("Outside.kt" in treePaths)
             assertFalse("src/main/resources/Secret.kt" in treePaths)
+            assertEquals(
+                listOf("assets/game/sprites.png"),
+                repository.projectAssets().map { it.path },
+            )
         } finally {
             root.toFile().deleteRecursively()
         }
@@ -370,8 +374,45 @@ class ProjectRepositoryTest {
                 repository.sourceFiles(),
             )
             val treePaths = repository.projectTree().flatMap(::flattenTreePaths)
-            assertTrue("core/src/main/resources/game/sprites.png" in treePaths)
-            assertTrue("core/src/main/resources/game/palette.txt" in treePaths)
+            assertEquals(listOf("core/src/main/kotlin/game/FakeGame.kt"), treePaths)
+            val assetPaths = repository.projectAssets().map { it.path }
+            assertTrue("core/src/main/resources/game/sprites.png" in assetPaths)
+            assertTrue("core/src/main/resources/game/palette.txt" in assetPaths)
+            assertFalse("core/src/main/resources/game/sprites.png" in treePaths)
+            assertFalse("core/src/main/resources/game/palette.txt" in treePaths)
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun readsAndWritesProjectSettings() {
+        val root = Files.createTempDirectory("konsole-project-settings")
+        try {
+            val gameAssets = root.resolve("assets/game")
+            Files.createDirectories(root.resolve("src/main/kotlin/game"))
+            Files.createDirectories(gameAssets)
+            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(gameAssets.resolve("sprites.png"), "")
+            Files.writeString(
+                gameAssets.resolve("konsole.properties"),
+                "screen.width=320\nscreen.height=180\nversion=1.0.0\n",
+            )
+
+            val repository = ProjectRepository.fromRoot(root)
+            assertEquals(
+                ide.compose.domain.ProjectSettings(screenWidth = 320, screenHeight = 180),
+                repository.readSettings(),
+            )
+
+            repository.saveSettings(
+                ide.compose.domain.ProjectSettings(screenWidth = 160, screenHeight = 144),
+            )
+            val properties = Properties()
+            Files.newInputStream(gameAssets.resolve("konsole.properties")).use(properties::load)
+            assertEquals("160", properties.getProperty("screen.width"))
+            assertEquals("144", properties.getProperty("screen.height"))
+            assertEquals("1.0.0", properties.getProperty("version"))
         } finally {
             root.toFile().deleteRecursively()
         }

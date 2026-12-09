@@ -3,10 +3,15 @@ package ide.compose.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -18,33 +23,24 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Button
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
@@ -63,6 +59,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -76,9 +73,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.roundToInt
 import ide.compose.domain.IdeUiState
+import ide.compose.domain.ProjectAsset
+import ide.compose.domain.ProjectAssetKind
 import ide.compose.domain.ProjectTreeNode
+import kotlin.math.roundToInt
 
 private val EditorBackground = StudioTheme.EditorBackground
 private val EditorText = StudioTheme.Text
@@ -92,6 +91,8 @@ fun CodeScreen(
     onSourceFileCreate: (String) -> Boolean,
     onSourceEntryRename: (String, String) -> Boolean,
     onSourceEntryDelete: (String) -> Boolean,
+    onAssetOpen: (ProjectAssetKind) -> Unit,
+    onProjectSettingsSave: (Int, Int) -> Boolean,
     paletteAliases: List<String> = emptyList(),
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -103,286 +104,586 @@ fun CodeScreen(
     var renameTarget by remember { mutableStateOf<ProjectTreeNode?>(null) }
     var renameValue by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<ProjectTreeNode?>(null) }
-    var expandedPaths by remember(state.sourceFiles) {
-        mutableStateOf(
-            state.sourceFiles.firstOrNull()?.let { path ->
-                path.split('/').dropLast(1).runningFold("") { parent, segment ->
-                    if (parent.isEmpty()) segment else "$parent/$segment"
-                }.drop(1).toSet()
-            }.orEmpty(),
-        )
+    var expandedPaths by remember(state.projectTree) {
+        mutableStateOf(expandedAncestors(state.projectTree, state.activeSourceFile))
     }
 
-    Column(
-        Modifier.fillMaxSize()
-            .background(EditorBackground, RoundedCornerShape(8.dp))
-            .border(1.dp, StudioTheme.Border, RoundedCornerShape(8.dp))
-            .padding(10.dp),
-    ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                if (state.sourceDirty) "${state.sourcePath}  •" else state.sourcePath,
-                Modifier.weight(1f),
-                color = StudioTheme.TextMuted,
-                fontSize = 11.sp,
-            )
-            Row(
-                Modifier.padding(start = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(
-                    checked = state.externalEditorEnabled,
-                    onCheckedChange = onExternalEditorChange,
+    LaunchedEffect(state.activeSourceFile, state.projectTree) {
+        val ancestors = expandedAncestors(state.projectTree, state.activeSourceFile)
+        if (ancestors.isNotEmpty()) {
+            expandedPaths = expandedPaths + ancestors
+        }
+    }
+
+    var settingsOpen by remember { mutableStateOf(false) }
+    var settingsWidth by remember { mutableStateOf("") }
+    var settingsHeight by remember { mutableStateOf("") }
+    var settingsError by remember { mutableStateOf<String?>(null) }
+
+    fun openAsset(asset: ProjectAsset) {
+        when (asset.kind) {
+            ProjectAssetKind.PROPERTIES -> {
+                settingsWidth = state.projectSettings.screenWidth.toString()
+                settingsHeight = state.projectSettings.screenHeight.toString()
+                settingsError = null
+                settingsOpen = true
+            }
+            else -> onAssetOpen(asset.kind)
+        }
+    }
+
+    fun applySettings() {
+        val width = settingsWidth.trim().toIntOrNull()
+        val height = settingsHeight.trim().toIntOrNull()
+        if (width == null || height == null) {
+            settingsError = "Enter whole numbers for both dimensions."
+            return
+        }
+        if (width !in 16..2048 || height !in 16..2048) {
+            settingsError = "Dimensions must be between 16 and 2048 pixels."
+            return
+        }
+        settingsError = null
+        if (onProjectSettingsSave(width, height)) {
+            settingsOpen = false
+        }
+    }
+
+    Row(Modifier.fillMaxSize().background(EditorBackground)) {
+        ProjectPanel(
+            state = state,
+            expandedPaths = expandedPaths,
+            gameSourceDirectory = gameSourceDirectory,
+            onToggle = { path ->
+                expandedPaths = if (path in expandedPaths) {
+                    expandedPaths - path
+                } else {
+                    expandedPaths + path
+                }
+            },
+            onSelect = onSourceFileSelect,
+            onCreate = { showCreateDialog = true },
+            onRename = { node ->
+                renameTarget = node
+                renameValue = node.name
+            },
+            onDelete = { node -> deleteTarget = node },
+            onAssetOpen = ::openAsset,
+            modifier = Modifier.width(208.dp).fillMaxHeight(),
+        )
+        Box(Modifier.width(1.dp).fillMaxHeight().background(StudioTheme.Border))
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            EditorInfoBar(state, onExternalEditorChange)
+            when {
+                state.externalEditorEnabled -> ExternalEditorPanel(state.projectPath)
+                state.sourceLoaded -> EditorWorkspace(
+                    state = state,
+                    onSourceChange = onSourceChange,
+                    onSourceFileSelect = onSourceFileSelect,
+                    paletteAliases = paletteAliases,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
-                Text(
-                    "External editor",
-                    Modifier.clickable { onExternalEditorChange(!state.externalEditorEnabled) },
-                    color = StudioTheme.Text,
-                    fontSize = 12.sp,
-                )
+                else -> SelectionContainer {
+                    Text(
+                        state.output,
+                        Modifier.padding(14.dp),
+                        color = EditorText,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                    )
+                }
             }
         }
-        androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 8.dp))
-        if (state.externalEditorEnabled) {
-            val clipboardManager = LocalClipboardManager.current
-            Box(
-                Modifier.fillMaxSize()
-                    .background(StudioTheme.Panel, RoundedCornerShape(6.dp))
-                    .padding(20.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    SelectionContainer {
-                        Text(
-                            "External editor activated, import project from ${state.projectPath} or disable 'external editor' checkbox",
-                            color = StudioTheme.Text,
-                            fontSize = 14.sp,
-                            lineHeight = 21.sp,
-                        )
-                    }
-                    Button(
-                        onClick = {
-                            clipboardManager.setText(AnnotatedString(state.projectPath))
-                        },
-                    ) {
-                        Text("Copy path")
-                    }
-                }
-            }
-        } else if (state.sourceLoaded) {
-            Row(Modifier.fillMaxSize()) {
-                Column(
-                    Modifier.width(190.dp).fillMaxHeight()
-                        .background(StudioTheme.Panel, RoundedCornerShape(6.dp))
-                        .padding(6.dp),
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(bottom = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "PROJECT",
-                            Modifier.weight(1f),
-                            color = StudioTheme.TextMuted,
-                            fontSize = 10.sp,
-                        )
-                        Text(
-                            "+",
-                            Modifier.clickable { showCreateDialog = true }
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                            color = StudioTheme.Accent,
-                            fontSize = 18.sp,
-                        )
-                    }
-                    Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                    ) {
-                        state.projectTree.forEach { node ->
-                            ProjectTreeItem(
-                                node = node,
-                                depth = 0,
-                                expandedPaths = expandedPaths,
-                                gameSourceDirectory = gameSourceDirectory,
-                                onToggle = { path ->
-                                    expandedPaths = if (path in expandedPaths) {
-                                        expandedPaths - path
-                                    } else {
-                                        expandedPaths + path
-                                    }
-                                },
-                                onSelect = onSourceFileSelect,
-                                onRename = { node ->
-                                    renameTarget = node
-                                    renameValue = node.name
-                                },
-                                onDelete = { node -> deleteTarget = node },
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f).fillMaxHeight()) {
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        state.openSourceFiles.forEach { document ->
-                            val selected = document.path == state.activeSourceFile
-                            Text(
-                                document.path.substringAfterLast('/') +
-                                    if (document.isDirty) " •" else "",
-                                Modifier.background(
-                                    if (selected) StudioTheme.Selection else StudioTheme.Panel,
-                                    RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp),
-                                ).clickable { onSourceFileSelect(document.path) }
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                                color = if (selected) StudioTheme.TextBright else StudioTheme.Text,
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(5.dp))
-                    key(state.activeSourceFile) {
-                        SourceEditor(
-                            state.source,
-                            onSourceChange,
-                            Modifier.weight(1f).fillMaxWidth(),
-                            paletteAliases,
-                        )
-                    }
-                }
-            }
-        } else {
-            SelectionContainer {
-                Text(state.output, color = EditorText, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
-            }
+    }
+
+    fun createFile() {
+        if (newFileName.isBlank()) return
+        val fileName = if (newFileName.endsWith(".kt")) newFileName else "$newFileName.kt"
+        if (onSourceFileCreate(fileName)) {
+            showCreateDialog = false
+            newFileName = ""
         }
     }
 
     if (showCreateDialog) {
-        AlertDialog(
+        StudioDialog(
+            title = "Create Kotlin file",
             onDismissRequest = {
                 showCreateDialog = false
                 newFileName = ""
             },
-            title = { Text("Create Kotlin file") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Created directly in the game package.", fontSize = 12.sp)
-                    OutlinedTextField(
-                        value = newFileName,
-                        onValueChange = { newFileName = it },
-                        label = { Text("Kotlin filename") },
-                        placeholder = { Text("Player.kt") },
-                        singleLine = true,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val fileName = if (newFileName.endsWith(".kt")) newFileName else "$newFileName.kt"
-                        if (onSourceFileCreate(fileName)) {
-                            showCreateDialog = false
-                            newFileName = ""
-                        }
-                    },
-                    enabled = newFileName.isNotBlank(),
-                ) {
-                    Text("Create")
-                }
-            },
-            dismissButton = {
-                TextButton(
+            actions = {
+                StudioButton(
+                    "Cancel",
                     onClick = {
                         showCreateDialog = false
                         newFileName = ""
                     },
-                ) {
-                    Text("Cancel")
-                }
+                    variant = StudioButtonVariant.Ghost,
+                )
+                StudioButton(
+                    "Create",
+                    onClick = { createFile() },
+                    enabled = newFileName.isNotBlank(),
+                    variant = StudioButtonVariant.Primary,
+                )
             },
-        )
+        ) {
+            Text(
+                "The file is created directly in the game package.",
+                color = StudioTheme.TextMuted,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+            )
+            StudioTextField(
+                value = newFileName,
+                onValueChange = { newFileName = it },
+                label = "Kotlin filename",
+                placeholder = "Player.kt",
+                onDone = { createFile() },
+            )
+        }
     }
 
     renameTarget?.let { node ->
-        AlertDialog(
+        fun applyRename() {
+            val newName = if (!node.isDirectory && !renameValue.endsWith(".kt")) {
+                "$renameValue.kt"
+            } else {
+                renameValue
+            }
+            if (renameValue.isNotBlank() && onSourceEntryRename(node.path, newName)) {
+                renameTarget = null
+                renameValue = ""
+            }
+        }
+        StudioDialog(
+            title = if (node.isDirectory) "Rename folder" else "Rename Kotlin file",
             onDismissRequest = {
                 renameTarget = null
                 renameValue = ""
             },
-            title = { Text(if (node.isDirectory) "Rename folder" else "Rename Kotlin file") },
-            text = {
-                OutlinedTextField(
-                    value = renameValue,
-                    onValueChange = { renameValue = it },
-                    label = { Text("New name") },
-                    singleLine = true,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val newName = if (!node.isDirectory && !renameValue.endsWith(".kt")) {
-                            "$renameValue.kt"
-                        } else {
-                            renameValue
-                        }
-                        if (onSourceEntryRename(node.path, newName)) {
-                            renameTarget = null
-                            renameValue = ""
-                        }
-                    },
-                    enabled = renameValue.isNotBlank() && renameValue != node.name,
-                ) {
-                    Text("Rename")
-                }
-            },
-            dismissButton = {
-                TextButton(
+            actions = {
+                StudioButton(
+                    "Cancel",
                     onClick = {
                         renameTarget = null
                         renameValue = ""
                     },
-                ) {
-                    Text("Cancel")
-                }
+                    variant = StudioButtonVariant.Ghost,
+                )
+                StudioButton(
+                    "Rename",
+                    onClick = { applyRename() },
+                    enabled = renameValue.isNotBlank() && renameValue != node.name,
+                    variant = StudioButtonVariant.Primary,
+                )
             },
-        )
+        ) {
+            StudioTextField(
+                value = renameValue,
+                onValueChange = { renameValue = it },
+                label = "New name",
+                onDone = { applyRename() },
+            )
+        }
     }
 
     deleteTarget?.let { node ->
-        AlertDialog(
+        StudioDialog(
+            title = if (node.isDirectory) "Delete folder?" else "Delete file?",
             onDismissRequest = { deleteTarget = null },
-            title = { Text(if (node.isDirectory) "Delete folder?" else "Delete file?") },
-            text = {
-                Text(
-                    if (node.isDirectory) {
-                        "Delete '${node.name}' and everything inside it? This cannot be undone."
-                    } else {
-                        "Delete '${node.name}'? This cannot be undone."
-                    },
+            actions = {
+                StudioButton(
+                    "Cancel",
+                    onClick = { deleteTarget = null },
+                    variant = StudioButtonVariant.Ghost,
                 )
-            },
-            confirmButton = {
-                TextButton(
+                StudioButton(
+                    "Delete",
                     onClick = {
                         if (onSourceEntryDelete(node.path)) deleteTarget = null
                     },
-                ) {
-                    Text("Delete", color = StudioTheme.Error)
-                }
+                    variant = StudioButtonVariant.Danger,
+                )
             },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
-                    Text("Cancel")
-                }
+        ) {
+            Text(
+                if (node.isDirectory) {
+                    "Delete '${node.name}' and everything inside it? This cannot be undone."
+                } else {
+                    "Delete '${node.name}'? This cannot be undone."
+                },
+                color = StudioTheme.Text,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+            )
+        }
+    }
+
+    if (settingsOpen) {
+        StudioDialog(
+            title = "Project properties",
+            onDismissRequest = { settingsOpen = false },
+            actions = {
+                StudioButton(
+                    "Cancel",
+                    onClick = { settingsOpen = false },
+                    variant = StudioButtonVariant.Ghost,
+                )
+                StudioButton(
+                    "Save",
+                    onClick = { applySettings() },
+                    enabled = settingsWidth.isNotBlank() && settingsHeight.isNotBlank(),
+                    variant = StudioButtonVariant.Primary,
+                )
             },
+        ) {
+            Text(
+                "Game resolution written to assets/game/konsole.properties.",
+                color = StudioTheme.TextMuted,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StudioTextField(
+                    value = settingsWidth,
+                    onValueChange = {
+                        settingsWidth = it.filter(Char::isDigit)
+                        settingsError = null
+                    },
+                    modifier = Modifier.weight(1f),
+                    label = "Width",
+                    monospace = true,
+                    isError = settingsError != null,
+                )
+                StudioTextField(
+                    value = settingsHeight,
+                    onValueChange = {
+                        settingsHeight = it.filter(Char::isDigit)
+                        settingsError = null
+                    },
+                    modifier = Modifier.weight(1f),
+                    label = "Height",
+                    monospace = true,
+                    isError = settingsError != null,
+                    onDone = { applySettings() },
+                )
+            }
+            settingsError?.let { message ->
+                Text(message, color = StudioTheme.Error, fontSize = 10.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProjectPanel(
+    state: IdeUiState,
+    expandedPaths: Set<String>,
+    gameSourceDirectory: String,
+    onToggle: (String) -> Unit,
+    onSelect: (String) -> Unit,
+    onCreate: () -> Unit,
+    onRename: (ProjectTreeNode) -> Unit,
+    onDelete: (ProjectTreeNode) -> Unit,
+    onAssetOpen: (ProjectAsset) -> Unit,
+    modifier: Modifier,
+) {
+    Column(modifier.background(StudioTheme.Panel)) {
+        Row(
+            Modifier.fillMaxWidth()
+                .height(StudioMetric.SectionHeader)
+                .bottomRule()
+                .padding(start = 10.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "PROJECT",
+                Modifier.weight(1f),
+                color = StudioTheme.TextMuted,
+                fontSize = 9.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                letterSpacing = 0.9.sp,
+            )
+            StudioIconButton(onClick = onCreate, size = 20.dp) { color ->
+                StudioGlyph(StudioGlyphKind.Plus, color, Modifier.size(9.dp))
+            }
+        }
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 8.dp),
+        ) {
+            ProjectSectionLabel("Game code", Modifier.padding(start = 10.dp, end = 8.dp, top = 9.dp, bottom = 4.dp))
+            if (state.projectTree.isEmpty()) {
+                ProjectEmptyRow("No game code yet")
+            } else {
+                state.projectTree.forEach { node ->
+                    ProjectTreeItem(
+                        node = node,
+                        depth = 0,
+                        selectedPath = state.activeSourceFile,
+                        expandedPaths = expandedPaths,
+                        gameSourceDirectory = gameSourceDirectory,
+                        onToggle = onToggle,
+                        onSelect = onSelect,
+                        onRename = onRename,
+                        onDelete = onDelete,
+                    )
+                }
+            }
+
+            ProjectSectionLabel(
+                "Assets",
+                Modifier.padding(start = 10.dp, end = 8.dp, top = 14.dp, bottom = 4.dp),
+            )
+            if (state.projectAssets.isEmpty()) {
+                ProjectEmptyRow("No asset files")
+            } else {
+                state.projectAssets.forEach { asset ->
+                    ProjectAssetItem(asset = asset, onOpen = { onAssetOpen(asset) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProjectSectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text.uppercase(),
+        modifier,
+        color = StudioTheme.TextFaint,
+        fontSize = 9.sp,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+        letterSpacing = 0.9.sp,
+    )
+}
+
+@Composable
+private fun ProjectEmptyRow(text: String) {
+    Text(
+        text,
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 2.dp, bottom = 2.dp),
+        color = StudioTheme.TextFaint,
+        fontSize = 10.sp,
+    )
+}
+
+private fun expandedAncestors(nodes: List<ProjectTreeNode>, targetPath: String): Set<String> {
+    if (targetPath.isBlank()) return emptySet()
+    val ancestors = linkedSetOf<String>()
+    fun visit(node: ProjectTreeNode, trail: List<String>): Boolean {
+        if (!node.isDirectory) return node.path == targetPath
+        val nextTrail = trail + node.path
+        if (node.children.any { visit(it, nextTrail) }) {
+            ancestors.addAll(nextTrail)
+            return true
+        }
+        return false
+    }
+    nodes.forEach { visit(it, emptyList()) }
+    return ancestors
+}
+
+@Composable
+private fun ProjectAssetItem(asset: ProjectAsset, onOpen: () -> Unit) {
+    val interaction = remember(asset.path) { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Row(
+        Modifier.fillMaxWidth()
+            .height(StudioMetric.Row)
+            .background(if (hovered) StudioTheme.Hover else Color.Transparent)
+            .hoverable(interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onOpen,
+            )
+            .padding(start = 10.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(3.dp).background(
+                when (asset.kind) {
+                    ProjectAssetKind.SPRITESHEET -> StudioTheme.Accent
+                    ProjectAssetKind.PALETTE -> StudioTheme.TextMuted
+                    ProjectAssetKind.PROPERTIES -> StudioTheme.TextFaint
+                },
+            ),
         )
+        Spacer(Modifier.width(7.dp))
+        Text(
+            asset.name,
+            color = StudioTheme.Text,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 10.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun EditorInfoBar(
+    state: IdeUiState,
+    onExternalEditorChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth()
+            .height(StudioMetric.SectionHeader)
+            .background(StudioTheme.Window)
+            .bottomRule()
+            .padding(start = 10.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (state.sourceDirty) {
+            Box(Modifier.size(4.dp).background(StudioTheme.Warning))
+            Spacer(Modifier.width(7.dp))
+        }
+        Text(
+            state.sourcePath.ifBlank { "No file selected" },
+            Modifier.weight(1f),
+            color = StudioTheme.TextMuted,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 10.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        StudioCheckbox(
+            checked = state.externalEditorEnabled,
+            onCheckedChange = onExternalEditorChange,
+            label = "External editor",
+        )
+    }
+}
+
+@Composable
+private fun EditorWorkspace(
+    state: IdeUiState,
+    onSourceChange: (String) -> Unit,
+    onSourceFileSelect: (String) -> Unit,
+    paletteAliases: List<String>,
+    modifier: Modifier,
+) {
+    Column(modifier) {
+        Row(
+            Modifier.fillMaxWidth()
+                .height(StudioMetric.SectionHeader)
+                .background(StudioTheme.Window)
+                .bottomRule()
+                .horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            state.openSourceFiles.forEach { document ->
+                val selected = document.path == state.activeSourceFile
+                val interaction = remember(document.path) { MutableInteractionSource() }
+                val hovered by interaction.collectIsHoveredAsState()
+                Box(
+                    Modifier.fillMaxHeight()
+                        .background(
+                            when {
+                                selected -> EditorBackground
+                                hovered -> StudioTheme.Hover
+                                else -> Color.Transparent
+                            },
+                        )
+                        .drawBehind {
+                            if (selected) {
+                                val stroke = 2.dp.toPx()
+                                drawRect(
+                                    StudioTheme.Accent,
+                                    topLeft = Offset(0f, 0f),
+                                    size = Size(size.width, stroke),
+                                )
+                            }
+                        }
+                        .hoverable(interaction)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            onClick = { onSourceFileSelect(document.path) },
+                        )
+                        .padding(horizontal = 11.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            document.path.substringAfterLast('/'),
+                            color = if (selected) StudioTheme.TextBright else StudioTheme.TextMuted,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                        )
+                        if (document.isDirty) {
+                            Spacer(Modifier.width(6.dp))
+                            Box(Modifier.size(4.dp).background(StudioTheme.Warning))
+                        }
+                    }
+                }
+                Box(Modifier.width(1.dp).fillMaxHeight(0.55f).background(StudioTheme.Border))
+            }
+        }
+        key(state.activeSourceFile) {
+            SourceEditor(
+                state.source,
+                onSourceChange,
+                Modifier.weight(1f).fillMaxWidth(),
+                paletteAliases,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExternalEditorPanel(projectPath: String) {
+    val clipboardManager = LocalClipboardManager.current
+    Box(
+        Modifier.fillMaxSize().background(StudioTheme.EditorBackground).padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.width(440.dp)
+                .background(StudioTheme.Panel)
+                .border(1.dp, StudioTheme.Border)
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                "EXTERNAL EDITOR",
+                color = StudioTheme.TextMuted,
+                fontSize = 9.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                letterSpacing = 1.sp,
+            )
+            SelectionContainer {
+                Text(
+                    "Open this project folder in your editor. Changes are picked up when you return to the IDE.",
+                    color = StudioTheme.Text,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+            }
+            Text(
+                projectPath,
+                Modifier.fillMaxWidth()
+                    .background(StudioTheme.InputBackground)
+                    .border(1.dp, StudioTheme.Border)
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                color = StudioTheme.TextMuted,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 10.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                StudioButton(
+                    "Copy path",
+                    onClick = { clipboardManager.setText(AnnotatedString(projectPath)) },
+                    compact = true,
+                    leading = { color -> StudioGlyph(StudioGlyphKind.Copy, color, Modifier.size(10.dp)) },
+                )
+            }
+        }
     }
 }
 
@@ -390,6 +691,7 @@ fun CodeScreen(
 private fun ProjectTreeItem(
     node: ProjectTreeNode,
     depth: Int,
+    selectedPath: String,
     expandedPaths: Set<String>,
     gameSourceDirectory: String,
     onToggle: (String) -> Unit,
@@ -403,11 +705,10 @@ private fun ProjectTreeItem(
     val isEditableGameEntry = node.path.startsWith("$gameSourceDirectory/") &&
         node.path != "$gameSourceDirectory/FakeGame.kt"
     val isProtectedGameDirectory = node.isDirectory && node.path == gameSourceDirectory
-    val color = when {
-        isKotlinSource -> StudioTheme.Text
-        node.isDirectory -> StudioTheme.TextBright
-        else -> StudioTheme.TextMuted
-    }
+    val selected = !node.isDirectory && node.path == selectedPath
+    val interaction = remember(node.path) { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+
     Box(
         Modifier.fillMaxWidth().pointerInput(node.path, isEditableGameEntry) {
             if (isEditableGameEntry) {
@@ -423,52 +724,96 @@ private fun ProjectTreeItem(
             }
         },
     ) {
-        Text(
-            text = (if (node.isDirectory) {
-                if (expanded) "▾ " else "▸ "
-            } else {
-                "  "
-            }) + node.name,
+        Row(
             Modifier.fillMaxWidth()
-                .clickable {
+                .height(StudioMetric.Row)
+                .background(
                     when {
-                        node.isDirectory -> onToggle(node.path)
-                        isKotlinSource -> onSelect(node.path)
-                    }
-                }
-                .padding(start = (depth * 12 + 4).dp, top = 4.dp, bottom = 4.dp, end = 2.dp),
-            color = color,
-            fontSize = 11.sp,
-            maxLines = 1,
-        )
-        DropdownMenu(
-            expanded = contextMenuExpanded,
-            onDismissRequest = { contextMenuExpanded = false },
-        ) {
-            if (!isProtectedGameDirectory) {
-                DropdownMenuItem(
-                    text = { Text(if (node.isDirectory) "Rename folder" else "Rename") },
-                    onClick = {
-                        contextMenuExpanded = false
-                        onRename(node)
+                        selected -> StudioTheme.Selection
+                        hovered -> StudioTheme.Hover
+                        else -> Color.Transparent
                     },
                 )
-            }
-            DropdownMenuItem(
-                text = { Text("Delete", color = StudioTheme.Error) },
-                enabled = !isProtectedGameDirectory,
-                onClick = {
-                    contextMenuExpanded = false
-                    onDelete(node)
-                },
+                .hoverable(interaction)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    onClick = {
+                        when {
+                            node.isDirectory -> onToggle(node.path)
+                            isKotlinSource -> onSelect(node.path)
+                        }
+                    },
+                )
+                .padding(end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.width(2.dp).fillMaxHeight()
+                    .background(if (selected) StudioTheme.Accent else Color.Transparent),
             )
+            Row(
+                Modifier.weight(1f).padding(start = (depth * 12 + 10).dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (node.isDirectory) {
+                    StudioGlyph(
+                        if (expanded) StudioGlyphKind.ChevronDown else StudioGlyphKind.ChevronRight,
+                        StudioTheme.TextMuted,
+                        Modifier.size(8.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                } else {
+                    Box(
+                        Modifier.size(3.dp).background(
+                            if (isKotlinSource) StudioTheme.TextMuted else StudioTheme.TextFaint,
+                        ),
+                    )
+                    Spacer(Modifier.width(7.dp))
+                }
+                Text(
+                    node.name,
+                    color = when {
+                        selected -> StudioTheme.TextBright
+                        node.isDirectory -> StudioTheme.Text
+                        isKotlinSource -> StudioTheme.Text
+                        else -> StudioTheme.TextMuted
+                    },
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
+        StudioContextMenu(
+            expanded = contextMenuExpanded,
+            onDismissRequest = { contextMenuExpanded = false },
+            items = buildList {
+                if (!isProtectedGameDirectory) {
+                    add(
+                        StudioMenuItem(
+                            label = if (node.isDirectory) "Rename folder" else "Rename",
+                            onClick = { onRename(node) },
+                        ),
+                    )
+                }
+                add(
+                    StudioMenuItem(
+                        label = "Delete",
+                        onClick = { onDelete(node) },
+                        enabled = !isProtectedGameDirectory,
+                        danger = true,
+                    ),
+                )
+            },
+        )
     }
     if (node.isDirectory && expanded) {
         node.children.forEach { child ->
             ProjectTreeItem(
                 node = child,
                 depth = depth + 1,
+                selectedPath = selectedPath,
                 expandedPaths = expandedPaths,
                 gameSourceDirectory = gameSourceDirectory,
                 onToggle = onToggle,
@@ -549,6 +894,7 @@ private fun SourceEditor(
         completionContext.receiverExpression,
     ) { mutableStateOf(0) }
     var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var gutterWidth by remember { mutableStateOf(0) }
     val selectedCompletion = if (completions.isEmpty()) {
         0
     } else {
@@ -730,19 +1076,26 @@ private fun SourceEditor(
                 .verticalScroll(verticalScroll)
                 .horizontalScroll(horizontalScroll),
         ) {
+            val cursorLine = editorValue.text.take(cursor).count { it == '\n' }
             Box {
-            Row {
-                Column(Modifier.padding(end = 14.dp), horizontalAlignment = Alignment.End) {
+            Row(Modifier.padding(top = 7.dp, bottom = 10.dp)) {
+                Column(
+                    Modifier.background(StudioTheme.Window)
+                        .onSizeChanged { gutterWidth = it.width }
+                        .padding(start = 10.dp, end = 10.dp),
+                    horizontalAlignment = Alignment.End,
+                ) {
                     repeat(lineCount) { index ->
                         Text(
                             (index + 1).toString(),
-                            color = StudioTheme.TextMuted,
+                            color = if (index == cursorLine) StudioTheme.TextMuted else StudioTheme.TextFaint,
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 13.sp,
+                            fontSize = 10.sp,
                             lineHeight = 20.sp,
                         )
                     }
                 }
+                Box(Modifier.width(1.dp).height(((lineCount * 20) + 4).dp).background(StudioTheme.Border))
                 BasicTextField(
                     value = editorValue,
                     onValueChange = {
@@ -753,6 +1106,7 @@ private fun SourceEditor(
                         onSourceChange(it.text)
                     },
                     modifier = Modifier.fillMaxWidth().fillMaxHeight()
+                        .padding(start = 12.dp)
                         .focusRequester(editorFocusRequester)
                         .onPreviewKeyEvent { event ->
                             if (event.type != KeyEventType.KeyDown) {
@@ -799,7 +1153,7 @@ private fun SourceEditor(
                     textStyle = TextStyle(
                         color = EditorText,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp,
+                        fontSize = 12.5.sp,
                         lineHeight = 20.sp,
                     ),
                     cursorBrush = SolidColor(StudioTheme.Accent),
@@ -840,21 +1194,23 @@ private fun SourceEditor(
                     state = completionListState,
                     modifier = Modifier.offset {
                         IntOffset(
-                            x = (48.dp.roundToPx() + cursorRect.left.roundToInt()),
-                            y = cursorRect.bottom.roundToInt(),
+                            x = gutterWidth +
+                                (1.dp + 12.dp).roundToPx() +
+                                cursorRect.left.roundToInt(),
+                            y = 7.dp.roundToPx() + cursorRect.bottom.roundToInt(),
                         )
                     }
-                        .width(300.dp)
-                        .heightIn(max = 220.dp)
-                        .background(StudioTheme.PanelRaised, RoundedCornerShape(6.dp))
-                        .border(1.dp, StudioTheme.Border, RoundedCornerShape(6.dp)),
+                        .width(310.dp)
+                        .heightIn(max = 230.dp)
+                        .background(StudioTheme.PanelRaised)
+                        .border(1.dp, StudioTheme.BorderStrong),
                     contentPadding = PaddingValues(3.dp),
                 ) {
                     if (completionContext.afterDot && receiverInfo != null) {
                         item(key = "receiver") {
                             Column(
                                 Modifier.fillMaxWidth()
-                                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                                    .padding(horizontal = 7.dp, vertical = 4.dp),
                                 verticalArrangement = Arrangement.spacedBy(1.dp),
                             ) {
                                 Text(
@@ -889,12 +1245,11 @@ private fun SourceEditor(
                                 .background(
                                     if (index == selectedCompletion) StudioTheme.Selection
                                     else Color.Transparent,
-                                    RoundedCornerShape(3.dp),
                                 )
                                 .clickable { acceptCompletion(completion) }
-                                .padding(horizontal = 5.dp, vertical = 2.dp),
+                                .padding(horizontal = 6.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             CompletionOriginIcon(completion.origin)
                             Text(
@@ -902,7 +1257,7 @@ private fun SourceEditor(
                                 modifier = Modifier.weight(1f, fill = false),
                                 color = StudioTheme.TextBright,
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
+                                fontSize = 10.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -925,7 +1280,7 @@ private fun SourceEditor(
                         item(key = "documentation") {
                             Column(
                                 Modifier.fillMaxWidth()
-                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                    .padding(horizontal = 7.dp, vertical = 5.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 if (selectedItem.description.isNotBlank()) {
@@ -977,9 +1332,9 @@ private fun FindReplaceBar(
     Column(
         Modifier.fillMaxWidth()
             .background(StudioTheme.Panel)
-            .border(1.dp, StudioTheme.Border, RoundedCornerShape(6.dp))
+            .bottomRule()
             .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Row(
             Modifier.fillMaxWidth(),
@@ -1101,9 +1456,9 @@ private fun FindBarTextField(
         decorationBox = { innerTextField ->
             Box(
                 Modifier.fillMaxWidth()
-                    .height(28.dp)
-                    .background(StudioTheme.InputBackground, RoundedCornerShape(4.dp))
-                    .border(1.dp, StudioTheme.Border, RoundedCornerShape(4.dp))
+                    .height(26.dp)
+                    .background(StudioTheme.InputBackground)
+                    .border(1.dp, StudioTheme.Border)
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
@@ -1129,11 +1484,10 @@ private fun FindBarIcon(
     active: Boolean = false,
 ) {
     Box(
-        Modifier.height(28.dp)
-            .width(if (label.length > 1) 32.dp else 28.dp)
+        Modifier.height(26.dp)
+            .width(if (label.length > 1) 30.dp else 26.dp)
             .background(
                 if (active) StudioTheme.Selection else Color.Transparent,
-                RoundedCornerShape(4.dp),
             )
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -1159,13 +1513,12 @@ private fun FindBarTextAction(
     accent: Boolean = false,
 ) {
     Box(
-        Modifier.height(28.dp)
+        Modifier.height(26.dp)
             .background(
                 if (accent) StudioTheme.Accent else StudioTheme.PanelRaised,
-                RoundedCornerShape(4.dp),
             )
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 9.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(

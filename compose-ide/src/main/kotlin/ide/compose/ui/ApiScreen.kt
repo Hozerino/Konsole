@@ -3,6 +3,9 @@ package ide.compose.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,12 +17,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.Button
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,8 +32,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ide.compose.domain.ApiEntry
@@ -51,47 +56,54 @@ fun ApiScreen(onInsertExample: (String) -> Unit) {
     val selectedEntry = apiEntries.firstOrNull { it == selected } ?: apiEntries.first()
     val groups = filtered.groupBy(ApiEntry::category)
 
-    BoxWithConstraints(
-        Modifier.fillMaxSize()
-            .background(StudioTheme.Panel, RoundedCornerShape(8.dp))
-            .border(1.dp, StudioTheme.Border, RoundedCornerShape(8.dp))
-            .padding(8.dp),
-    ) {
-        val narrowLayout = maxWidth < 700.dp
+    BoxWithConstraints(Modifier.fillMaxSize().background(StudioTheme.EditorBackground)) {
+        val narrowLayout = maxWidth < 720.dp
         if (narrowLayout) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxSize()) {
                 ApiNavigation(
-                    query, { query = it }, groups, selectedEntry, expandedGroups,
-                    { category ->
+                    query = query,
+                    onQueryChange = { query = it },
+                    groups = groups,
+                    selected = selectedEntry,
+                    expandedGroups = expandedGroups,
+                    onToggleGroup = { category ->
                         expandedGroups = if (category in expandedGroups) {
                             expandedGroups - category
                         } else {
                             expandedGroups + category
                         }
                     },
-                    Modifier.fillMaxWidth().height(170.dp),
-                ) {
-                    selected = it
-                    expandedGroups = expandedGroups + it.category
-                }
+                    modifier = Modifier.fillMaxWidth().height(200.dp),
+                    onSelect = {
+                        selected = it
+                        expandedGroups = expandedGroups + it.category
+                    },
+                )
+                Box(Modifier.fillMaxWidth().height(1.dp).background(StudioTheme.Border))
                 ApiDetails(selectedEntry, onInsertExample, Modifier.weight(1f))
             }
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxSize()) {
                 ApiNavigation(
-                    query, { query = it }, groups, selectedEntry, expandedGroups,
-                    { category ->
+                    query = query,
+                    onQueryChange = { query = it },
+                    groups = groups,
+                    selected = selectedEntry,
+                    expandedGroups = expandedGroups,
+                    onToggleGroup = { category ->
                         expandedGroups = if (category in expandedGroups) {
                             expandedGroups - category
                         } else {
                             expandedGroups + category
                         }
                     },
-                    Modifier.width(250.dp).fillMaxHeight(),
-                ) {
-                    selected = it
-                    expandedGroups = expandedGroups + it.category
-                }
+                    modifier = Modifier.width(280.dp).fillMaxHeight(),
+                    onSelect = {
+                        selected = it
+                        expandedGroups = expandedGroups + it.category
+                    },
+                )
+                Box(Modifier.width(1.dp).fillMaxHeight().background(StudioTheme.Border))
                 ApiDetails(selectedEntry, onInsertExample, Modifier.weight(1f))
             }
         }
@@ -109,47 +121,64 @@ private fun ApiNavigation(
     modifier: Modifier,
     onSelect: (ApiEntry) -> Unit,
 ) {
-    Column(
-        modifier
-                .background(StudioTheme.EditorBackground, RoundedCornerShape(6.dp))
-                .padding(8.dp),
-    ) {
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                modifier = Modifier.fillMaxWidth()
-                    .background(StudioTheme.InputBackground, RoundedCornerShape(5.dp))
-                    .padding(9.dp),
-                singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(color = StudioTheme.Text, fontSize = 12.sp),
-                decorationBox = { inner ->
-                    Box {
-                        if (query.isEmpty()) Text("Search API…", color = StudioTheme.TextMuted, fontSize = 12.sp)
-                        inner()
-                    }
-                },
+    Column(modifier.background(StudioTheme.Panel)) {
+        Row(
+            Modifier.fillMaxWidth()
+                .height(StudioMetric.SectionHeader)
+                .bottomRule()
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "API REFERENCE",
+                Modifier.weight(1f),
+                color = StudioTheme.TextMuted,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.9.sp,
             )
-            Spacer(Modifier.height(8.dp))
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                groups.forEach { (category, entries) ->
-                    item(key = "group-$category") {
-                        ApiGroupHeader(
-                            category = category,
-                            count = entries.size,
-                            expanded = category in expandedGroups || query.isNotBlank(),
-                            onClick = { onToggleGroup(category) },
-                        )
-                    }
-                    if (category in expandedGroups || query.isNotBlank()) {
-                        items(
-                            items = entries,
-                            key = { entry -> "entry-${entry.category}-${entry.name}-${entry.signature}" },
-                        ) { entry ->
-                            ApiEntryRow(entry, selected == entry) { onSelect(entry) }
-                        }
+            Text(
+                apiEntries.size.toString().padStart(2, '0'),
+                color = StudioTheme.Accent,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+            )
+        }
+        StudioTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.fillMaxWidth().padding(8.dp),
+            placeholder = "Search API…",
+            minHeight = 26.dp,
+        )
+        if (groups.isEmpty()) {
+            Text(
+                "No symbols match this search.",
+                Modifier.padding(horizontal = 12.dp, vertical = 16.dp),
+                color = StudioTheme.TextMuted,
+                fontSize = 10.sp,
+            )
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            groups.forEach { (category, entries) ->
+                item(key = "group-$category") {
+                    ApiGroupHeader(
+                        category = category,
+                        count = entries.size,
+                        expanded = category in expandedGroups || query.isNotBlank(),
+                        onClick = { onToggleGroup(category) },
+                    )
+                }
+                if (category in expandedGroups || query.isNotBlank()) {
+                    items(
+                        items = entries,
+                        key = { entry -> "entry-${entry.category}-${entry.name}-${entry.signature}" },
+                    ) { entry ->
+                        ApiEntryRow(entry, selected == entry) { onSelect(entry) }
                     }
                 }
             }
+        }
     }
 }
 
@@ -160,25 +189,37 @@ private fun ApiGroupHeader(
     expanded: Boolean,
     onClick: () -> Unit,
 ) {
+    val interaction = remember(category) { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
     Row(
         Modifier.fillMaxWidth()
-            .background(StudioTheme.InputBackground, RoundedCornerShape(5.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 7.dp),
+            .height(StudioMetric.Row)
+            .background(if (hovered) StudioTheme.Hover else StudioTheme.Window)
+            .hoverable(interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            if (expanded) "▾" else "▸",
-            color = StudioTheme.Accent,
-            fontSize = 11.sp,
+        StudioGlyph(
+            if (expanded) StudioGlyphKind.ChevronDown else StudioGlyphKind.ChevronRight,
+            StudioTheme.TextMuted,
+            Modifier.size(7.dp),
         )
         Text(
-            category,
+            category.uppercase(),
             Modifier.weight(1f).padding(start = 7.dp),
             color = StudioTheme.Text,
-            fontSize = 11.sp,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.7.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
-        Text(count.toString(), color = StudioTheme.TextMuted, fontSize = 10.sp)
+        Text(count.toString(), color = StudioTheme.TextFaint, fontFamily = FontFamily.Monospace, fontSize = 9.sp)
     }
 }
 
@@ -189,40 +230,110 @@ private fun ApiDetails(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier.fillMaxWidth().fillMaxHeight()
-                .background(StudioTheme.EditorBackground, RoundedCornerShape(6.dp))
-                .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier.fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 22.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-            Text(selected.name, color = StudioTheme.TextBright, fontSize = 18.sp)
-            Text(selected.signature, color = StudioTheme.Accent, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
-            Text(selected.description, color = StudioTheme.Text, fontSize = 13.sp, lineHeight = 19.sp)
-            Text("Example", color = StudioTheme.TextMuted, fontSize = 11.sp)
+        Text(
+            selected.category.uppercase(),
+            color = StudioTheme.Accent,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.sp,
+        )
+        Text(
+            selected.name,
+            color = StudioTheme.TextBright,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.2).sp,
+        )
+        SelectionContainer {
+            Text(
+                selected.signature,
+                Modifier.fillMaxWidth()
+                    .background(StudioTheme.InputBackground)
+                    .border(1.dp, StudioTheme.Border)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                color = StudioTheme.Accent,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
+        }
+        Text(
+            selected.description,
+            color = StudioTheme.Text,
+            fontSize = 12.sp,
+            lineHeight = 19.sp,
+        )
+        StudioSectionLabel("Example")
+        SelectionContainer {
             Text(
                 selected.example,
-                Modifier.fillMaxWidth().weight(1f)
-                    .background(StudioTheme.Panel, RoundedCornerShape(5.dp))
-                    .padding(10.dp),
+                Modifier.fillMaxWidth()
+                    .background(StudioTheme.Panel)
+                    .border(1.dp, StudioTheme.Border)
+                    .padding(12.dp),
                 color = StudioTheme.Text,
                 fontFamily = FontFamily.Monospace,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 lineHeight = 18.sp,
             )
-            Button(onClick = { onInsertExample(selected.example) }) {
-                Text("Insert example into Code")
-            }
+        }
+        StudioButton(
+            "Insert example",
+            onClick = { onInsertExample(selected.example) },
+            variant = StudioButtonVariant.Primary,
+            leading = { color -> StudioGlyph(StudioGlyphKind.Plus, color, Modifier.size(10.dp)) },
+        )
     }
 }
 
 @Composable
 private fun ApiEntryRow(entry: ApiEntry, selected: Boolean, onClick: () -> Unit) {
-    Column(
+    val interaction = remember(entry) { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Row(
         Modifier.fillMaxWidth()
-            .background(if (selected) StudioTheme.Selection else Color.Transparent, RoundedCornerShape(5.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 7.dp),
+            .height(30.dp)
+            .background(
+                when {
+                    selected -> StudioTheme.Selection
+                    hovered -> StudioTheme.Hover
+                    else -> androidx.compose.ui.graphics.Color.Transparent
+                },
+            )
+            .hoverable(interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(entry.name, color = if (selected) StudioTheme.TextBright else StudioTheme.Text, fontSize = 12.sp)
-        Text(entry.signature, color = StudioTheme.TextMuted, fontSize = 10.sp)
+        Box(
+            Modifier.width(2.dp)
+                .fillMaxHeight()
+                .background(if (selected) StudioTheme.Accent else androidx.compose.ui.graphics.Color.Transparent),
+        )
+        Column(Modifier.weight(1f).padding(start = 9.dp, end = 8.dp)) {
+            Text(
+                entry.name,
+                color = if (selected) StudioTheme.TextBright else StudioTheme.Text,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                entry.signature,
+                color = StudioTheme.TextFaint,
+                fontSize = 8.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

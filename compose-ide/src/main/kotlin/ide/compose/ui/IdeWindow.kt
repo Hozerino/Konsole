@@ -1,8 +1,13 @@
 package ide.compose.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -11,39 +16,37 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,12 +54,6 @@ import ide.compose.application.IdeController
 import ide.compose.domain.IdeScreen
 import ide.compose.domain.IdeUiState
 import java.awt.Cursor
-
-private val SurfaceColor = StudioTheme.Window
-private val PanelColor = StudioTheme.Panel
-private val BorderColor = StudioTheme.Border
-private val TextColor = StudioTheme.Text
-private val AccentColor = StudioTheme.Accent
 
 @Composable
 fun IdeWindow(
@@ -77,25 +74,24 @@ fun IdeWindow(
         .orEmpty()
     MaterialTheme(
         colorScheme = darkColorScheme(
-            background = SurfaceColor,
-            surface = PanelColor,
-            primary = AccentColor,
-            onBackground = TextColor,
-            onSurface = TextColor,
+            background = StudioTheme.Window,
+            surface = StudioTheme.Panel,
+            primary = StudioTheme.Accent,
+            onBackground = StudioTheme.Text,
+            onSurface = StudioTheme.Text,
         ),
     ) {
-        Surface(Modifier.fillMaxSize(), color = SurfaceColor) {
+        Surface(Modifier.fillMaxSize(), color = StudioTheme.Window) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                val wideLayout = maxWidth >= 900.dp
-                val maxOutputHeight = (maxHeight - 260.dp).coerceAtLeast(90.dp)
+                val wideLayout = maxWidth >= 940.dp
+                val maxOutputHeight = (maxHeight - 240.dp).coerceAtLeast(90.dp)
                 val density = LocalDensity.current
-                var outputHeight by remember { mutableStateOf(150.dp) }
-                val visibleOutputHeight = outputHeight.coerceIn(90.dp, maxOutputHeight)
-                Column(Modifier.fillMaxSize().padding(if (wideLayout) 14.dp else 8.dp)) {
-                    Header(state, controller, wideLayout, hasUnsavedSprites)
-                    Spacer(Modifier.height(8.dp))
-                    Navigation(state, controller, wideLayout)
-                    Spacer(Modifier.height(8.dp))
+                var outputHeight by remember { mutableStateOf(148.dp) }
+                val visibleOutputHeight = outputHeight.coerceIn(80.dp, maxOutputHeight)
+                Column(Modifier.fillMaxSize()) {
+                    TitleBar(state, wideLayout, hasUnsavedSprites)
+                    Toolbar(state, controller, hasUnsavedSprites)
+                    ScreenTabs(state, controller)
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         when (state.screen) {
                             IdeScreen.CODE -> CodeScreen(
@@ -106,143 +102,55 @@ fun IdeWindow(
                                 controller::createSourceFile,
                                 controller::renameSourceEntry,
                                 controller::deleteSourceEntry,
-                                paletteAliases,
+                                onAssetOpen = { _ -> controller.selectScreen(IdeScreen.SPRITESHEET) },
+                                onProjectSettingsSave = controller::saveProjectSettings,
+                                paletteAliases = paletteAliases,
                             )
                             IdeScreen.SPRITESHEET -> SpritesheetScreen(spriteEditor, state.spritesheetError)
                             IdeScreen.API -> ApiScreen(controller::insertExample)
                         }
                     }
-                    Box(
-                        Modifier.fillMaxWidth()
-                            .height(8.dp)
-                            .pointerHoverIcon(
-                                PointerIcon(Cursor.getPredefinedCursor(Cursor.N_RESIZE_CURSOR)),
-                            )
-                            .draggable(
-                                orientation = Orientation.Vertical,
-                                state = rememberDraggableState { delta ->
-                                    outputHeight = (outputHeight - with(density) { delta.toDp() })
-                                        .coerceIn(90.dp, maxOutputHeight)
-                                },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Spacer(
-                            Modifier.width(42.dp).height(2.dp)
-                                .background(StudioTheme.Border, RoundedCornerShape(1.dp)),
-                        )
-                    }
+                    ResizeGutter(
+                        onDrag = { delta ->
+                            outputHeight = (outputHeight - with(density) { delta.toDp() })
+                                .coerceIn(80.dp, maxOutputHeight)
+                        },
+                    )
                     BuildOutput(state, visibleOutputHeight)
+                    StatusBar(state, wideLayout)
                 }
             }
         }
         if (closePromptVisible) {
-            AlertDialog(
-                onDismissRequest = {
-                    if (!savingBeforeClose) onCancelClose()
-                },
-                title = { Text("Unsaved spritesheet") },
-                text = {
-                    Text("Save the spritesheet and palette before closing the editor?")
-                },
-                confirmButton = {
-                    TextButton(
+            StudioDialog(
+                title = "Unsaved spritesheet",
+                onDismissRequest = { if (!savingBeforeClose) onCancelClose() },
+                actions = {
+                    StudioButton(
+                        "Close without saving",
+                        onClick = onDiscardAndClose,
+                        enabled = !savingBeforeClose,
+                        variant = StudioButtonVariant.Danger,
+                    )
+                    StudioButton(
+                        "Cancel",
+                        onClick = onCancelClose,
+                        enabled = !savingBeforeClose,
+                        variant = StudioButtonVariant.Ghost,
+                    )
+                    StudioButton(
+                        if (savingBeforeClose) "Saving…" else "Save and close",
                         onClick = onSaveAndClose,
                         enabled = !savingBeforeClose,
-                    ) {
-                        Text(if (savingBeforeClose) "Saving…" else "Save and close")
-                    }
+                        variant = StudioButtonVariant.Primary,
+                    )
                 },
-                dismissButton = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(
-                            onClick = onDiscardAndClose,
-                            enabled = !savingBeforeClose,
-                        ) {
-                            Text("Close without saving")
-                        }
-                        TextButton(
-                            onClick = onCancelClose,
-                            enabled = !savingBeforeClose,
-                        ) {
-                            Text("Cancel")
-                        }
-                    }
-                },
-                containerColor = PanelColor,
-                titleContentColor = TextColor,
-                textContentColor = TextColor,
-            )
-        }
-    }
-}
-
-@Composable
-private fun Header(
-    state: IdeUiState,
-    controller: IdeController,
-    wideLayout: Boolean,
-    hasUnsavedSprites: Boolean,
-) {
-    Column(
-        Modifier.fillMaxWidth()
-            .background(PanelColor, RoundedCornerShape(8.dp))
-            .border(1.dp, BorderColor, RoundedCornerShape(8.dp))
-            .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("KONSOLE", fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                Text("Fantasy console IDE", color = StudioTheme.TextMuted, fontSize = 11.sp)
-            }
-            Text(
-                state.status,
-                Modifier.weight(if (wideLayout) 2f else 1f, fill = false),
-                color = if (state.sourceDirty) StudioTheme.Warning else StudioTheme.TextMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontSize = 12.sp,
-            )
-        }
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedButton(
-                onClick = controller::save,
-                enabled = (state.sourceLoaded && state.sourceDirty) || hasUnsavedSprites,
             ) {
-                Text("Save")
-            }
-            Button(
-                onClick = controller::compileAndRun,
-                enabled = state.sourceLoaded && !state.isBuilding,
-                colors = ButtonDefaults.buttonColors(containerColor = StudioTheme.Success),
-            ) {
-                Text(if (state.isBuilding) "Running…" else if (state.sourceDirty) "Compile & Run" else "Run")
-            }
-            OutlinedButton(
-                onClick = controller::generateRelease,
-                enabled = state.sourceLoaded && !state.isBuilding,
-            ) {
-                Text("Generate Release")
-            }
-            OutlinedButton(onClick = controller::stop, enabled = state.isBuilding) {
-                Text("Stop")
-            }
-            OutlinedButton(onClick = controller::openProjectFolder) {
-                Text("Open in Explorer")
-            }
-            if (wideLayout) {
-                Spacer(Modifier.weight(1f))
                 Text(
-                    state.sourcePath,
-                    color = StudioTheme.TextMuted,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    "Save the spritesheet and palette before closing the editor?",
+                    color = StudioTheme.Text,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
                 )
             }
         }
@@ -250,53 +158,305 @@ private fun Header(
 }
 
 @Composable
-private fun Navigation(state: IdeUiState, controller: IdeController, wideLayout: Boolean) {
+private fun TitleBar(state: IdeUiState, wideLayout: Boolean, hasUnsavedSprites: Boolean) {
+    val projectName = remember(state.projectPath) {
+        state.projectPath.trimEnd('\\', '/')
+            .substringAfterLast('\\')
+            .substringAfterLast('/')
+            .ifBlank { "Project" }
+    }
+    val hasChanges = state.sourceDirty || hasUnsavedSprites
+    val statusColor = when {
+        state.isBuilding -> StudioTheme.Accent
+        hasChanges -> StudioTheme.Warning
+        else -> StudioTheme.TextMuted
+    }
     Row(
         Modifier.fillMaxWidth()
-            .background(PanelColor, RoundedCornerShape(8.dp))
-            .border(1.dp, BorderColor, RoundedCornerShape(8.dp))
-            .horizontalScroll(rememberScrollState())
-            .padding(5.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+            .height(StudioMetric.TitleBar)
+            .background(StudioTheme.Window)
+            .bottomRule()
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(7.dp).background(StudioTheme.Accent))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "KONSOLE",
+            color = StudioTheme.TextBright,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.6.sp,
+        )
+        Box(
+            Modifier.padding(horizontal = 10.dp)
+                .width(1.dp)
+                .height(13.dp)
+                .background(StudioTheme.Border),
+        )
+        Text(
+            projectName,
+            color = StudioTheme.Text,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.size(5.dp).background(statusColor))
+        Spacer(Modifier.width(7.dp))
+        Text(
+            state.status,
+            Modifier.widthIn(max = if (wideLayout) 360.dp else 220.dp),
+            color = if (hasChanges) StudioTheme.Warning else StudioTheme.TextMuted,
+            fontSize = 10.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun Toolbar(
+    state: IdeUiState,
+    controller: IdeController,
+    hasUnsavedSprites: Boolean,
+) {
+    Row(
+        Modifier.fillMaxWidth()
+            .height(StudioMetric.Toolbar)
+            .background(StudioTheme.Panel)
+            .bottomRule()
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        StudioButton(
+            "Save",
+            onClick = controller::save,
+            enabled = (state.sourceLoaded && state.sourceDirty) || hasUnsavedSprites,
+            compact = true,
+            leading = { color -> StudioGlyph(StudioGlyphKind.Save, color, Modifier.size(11.dp)) },
+        )
+        ToolbarSeparator()
+        StudioButton(
+            if (state.isBuilding) "Running…" else "Run",
+            onClick = controller::compileAndRun,
+            enabled = state.sourceLoaded && !state.isBuilding,
+            variant = StudioButtonVariant.Primary,
+            compact = true,
+            leading = { color -> StudioGlyph(StudioGlyphKind.Play, color, Modifier.size(10.dp)) },
+        )
+        StudioButton(
+            "Stop",
+            onClick = controller::stop,
+            enabled = state.isBuilding,
+            compact = true,
+            leading = { color -> StudioGlyph(StudioGlyphKind.Stop, color, Modifier.size(9.dp)) },
+        )
+        StudioButton(
+            "Release",
+            onClick = controller::generateRelease,
+            enabled = state.sourceLoaded && !state.isBuilding,
+            compact = true,
+            leading = { color -> StudioGlyph(StudioGlyphKind.Release, color, Modifier.size(11.dp)) },
+        )
+        ToolbarSeparator()
+        StudioButton(
+            "Explorer",
+            onClick = controller::openProjectFolder,
+            compact = true,
+            leading = { color -> StudioGlyph(StudioGlyphKind.Folder, color, Modifier.size(11.dp)) },
+        )
+    }
+}
+
+@Composable
+private fun ToolbarSeparator() {
+    Box(
+        Modifier.padding(horizontal = 3.dp)
+            .width(1.dp)
+            .height(16.dp)
+            .background(StudioTheme.Border),
+    )
+}
+
+@Composable
+private fun ScreenTabs(state: IdeUiState, controller: IdeController) {
+    Row(
+        Modifier.fillMaxWidth()
+            .height(StudioMetric.TabStrip)
+            .background(StudioTheme.Window)
+            .bottomRule()
+            .padding(start = 6.dp),
+        verticalAlignment = Alignment.Bottom,
     ) {
         IdeScreen.entries.forEach { screen ->
             val selected = state.screen == screen
+            val interaction = remember(screen) { MutableInteractionSource() }
+            val hovered by interaction.collectIsHoveredAsState()
             Box(
-                Modifier.background(
-                    if (selected) StudioTheme.Selection else Color.Transparent,
-                    RoundedCornerShape(6.dp),
-                ).clickable { controller.selectScreen(screen) }
-                    .padding(horizontal = if (wideLayout) 18.dp else 14.dp, vertical = 9.dp),
+                Modifier.fillMaxHeight()
+                    .background(
+                        when {
+                            selected -> StudioTheme.Panel
+                            hovered -> StudioTheme.Hover
+                            else -> Color.Transparent
+                        },
+                    )
+                    .drawBehind {
+                        if (selected) {
+                            val stroke = 2.dp.toPx()
+                            drawRect(
+                                StudioTheme.Accent,
+                                topLeft = Offset(0f, size.height - stroke),
+                                size = Size(size.width, stroke),
+                            )
+                        }
+                    }
+                    .hoverable(interaction)
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        onClick = { controller.selectScreen(screen) },
+                    )
+                    .padding(horizontal = 18.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    screen.label,
-                    color = if (selected) AccentColor else StudioTheme.Text,
-                    fontSize = 13.sp,
+                    screen.label.uppercase(),
+                    color = if (selected) StudioTheme.TextBright else StudioTheme.TextMuted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.1.sp,
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ResizeGutter(onDrag: (Float) -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Box(
+        Modifier.fillMaxWidth()
+            .height(6.dp)
+            .background(StudioTheme.Window)
+            .pointerHoverIcon(
+                PointerIcon(Cursor.getPredefinedCursor(Cursor.N_RESIZE_CURSOR)),
+            )
+            .hoverable(interaction)
+            .draggable(
+                orientation = Orientation.Vertical,
+                state = rememberDraggableState(onDrag),
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.fillMaxWidth()
+                .height(1.dp)
+                .background(if (hovered) StudioTheme.Accent.copy(alpha = 0.6f) else StudioTheme.Border),
+        )
     }
 }
 
 @Composable
 private fun BuildOutput(state: IdeUiState, height: androidx.compose.ui.unit.Dp) {
+    val outputScroll = rememberScrollState()
+    LaunchedEffect(state.output, outputScroll.maxValue) {
+        if (outputScroll.maxValue > 0) {
+            outputScroll.scrollTo(outputScroll.maxValue)
+        }
+    }
     Column(
         Modifier.fillMaxWidth()
             .height(height)
-            .background(PanelColor, RoundedCornerShape(8.dp))
-            .border(1.dp, BorderColor, RoundedCornerShape(8.dp))
-            .padding(9.dp),
+            .background(StudioTheme.EditorBackground),
     ) {
-        Text("BUILD OUTPUT", color = StudioTheme.TextMuted, fontSize = 11.sp)
-        Spacer(Modifier.height(6.dp))
+        Row(
+            Modifier.fillMaxWidth()
+                .height(StudioMetric.SectionHeader)
+                .background(StudioTheme.Panel)
+                .bottomRule()
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "BUILD OUTPUT",
+                Modifier.weight(1f),
+                color = StudioTheme.TextMuted,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.sp,
+            )
+            Text(
+                if (state.isBuilding) "RUNNING" else "IDLE",
+                color = if (state.isBuilding) StudioTheme.Accent else StudioTheme.TextFaint,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+                letterSpacing = 0.5.sp,
+            )
+        }
+        SelectionContainer(
+            Modifier.fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(outputScroll)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+        ) {
+            Text(
+                state.output.ifEmpty {
+                    "No build output yet. Run the project or generate a release to see Gradle messages here."
+                },
+                color = if (state.output.isEmpty()) StudioTheme.TextFaint else StudioTheme.Text,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusBar(state: IdeUiState, wideLayout: Boolean) {
+    val javaVersion = remember { System.getProperty("java.version").orEmpty().substringBefore('+') }
+    Row(
+        Modifier.fillMaxWidth()
+            .height(StudioMetric.StatusBar)
+            .background(StudioTheme.Window)
+            .topRule()
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(
-            state.output.ifEmpty { "Build and Gradle messages will appear here." },
-            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
-            color = TextColor,
+            state.projectPath.ifBlank { state.status },
+            Modifier.weight(1f),
+            color = StudioTheme.TextMuted,
             fontFamily = FontFamily.Monospace,
-            fontSize = 11.sp,
-            lineHeight = 16.sp,
+            fontSize = 9.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (wideLayout) {
+            Text(
+                if (state.sourceLoaded) "KOTLIN" else "NO FILE",
+                color = StudioTheme.TextFaint,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+                letterSpacing = 0.5.sp,
+            )
+            Box(
+                Modifier.padding(horizontal = 10.dp)
+                    .width(1.dp)
+                    .height(10.dp)
+                    .background(StudioTheme.Border),
+            )
+        }
+        Text(
+            if (javaVersion.isBlank()) "JAVA" else "JAVA $javaVersion",
+            color = StudioTheme.TextFaint,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 9.sp,
+            letterSpacing = 0.3.sp,
         )
     }
 }
