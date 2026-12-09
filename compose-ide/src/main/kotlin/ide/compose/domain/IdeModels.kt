@@ -45,6 +45,7 @@ data class SourceDocument(
     val path: String,
     val content: String,
     val isDirty: Boolean = false,
+    val isEditable: Boolean = true,
 )
 
 data class ProjectTreeNode(

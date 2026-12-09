@@ -64,13 +64,13 @@ class Graphics(
         tileY: Int,
         x: Int,
         y: Int,
-        width: Int = 1,
-        height: Int = 1,
+        widthTiles: Int = 1,
+        heightTiles: Int = 1,
         flipX: Boolean = false,
         flipY: Boolean = false
     ) {
         requireNotNull(spriteSheet) { "No sprite sheet was provided to Graphics" }
-            .drawTile(framebuffer, tileX, tileY, x, y, width, height, flipX, flipY)
+            .drawTile(framebuffer, tileX, tileY, x, y, widthTiles, heightTiles, flipX, flipY)
     }
 
     /** Draws a one-pixel-wide line from `(x0, y0)` to `(x1, y1)`. */

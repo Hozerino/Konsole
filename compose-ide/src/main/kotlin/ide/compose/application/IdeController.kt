@@ -199,7 +199,7 @@ class IdeController(private var project: ProjectRepository) {
 
     fun selectSourceFile(path: String) {
         val current = _state.value
-        if (path !in current.sourceFiles) return
+        if (path !in current.sourceFiles && current.openSourceFiles.none { it.path == path }) return
         val alreadyOpen = current.openSourceFiles.any { it.path == path }
         if (alreadyOpen) {
             _state.value = current.copy(
@@ -224,6 +224,84 @@ class IdeController(private var project: ProjectRepository) {
         } catch (error: IllegalArgumentException) {
             reportFailure("Could not open source file", error)
         }
+    }
+
+    fun openProjectAsset(kind: ide.compose.domain.ProjectAssetKind) {
+        if (kind == ide.compose.domain.ProjectAssetKind.SPRITESHEET) return
+        val current = _state.value
+        try {
+            val path = project.textAssetPath(kind)
+            val alreadyOpen = current.openSourceFiles.any { it.path == path }
+            if (alreadyOpen) {
+                selectSourceFile(path)
+                return
+            }
+            val content = project.readTextAsset(kind)
+            val editable = kind == ide.compose.domain.ProjectAssetKind.PROPERTIES
+            savedSources[path] = content
+            _state.value = current.copy(
+                openSourceFiles = current.openSourceFiles + SourceDocument(path, content, isEditable = editable),
+                activeSourceFile = path,
+                sourcePath = project.root.resolve(path).toString(),
+                status = if (editable) "Editing ${project.root.resolve(path).fileName}" else "Viewing ${project.root.resolve(path).fileName}",
+            )
+        } catch (error: IOException) {
+            reportFailure("Could not open project asset", error)
+        } catch (error: SecurityException) {
+            reportFailure("Could not open project asset", error)
+        } catch (error: IllegalArgumentException) {
+            reportFailure("Could not open project asset", error)
+        }
+    }
+
+    fun closeSourceFile(path: String, saveChanges: Boolean) {
+        val document = _state.value.openSourceFiles.firstOrNull { it.path == path } ?: return
+        if (!saveChanges || !document.isDirty) {
+            removeOpenSourceFile(path)
+            return
+        }
+
+        scope.launch {
+            try {
+                project.saveEditorDocument(path, document.content)
+                savedSources[path] = document.content
+                val latest = _state.value.openSourceFiles.firstOrNull { it.path == path }
+                if (latest?.content != document.content) {
+                    _state.value = _state.value.copy(
+                        status = "The file changed while it was being saved; the tab remains open.",
+                    )
+                    return@launch
+                }
+                removeOpenSourceFile(path)
+            } catch (error: IOException) {
+                reportFailure("Could not save $path", error)
+            } catch (error: SecurityException) {
+                reportFailure("Could not save $path", error)
+            } catch (error: IllegalArgumentException) {
+                reportFailure("Could not save $path", error)
+            }
+        }
+    }
+
+    private fun removeOpenSourceFile(path: String) {
+        val current = _state.value
+        val index = current.openSourceFiles.indexOfFirst { it.path == path }
+        if (index < 0) return
+        val documents = current.openSourceFiles.filterNot { it.path == path }
+        val nextPath = if (current.activeSourceFile == path) {
+            documents.getOrNull(index.coerceAtMost(documents.lastIndex))?.path.orEmpty()
+        } else {
+            current.activeSourceFile
+        }
+        savedSources.remove(path)
+        _state.value = current.copy(
+            openSourceFiles = documents,
+            activeSourceFile = nextPath,
+            sourcePath = nextPath.takeIf(String::isNotEmpty)
+                ?.let { project.root.resolve(it).toString() }
+                ?: project.sourcePath.toString(),
+            status = "Closed ${path.substringAfterLast('/')}",
+        )
     }
 
     fun createSourceFile(fileName: String): Boolean {
@@ -347,6 +425,7 @@ class IdeController(private var project: ProjectRepository) {
         val current = _state.value
         val activePath = current.activeSourceFile
         if (activePath.isEmpty()) return
+        if (current.activeSourceDocument?.isEditable != true) return
         _state.value = current.copy(
             openSourceFiles = current.openSourceFiles.map { document ->
                 if (document.path == activePath) {
@@ -636,9 +715,9 @@ class IdeController(private var project: ProjectRepository) {
 
     private fun saveSourceFiles(documents: List<SourceDocument>): Boolean {
         var savedAll = true
-        documents.filter(SourceDocument::isDirty).forEach { document ->
+        documents.filter { it.isDirty && it.isEditable }.forEach { document ->
             try {
-                project.saveSource(document.path, document.content)
+                project.saveEditorDocument(document.path, document.content)
                 savedSources[document.path] = document.content
             } catch (error: IOException) {
                 savedAll = false

@@ -418,6 +418,45 @@ class ProjectRepositoryTest {
         }
     }
 
+    @Test
+    fun exposesPaletteAsReadOnlyTextAndPropertiesAsEditableText() {
+        val root = Files.createTempDirectory("konsole-text-assets")
+        try {
+            val gameSource = root.resolve("src/main/kotlin/game")
+            val gameAssets = root.resolve("assets/game")
+            Files.createDirectories(gameSource)
+            Files.createDirectories(gameAssets)
+            Files.writeString(gameSource.resolve("FakeGame.kt"), "package game\n")
+            Files.writeString(gameAssets.resolve("sprites.png"), "")
+            Files.writeString(gameAssets.resolve("palette.txt"), "BACKGROUND=000000FF\n")
+            Files.writeString(gameAssets.resolve("konsole.properties"), "screen.width=64\n")
+
+            val repository = ProjectRepository.fromRoot(root)
+            val palettePath = repository.textAssetPath(
+                ide.compose.domain.ProjectAssetKind.PALETTE,
+            )
+            val propertiesPath = repository.textAssetPath(
+                ide.compose.domain.ProjectAssetKind.PROPERTIES,
+            )
+            assertEquals("BACKGROUND=000000FF\n", repository.readTextAsset(
+                ide.compose.domain.ProjectAssetKind.PALETTE,
+            ))
+            assertEquals("screen.width=64\n", repository.readTextAsset(
+                ide.compose.domain.ProjectAssetKind.PROPERTIES,
+            ))
+
+            val updatedProperties = "screen.width=320\nscreen.height=180\n"
+            repository.saveEditorDocument(propertiesPath, updatedProperties)
+            assertEquals(updatedProperties, Files.readString(root.resolve(propertiesPath)))
+            assertFailsWith<IllegalArgumentException> {
+                repository.saveEditorDocument(palettePath, "BACKGROUND=FFFFFFFF\n")
+            }
+            assertEquals("BACKGROUND=000000FF\n", Files.readString(root.resolve(palettePath)))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
     private fun flattenTreePaths(
         node: ide.compose.domain.ProjectTreeNode,
     ): List<String> = listOf(node.path) + node.children.flatMap(::flattenTreePaths)

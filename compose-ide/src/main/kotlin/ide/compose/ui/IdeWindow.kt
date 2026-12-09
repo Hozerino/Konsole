@@ -102,8 +102,14 @@ fun IdeWindow(
                                 controller::createSourceFile,
                                 controller::renameSourceEntry,
                                 controller::deleteSourceEntry,
-                                onAssetOpen = { _ -> controller.selectScreen(IdeScreen.SPRITESHEET) },
-                                onProjectSettingsSave = controller::saveProjectSettings,
+                                controller::closeSourceFile,
+                                onAssetOpen = { asset ->
+                                    when (asset.kind) {
+                                        ide.compose.domain.ProjectAssetKind.SPRITESHEET ->
+                                            controller.selectScreen(IdeScreen.SPRITESHEET)
+                                        else -> controller.openProjectAsset(asset.kind)
+                                    }
+                                },
                                 paletteAliases = paletteAliases,
                             )
                             IdeScreen.SPRITESHEET -> SpritesheetScreen(spriteEditor, state.spritesheetError)

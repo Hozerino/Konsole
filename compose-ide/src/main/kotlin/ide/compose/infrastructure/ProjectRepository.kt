@@ -57,6 +57,37 @@ class ProjectRepository private constructor(val root: Path) {
         Files.writeString(resolveSourcePath(projectRelativePath), source)
     }
 
+    fun textAssetPath(kind: ide.compose.domain.ProjectAssetKind): String {
+        val path = when (kind) {
+            ide.compose.domain.ProjectAssetKind.PALETTE -> palettePath
+            ide.compose.domain.ProjectAssetKind.PROPERTIES -> propertiesPath
+            ide.compose.domain.ProjectAssetKind.SPRITESHEET ->
+                throw IllegalArgumentException("The spritesheet is not a text asset.")
+        }
+        return toProjectRelativePath(path)
+    }
+
+    fun readTextAsset(kind: ide.compose.domain.ProjectAssetKind): String {
+        val path = resolveTextAssetPath(kind)
+        require(Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+            "The selected project asset does not exist."
+        }
+        return Files.readString(path)
+    }
+
+    fun saveEditorDocument(projectRelativePath: String, content: String) {
+        val propertiesRelativePath = toProjectRelativePath(propertiesPath)
+        if (projectRelativePath == propertiesRelativePath) {
+            val path = resolveTextAssetPath(ide.compose.domain.ProjectAssetKind.PROPERTIES)
+            require(Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+                "The selected project asset does not exist."
+            }
+            Files.writeString(path, content)
+        } else {
+            saveSource(projectRelativePath, content)
+        }
+    }
+
     fun createSourceFile(fileName: String): String {
         require(fileName.matches(Regex("[A-Za-z][A-Za-z0-9_]*\\.kt"))) {
             "Use a Kotlin filename containing only letters, numbers, and underscores."
@@ -161,6 +192,19 @@ class ProjectRepository private constructor(val root: Path) {
             "The selected source file does not exist."
         }
         return candidate
+    }
+
+    private fun resolveTextAssetPath(kind: ide.compose.domain.ProjectAssetKind): Path {
+        val path = when (kind) {
+            ide.compose.domain.ProjectAssetKind.PALETTE -> palettePath
+            ide.compose.domain.ProjectAssetKind.PROPERTIES -> propertiesPath
+            ide.compose.domain.ProjectAssetKind.SPRITESHEET ->
+                throw IllegalArgumentException("The spritesheet is not a text asset.")
+        }
+        require(!hasSymlinkFromRoot(path)) {
+            "The selected project asset cannot be a symbolic link."
+        }
+        return path
     }
 
     fun renameSourceEntry(projectRelativePath: String, newName: String): String {

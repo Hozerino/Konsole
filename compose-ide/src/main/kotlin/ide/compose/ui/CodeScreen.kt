@@ -62,6 +62,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -84,6 +85,7 @@ import ide.compose.domain.IdeUiState
 import ide.compose.domain.ProjectAsset
 import ide.compose.domain.ProjectAssetKind
 import ide.compose.domain.ProjectTreeNode
+import ide.compose.domain.SourceDocument
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -99,8 +101,8 @@ fun CodeScreen(
     onSourceFileCreate: (String) -> Boolean,
     onSourceEntryRename: (String, String) -> Boolean,
     onSourceEntryDelete: (String) -> Boolean,
-    onAssetOpen: (ProjectAssetKind) -> Unit,
-    onProjectSettingsSave: (Int, Int) -> Boolean,
+    onSourceFileClose: (String, Boolean) -> Unit,
+    onAssetOpen: (ProjectAsset) -> Unit,
     paletteAliases: List<String> = emptyList(),
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -123,40 +125,6 @@ fun CodeScreen(
         }
     }
 
-    var settingsOpen by remember { mutableStateOf(false) }
-    var settingsWidth by remember { mutableStateOf("") }
-    var settingsHeight by remember { mutableStateOf("") }
-    var settingsError by remember { mutableStateOf<String?>(null) }
-
-    fun openAsset(asset: ProjectAsset) {
-        when (asset.kind) {
-            ProjectAssetKind.PROPERTIES -> {
-                settingsWidth = state.projectSettings.screenWidth.toString()
-                settingsHeight = state.projectSettings.screenHeight.toString()
-                settingsError = null
-                settingsOpen = true
-            }
-            else -> onAssetOpen(asset.kind)
-        }
-    }
-
-    fun applySettings() {
-        val width = settingsWidth.trim().toIntOrNull()
-        val height = settingsHeight.trim().toIntOrNull()
-        if (width == null || height == null) {
-            settingsError = "Enter whole numbers for both dimensions."
-            return
-        }
-        if (width !in 16..2048 || height !in 16..2048) {
-            settingsError = "Dimensions must be between 16 and 2048 pixels."
-            return
-        }
-        settingsError = null
-        if (onProjectSettingsSave(width, height)) {
-            settingsOpen = false
-        }
-    }
-
     Row(Modifier.fillMaxSize().background(EditorBackground)) {
         ProjectPanel(
             state = state,
@@ -176,7 +144,7 @@ fun CodeScreen(
                 renameValue = node.name
             },
             onDelete = { node -> deleteTarget = node },
-            onAssetOpen = ::openAsset,
+            onAssetOpen = onAssetOpen,
             modifier = Modifier.width(208.dp).fillMaxHeight(),
         )
         Box(Modifier.width(1.dp).fillMaxHeight().background(StudioTheme.Border))
@@ -188,6 +156,7 @@ fun CodeScreen(
                     state = state,
                     onSourceChange = onSourceChange,
                     onSourceFileSelect = onSourceFileSelect,
+                    onSourceFileClose = onSourceFileClose,
                     paletteAliases = paletteAliases,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
@@ -330,60 +299,6 @@ fun CodeScreen(
         }
     }
 
-    if (settingsOpen) {
-        StudioDialog(
-            title = "Project properties",
-            onDismissRequest = { settingsOpen = false },
-            actions = {
-                StudioButton(
-                    "Cancel",
-                    onClick = { settingsOpen = false },
-                    variant = StudioButtonVariant.Ghost,
-                )
-                StudioButton(
-                    "Save",
-                    onClick = { applySettings() },
-                    enabled = settingsWidth.isNotBlank() && settingsHeight.isNotBlank(),
-                    variant = StudioButtonVariant.Primary,
-                )
-            },
-        ) {
-            Text(
-                "Game resolution written to assets/game/konsole.properties.",
-                color = StudioTheme.TextMuted,
-                fontSize = 11.sp,
-                lineHeight = 16.sp,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StudioTextField(
-                    value = settingsWidth,
-                    onValueChange = {
-                        settingsWidth = it.filter(Char::isDigit)
-                        settingsError = null
-                    },
-                    modifier = Modifier.weight(1f),
-                    label = "Width",
-                    monospace = true,
-                    isError = settingsError != null,
-                )
-                StudioTextField(
-                    value = settingsHeight,
-                    onValueChange = {
-                        settingsHeight = it.filter(Char::isDigit)
-                        settingsError = null
-                    },
-                    modifier = Modifier.weight(1f),
-                    label = "Height",
-                    monospace = true,
-                    isError = settingsError != null,
-                    onDone = { applySettings() },
-                )
-            }
-            settingsError?.let { message ->
-                Text(message, color = StudioTheme.Error, fontSize = 10.sp)
-            }
-        }
-    }
 }
 
 @Composable
@@ -571,9 +486,20 @@ private fun EditorWorkspace(
     state: IdeUiState,
     onSourceChange: (String) -> Unit,
     onSourceFileSelect: (String) -> Unit,
+    onSourceFileClose: (String, Boolean) -> Unit,
     paletteAliases: List<String>,
     modifier: Modifier,
 ) {
+    var closeTarget by remember { mutableStateOf<SourceDocument?>(null) }
+
+    fun requestClose(document: SourceDocument) {
+        if (document.isDirty) {
+            closeTarget = document
+        } else {
+            onSourceFileClose(document.path, false)
+        }
+    }
+
     Column(modifier) {
         Row(
             Modifier.fillMaxWidth()
@@ -612,7 +538,20 @@ private fun EditorWorkspace(
                             indication = null,
                             onClick = { onSourceFileSelect(document.path) },
                         )
-                        .padding(horizontal = 11.dp),
+                        .pointerInput(document.path, onSourceFileClose) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    if (event.type == PointerEventType.Press &&
+                                        event.buttons.isTertiaryPressed
+                                    ) {
+                                        event.changes.forEach { it.consume() }
+                                        requestClose(document)
+                                    }
+                                }
+                            }
+                        }
+                        .padding(start = 11.dp, end = 5.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -626,9 +565,52 @@ private fun EditorWorkspace(
                             Spacer(Modifier.width(6.dp))
                             Box(Modifier.size(4.dp).background(StudioTheme.Warning))
                         }
+                        Spacer(Modifier.width(5.dp))
+                        StudioIconButton(
+                            onClick = { requestClose(document) },
+                            size = 17.dp,
+                        ) { color ->
+                            StudioGlyph(StudioGlyphKind.Close, color, Modifier.size(9.dp))
+                        }
                     }
                 }
                 Box(Modifier.width(1.dp).fillMaxHeight(0.55f).background(StudioTheme.Border))
+            }
+        }
+        closeTarget?.let { document ->
+            StudioDialog(
+                title = "Unsaved tab",
+                onDismissRequest = { closeTarget = null },
+                actions = {
+                    StudioButton(
+                        "Discard and close",
+                        onClick = {
+                            onSourceFileClose(document.path, false)
+                            closeTarget = null
+                        },
+                        variant = StudioButtonVariant.Danger,
+                    )
+                    StudioButton(
+                        "Cancel",
+                        onClick = { closeTarget = null },
+                        variant = StudioButtonVariant.Ghost,
+                    )
+                    StudioButton(
+                        "Save and close",
+                        onClick = {
+                            onSourceFileClose(document.path, true)
+                            closeTarget = null
+                        },
+                        variant = StudioButtonVariant.Primary,
+                    )
+                },
+            ) {
+                Text(
+                    "Save changes to ${document.path.substringAfterLast('/')} before closing this tab?",
+                    color = StudioTheme.Text,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
             }
         }
         key(state.activeSourceFile) {
@@ -637,6 +619,7 @@ private fun EditorWorkspace(
                 onSourceChange,
                 Modifier.weight(1f).fillMaxWidth(),
                 paletteAliases,
+                editable = state.activeSourceDocument?.isEditable != false,
             )
         }
     }
@@ -839,6 +822,7 @@ private fun SourceEditor(
     onSourceChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     paletteAliases: List<String> = emptyList(),
+    editable: Boolean = true,
 ) {
     var editorValue by remember {
         mutableStateOf(TextFieldValue(source, selection = TextRange(source.length)))
@@ -896,7 +880,7 @@ private fun SourceEditor(
     val completionContext = analyzeCompletionContext(editorValue.text, cursor)
     val prefix = completionContext.prefix
     val hasSpaceAfterCursor = hasCompletionSpaceAfterCursor(editorValue.text, cursor)
-    val showCompletions = editorValue.selection.collapsed &&
+    val showCompletions = editable && editorValue.selection.collapsed &&
         completionCursor == cursor &&
         hasSpaceAfterCursor &&
         (prefix.isNotBlank() || completionContext.afterDot || completionContext.insideString)
@@ -1025,6 +1009,7 @@ private fun SourceEditor(
     }
 
     fun replaceCurrentMatch() {
+        if (!editable) return
         if (findMatches.isEmpty()) return
         val match = findMatches[currentMatchIndex.coerceAtLeast(0)]
         val replacement = replaceQuery.text
@@ -1044,6 +1029,7 @@ private fun SourceEditor(
     }
 
     fun replaceAllMatches() {
+        if (!editable) return
         if (findMatches.isEmpty()) return
         val updated = replaceAllEditorMatches(editorValue.text, findMatches, replaceQuery.text)
         val caret = findMatches.first().start + replaceQuery.text.length
@@ -1076,7 +1062,8 @@ private fun SourceEditor(
                 replaceQuery = replaceQuery,
                 onReplaceQueryChange = { replaceQuery = it },
                 replaceExpanded = replaceVisible,
-                onToggleReplace = { replaceVisible = !replaceVisible },
+                onToggleReplace = { if (editable) replaceVisible = !replaceVisible },
+                allowReplace = editable,
                 matchCase = matchCase,
                 onToggleMatchCase = ::toggleMatchCase,
                 matchPosition = currentMatchIndex,
@@ -1117,6 +1104,7 @@ private fun SourceEditor(
                 BasicTextField(
                     value = editorValue,
                     onValueChange = {
+                        if (!editable) return@BasicTextField
                         if (it.text != editorValue.text) {
                             completionCursor = it.selection.start
                         }
@@ -1130,7 +1118,7 @@ private fun SourceEditor(
                             if (!focusState.isFocused) parameterInfo = null
                         }
                         .onPreviewKeyEvent { event ->
-                            if (event.type != KeyEventType.KeyDown) {
+                            if (!editable || event.type != KeyEventType.KeyDown) {
                                 false
                             } else {
                                 when (event.key) {
@@ -1181,6 +1169,7 @@ private fun SourceEditor(
                         lineHeight = 20.sp,
                     ),
                     cursorBrush = SolidColor(StudioTheme.Accent),
+                    readOnly = !editable,
                     visualTransformation = KotlinSyntaxHighlighting(
                         searchMatches = findMatches,
                         activeSearchMatch = findMatches.getOrNull(currentMatchIndex),
@@ -1193,7 +1182,9 @@ private fun SourceEditor(
                     },
                 )
             }
-            val cursorRect = textLayoutResult?.getCursorRect(cursor)
+            val cursorRect = textLayoutResult
+                ?.takeIf { it.layoutInput.text.text == editorValue.text }
+                ?.getCursorRect(cursor)
             if (completions.isNotEmpty() && cursorRect != null) {
                 val selectedItem = completions[selectedCompletion]
                 val completionListState = rememberLazyListState()
@@ -1421,6 +1412,7 @@ private fun FindReplaceBar(
     onReplaceQueryChange: (TextFieldValue) -> Unit,
     replaceExpanded: Boolean,
     onToggleReplace: () -> Unit,
+    allowReplace: Boolean,
     matchCase: Boolean,
     onToggleMatchCase: () -> Unit,
     matchPosition: Int,
@@ -1444,11 +1436,15 @@ private fun FindReplaceBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            FindBarIcon(
-                label = if (replaceExpanded) "▾" else "▸",
-                onClick = onToggleReplace,
-                active = replaceExpanded,
-            )
+            if (allowReplace) {
+                FindBarIcon(
+                    label = if (replaceExpanded) "▾" else "▸",
+                    onClick = onToggleReplace,
+                    active = replaceExpanded,
+                )
+            } else {
+                Spacer(Modifier.width(28.dp))
+            }
             FindBarTextField(
                 value = findQuery,
                 onValueChange = onFindQueryChange,
@@ -1492,7 +1488,7 @@ private fun FindReplaceBar(
             FindBarIcon("Cc", onToggleMatchCase, active = matchCase)
             FindBarIcon("X", onClose)
         }
-        if (replaceExpanded) {
+        if (allowReplace && replaceExpanded) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,

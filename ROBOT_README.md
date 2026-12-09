@@ -291,13 +291,19 @@ and each swatch reports how many pixels currently use that color. Colors read
 from a sheet are added to the palette immediately and can be named in place;
 **Save** or **Compile & Run** persists the names for the runtime.
 
-The Code screen has tabs for open Kotlin files and a restricted project tree
+The Code screen has tabs for open source and text files and a restricted project tree
 showing game sources, game assets, bundled libraries, and project configuration.
+Close a tab with its **X** button or middle-click it; unsaved tabs ask whether to
+save, discard, or cancel before closing.
 Use the tree's **+** action to create Kotlin files directly in the `game`
 package. Folder creation is not supported, keeping new source files in one
 package without requiring manual package management. Right-click other Kotlin
 files and source subfolders to rename or delete them; the required `FakeGame.kt`
 entry point and game source root are protected.
+Click `palette.txt` to inspect its contents in a read-only editor tab; change
+palette colors and aliases in the Spritesheet palette panel. Click
+`konsole.properties` to edit the configuration as text; save it with **Save** or
+before **Compile & Run**.
 Drag the divider above **Build Output** to resize it and give the code or
 spritesheet workspace more room. The API reference groups entries under their
 parent types, such as **Game**, **Graphics**, **Input**, **Colors**, and

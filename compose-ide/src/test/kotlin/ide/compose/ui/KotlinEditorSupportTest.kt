@@ -34,6 +34,14 @@ class KotlinEditorSupportTest {
     }
 
     @Test
+    fun handlesTheCaretOnAnEmptyTrailingLine() {
+        val source = "package game\n\n"
+
+        assertTrue(kotlinCompletionItems(source, source.length).isEmpty())
+        assertNull(analyzeParameterInfo(source, source.length))
+    }
+
+    @Test
     fun suggestsAnnotatedApiMembersAfterDot() {
         val source = "graphics."
         val completions = kotlinCompletionItems(source, source.length)
