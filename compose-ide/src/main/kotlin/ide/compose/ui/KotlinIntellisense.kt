@@ -825,7 +825,7 @@ private fun inferType(expression: String): String? {
     }
 }
 
-private fun sanitizeKotlin(source: String): String {
+internal fun sanitizeKotlin(source: String): String {
     val output = StringBuilder(source.length)
     var index = 0
     var state = SanitizeState.NORMAL

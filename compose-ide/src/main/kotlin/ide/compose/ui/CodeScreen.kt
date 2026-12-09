@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -43,8 +44,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -63,13 +66,17 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -78,6 +85,7 @@ import ide.compose.domain.ProjectAsset
 import ide.compose.domain.ProjectAssetKind
 import ide.compose.domain.ProjectTreeNode
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 private val EditorBackground = StudioTheme.EditorBackground
 private val EditorText = StudioTheme.Text
@@ -836,6 +844,7 @@ private fun SourceEditor(
         mutableStateOf(TextFieldValue(source, selection = TextRange(source.length)))
     }
     var completionCursor by remember { mutableStateOf<Int?>(null) }
+    var parameterInfo by remember { mutableStateOf<ParameterInfo?>(null) }
     var findVisible by remember { mutableStateOf(false) }
     var replaceVisible by remember { mutableStateOf(false) }
     var findQuery by remember { mutableStateOf(TextFieldValue("")) }
@@ -865,6 +874,15 @@ private fun SourceEditor(
     val horizontalScroll = rememberScrollState()
     val lineCount = editorValue.text.count { it == '\n' } + 1
     val cursor = editorValue.selection.start.coerceIn(0, editorValue.text.length)
+    // Show parameter info only after the caret has rested inside a call for a
+    // moment; every edit or move cancels the pending hint.
+    LaunchedEffect(editorValue.text, cursor, editorValue.selection, findVisible) {
+        parameterInfo = null
+        if (!editorValue.selection.collapsed || findVisible) return@LaunchedEffect
+        val info = analyzeParameterInfo(editorValue.text, cursor) ?: return@LaunchedEffect
+        delay(1000)
+        parameterInfo = info
+    }
     val findMatches = if (findVisible && findQuery.text.isNotEmpty()) {
         findEditorMatches(editorValue.text, findQuery.text, matchCase)
     } else {
@@ -1108,6 +1126,9 @@ private fun SourceEditor(
                     modifier = Modifier.fillMaxWidth().fillMaxHeight()
                         .padding(start = 12.dp)
                         .focusRequester(editorFocusRequester)
+                        .onFocusChanged { focusState ->
+                            if (!focusState.isFocused) parameterInfo = null
+                        }
                         .onPreviewKeyEvent { event ->
                             if (event.type != KeyEventType.KeyDown) {
                                 false
@@ -1129,6 +1150,9 @@ private fun SourceEditor(
                                     Key.Escape -> {
                                         if (completions.isNotEmpty()) {
                                             completionCursor = null
+                                            true
+                                        } else if (parameterInfo != null) {
+                                            parameterInfo = null
                                             true
                                         } else false
                                     }
@@ -1305,9 +1329,88 @@ private fun SourceEditor(
                     }
                 }
             }
+            val activeParameterInfo = parameterInfo
+            if (activeParameterInfo != null && completions.isEmpty() &&
+                !findVisible && cursorRect != null
+            ) {
+                ParameterInfoPopup(activeParameterInfo, cursorRect, gutterWidth)
+            }
         }
     }
 }
+}
+
+@Composable
+private fun ParameterInfoPopup(
+    info: ParameterInfo,
+    cursorRect: Rect,
+    gutterWidth: Int,
+) {
+    val signature = remember(info) {
+        buildAnnotatedString {
+            append(info.callableName)
+            append("(")
+            info.parameters.forEachIndexed { index, parameter ->
+                if (index > 0) append(", ")
+                if (index == info.activeIndex) {
+                    withStyle(
+                        SpanStyle(
+                            color = StudioTheme.Accent,
+                            fontWeight = FontWeight.SemiBold,
+                            background = StudioTheme.AccentSoft,
+                        ),
+                    ) {
+                        append(parameter.label)
+                    }
+                } else {
+                    append(parameter.label)
+                }
+            }
+            append(")")
+        }
+    }
+    val activeParameter = info.parameters.getOrNull(info.activeIndex)
+    Column(
+        Modifier
+            .offset {
+                IntOffset(
+                    x = gutterWidth + (1.dp + 12.dp).roundToPx() + cursorRect.left.roundToInt(),
+                    y = 7.dp.roundToPx() + cursorRect.bottom.roundToInt() + 2.dp.roundToPx(),
+                )
+            }
+            .widthIn(max = 560.dp)
+            .background(StudioTheme.PanelRaised)
+            .border(1.dp, StudioTheme.BorderStrong)
+            .padding(horizontal = 9.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Text(
+            signature,
+            color = StudioTheme.Text,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 10.sp,
+            lineHeight = 14.sp,
+        )
+        if (info.description.isNotBlank()) {
+            Text(
+                info.description,
+                color = StudioTheme.TextMuted,
+                fontSize = 9.sp,
+                lineHeight = 12.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        } else if (activeParameter?.defaultValue != null && activeParameter.defaultValue != "...") {
+            Text(
+                "${activeParameter.name} defaults to ${activeParameter.defaultValue}",
+                color = StudioTheme.TextMuted,
+                fontSize = 9.sp,
+                lineHeight = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
 @Composable

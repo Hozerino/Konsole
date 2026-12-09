@@ -3,6 +3,7 @@ package ide.compose.ui
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class KotlinEditorSupportTest {
@@ -248,5 +249,112 @@ class KotlinEditorSupportTest {
         val completions = kotlinCompletionItems(source, 1)
 
         assertFalse(completions.any { it.label == "laterWord" })
+    }
+
+    @Test
+    fun showsApiParametersWhenTheCaretIsInsideACall() {
+        val source = "graphics.spr("
+
+        val info = analyzeParameterInfo(source, source.length)
+
+        assertTrue(info != null)
+        assertEquals("spr", info.callableName)
+        assertEquals(0, info.activeIndex)
+        assertEquals(
+            listOf("sourceX", "sourceY", "x", "y", "width", "height", "flipX", "flipY"),
+            info.parameters.map(ParameterHint::name),
+        )
+    }
+
+    @Test
+    fun tracksTheActiveArgumentAcrossCommas() {
+        val source = "graphics.spr(0, 0, "
+
+        val info = analyzeParameterInfo(source, source.length)
+
+        assertTrue(info != null)
+        assertEquals(2, info.activeIndex)
+        assertEquals("x", info.parameters[info.activeIndex].name)
+    }
+
+    @Test
+    fun ignoresCommasInsideStringLiterals() {
+        val source = "graphics.line(1, 2, \"x,y\", "
+
+        val info = analyzeParameterInfo(source, source.length)
+
+        assertTrue(info != null)
+        assertEquals(3, info.activeIndex)
+        assertEquals("y1", info.parameters[info.activeIndex].name)
+    }
+
+    @Test
+    fun showsParametersDeclaredInTheCurrentFile() {
+        val source = """
+            fun greet(name: String, times: Int) {
+            }
+            greet("hi", 
+        """.trimIndent()
+
+        val info = analyzeParameterInfo(source, source.length)
+
+        assertTrue(info != null)
+        assertEquals("greet", info.callableName)
+        assertEquals(1, info.activeIndex)
+        assertEquals(listOf("name", "times"), info.parameters.map(ParameterHint::name))
+    }
+
+    @Test
+    fun showsPrimaryConstructorParametersForLocalClasses() {
+        val source = """
+            class Player(var x: Int, var y: Int)
+            val p = Player(0, 
+        """.trimIndent()
+
+        val info = analyzeParameterInfo(source, source.length)
+
+        assertTrue(info != null)
+        assertEquals("Player", info.callableName)
+        assertEquals(1, info.activeIndex)
+        assertEquals("y", info.parameters[1].name)
+    }
+
+    @Test
+    fun resolvesTheInnermostCall() {
+        val source = "graphics.dot(Colors.rgba(1, 2, "
+
+        val info = analyzeParameterInfo(source, source.length)
+
+        assertTrue(info != null)
+        assertEquals("rgba", info.callableName)
+        assertEquals(2, info.activeIndex)
+    }
+
+    @Test
+    fun fallsBackToCommonStdlibParameters() {
+        val source = "listOf(1, "
+
+        val info = analyzeParameterInfo(source, source.length)
+
+        assertTrue(info != null)
+        assertEquals("elements", info.parameters.first().name)
+    }
+
+    @Test
+    fun doesNotShowParametersOutsideParentheses() {
+        val source = "graphics.cls"
+
+        assertNull(analyzeParameterInfo(source, source.length))
+    }
+
+    @Test
+    fun ignoresControlFlowParentheses() {
+        assertNull(analyzeParameterInfo("if (", 4))
+        assertNull(analyzeParameterInfo("for (", 5))
+    }
+
+    @Test
+    fun ignoresFunctionDeclarations() {
+        assertNull(analyzeParameterInfo("fun draw(", "fun draw(".length))
     }
 }
