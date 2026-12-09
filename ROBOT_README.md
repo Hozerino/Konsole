@@ -7,7 +7,7 @@ feel, rather than assembling a full game-engine project by hand.
 
 The project separates the game API, desktop runtime, and authoring tools:
 
-- **`core`** is the game base: a platform-independent Kotlin API and software
+- **`core-api`** is the game base: a platform-independent Kotlin API and software
   framebuffer. Games implement `konsole.Game`; the runner injects `Graphics`
   and `Input` through the game constructor, and drawing goes through
   `Graphics`. Sprite-sheet support, the project palette registry, and string
@@ -15,24 +15,24 @@ The project separates the game API, desktop runtime, and authoring tools:
   before a game starts and resolves aliases such as `"BACKGROUND"` for drawing
   methods. `konsole.PaletteFormat` parses, writes, validates, and seeds palette
   files. This module does not depend on LibGDX.
-- **`konsole-runner`** is the LibGDX desktop backend. It loads a game, its
+- **`konsole-runner`** (`modules/konsole-runner`) is the LibGDX desktop backend. It loads a game, its
   sprite sheet, and its project palette, maps desktop keyboard input to the
   console controls, advances the game loop, and displays the framebuffer in a
   resizable window. The palette is loaded before the game class is created, so
   `graphics.cls("BACKGROUND")` is valid from the first frame. The packaged
   runner instantiates the game class from the project classpath, keeping game
   code separate from the runtime.
-- **`compose-ide`** is the Compose for Desktop editor. It edits the starter
+- **`compose-ide`** (`modules/compose-ide`) is the Compose for Desktop editor. It edits the starter
   project's game source and pixel-art assets, provides a visual palette editor,
   and creates Gradle projects that build with the bundled Gradle runtime.
 
-In the development repository, the starter game lives in
-`core/src/main/kotlin/game/FakeGame.kt`, with its sprite sheet and palette in
-`core/src/main/resources/game/`. The starter draws its player with
+The starter game lives in
+`releases/template/src/main/kotlin/game/FakeGame.kt`, with its sprite sheet and
+palette in `releases/template/assets/game/`. The starter draws its player with
 `graphics.dot`, so it renders before any spritesheet art exists. The IDE edits
 those files and asks
-`:konsole-runner:run` to compile and launch the game. The runner depends on
-`core`; game-facing code does not need to use LibGDX directly. The portable
+:konsole-runner:run` to compile and launch the game. The runner depends on
+`core-api`; game-facing code does not need to use LibGDX directly. The portable
 release separates the user game from the engine: the starter project contains
 editable game source and assets, while the game API and desktop runner are
 provided as a fat JAR dependency under `libs/`.
@@ -164,7 +164,7 @@ Rules and behavior:
 Palette locations:
 
 ```text
-core/src/main/resources/game/palette.txt   # repository/source layout
+releases/template/assets/game/palette.txt  # starter template source
 assets/game/palette.txt                    # bundled JAR project layout
 ```
 
@@ -179,12 +179,12 @@ project is created.
 Game art is a PNG resource next to the game code:
 
 ```text
-core/src/main/resources/game/sprites.png
+releases/template/assets/game/sprites.png
 ```
 
 The desktop-side `SpriteSheetLoader` decodes that PNG with LibGDX's `Pixmap`,
 converts it into platform-independent RGBA pixel data, and disposes the
-temporary Pixmap. The `core` `SpriteSheet` owns a copy of those pixels and
+temporary Pixmap. The `core-api` `SpriteSheet` owns a copy of those pixels and
 draws tiles into the framebuffer; core game code never needs to know about
 LibGDX image classes.
 
@@ -226,27 +226,27 @@ the repository root with:
 
 New projects are copied from the staged starter template.
 `:compose-ide:stageBundledProject` stages it under
-`compose-ide/build/bundled-project`. `release/template` holds the Gradle
-files, and staging adds the game source, assets, and
+`modules/compose-ide/build/bundled-project`. `releases/template` holds the
+Gradle files, game source, and starter assets; staging adds the wrapper and
 `libs/Konsole-1.0.0.jar`. The `run` task passes that folder as
 `konsole.templateDir`. If you launch `IdeLauncher` directly from IntelliJ or
 another IDE, the launcher looks for the same staged template automatically;
 run `.\gradlew.bat :compose-ide:stageBundledProject` once first, or set the VM
-option to the staged directory. Pointing it at `release/template` alone
-produces an "incomplete template" error because that folder has no wrapper,
-game source, or `libs/`.
+option to the staged directory. Pointing it at `releases/template` alone
+produces an "incomplete template" error because staging adds the wrapper and
+`libs/`.
 
 The IDE itself is built as a runnable JAR:
 
 ```powershell
 .\gradlew.bat :compose-ide:packageUberJarForCurrentOS
-java -jar compose-ide/build/ide/FantasyKonsoleIDE.jar
+java -jar modules/compose-ide/build/ide/FantasyKonsoleIDE.jar
 ```
 
 The JAR resolves its install folder from its own location. A `--check` argument
 validates the project template and Java runtime without opening a window. In
 the repository, a direct JAR launch finds the staged folder under
-`compose-ide/build`; in the portable release it finds `templates/` and
+`modules/compose-ide/build`; in the portable release it finds `templates/` and
 `runtime/` beside the JAR.
 
 The UI uses a shared Darcula-inspired dark palette. The code editor highlights
@@ -319,7 +319,7 @@ invalid project. Closing the editor with unsaved spritesheet or palette changes
 asks whether to save them first.
 
 The `:compose-ide:run` task stages the Gradle starter project under
-`compose-ide/build/bundled-project` and launches the IDE with that directory as
+`modules/compose-ide/build/bundled-project` and launches the IDE with that directory as
 its project template. The IDE therefore creates and runs projects in the same
 layout used by the portable release.
 
@@ -347,13 +347,13 @@ is separate from the portable IDE release below.
 
 ## Portable Windows release
 
-`release/build-release.ps1` builds a portable Windows x64 folder containing the
+`releases/build-release.ps1` builds a portable Windows x64 folder containing the
 runnable Compose Desktop IDE JAR, a launcher, a Java 21 JDK for building games,
 a warmed Gradle home, and the Gradle starter template. Build it on Windows from
 PowerShell with `JAVA_HOME` set to an extracted 64-bit JDK 21:
 
 ```powershell
-.\release\build-release.ps1
+.\releases\build-release.ps1
 ```
 
 You can override `JAVA_HOME` by passing `-JdkPath "C:\path\to\jdk-21"`.
@@ -362,7 +362,7 @@ The script builds and tests the IDE and runner, verifies that the template
 compiles offline, and runs the staged IDE JAR with `--check`. It writes:
 
 ```text
-release\dist\FantasyKonsole\
+releases\dist\FantasyKonsole\
   FantasyKonsoleIDE.cmd
   FantasyKonsoleIDE.jar
   runtime\jdk\           # full JDK 21, including jpackage and jmods
@@ -371,7 +371,7 @@ release\dist\FantasyKonsole\
   Projects\
   licenses\
   README.txt
-release\dist\FantasyKonsole-1.0.0-windows-x64.zip
+releases\dist\FantasyKonsole-1.0.0-windows-x64.zip
 ```
 
 `FantasyKonsoleIDE.cmd` sets `JAVA_HOME` and `GRADLE_USER_HOME` to the bundled
@@ -393,5 +393,5 @@ Gradle build files and wrapper build the game. Existing project files are
 preserved when opened. Users do not need to install Java or Gradle. This
 release script currently targets Windows x64 only.
 
-Review `release/THIRD-PARTY-NOTICES.txt` and all bundled dependency licenses
+Review `releases/THIRD-PARTY-NOTICES.txt` and all bundled dependency licenses
 before redistributing a release.

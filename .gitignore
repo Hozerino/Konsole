@@ -154,14 +154,15 @@ Thumbs.db
 *.*#
 *#*#
 /.kotlin/
-/release/KonsoleStudio-*/
-/release/KonsoleStudio-*.zip
-/release/dist/
+/releases/KonsoleStudio-*/
+/releases/KonsoleStudio-*.zip
+/releases/build/
+/releases/dist/
 /tmp/
 /Projects/
 
 # Game releases produced by the starter project's packageGameRelease task.
-/release/template/release/
+/releases/template/release/
 
 # Generated build and IDE output across all modules.
 **/build/

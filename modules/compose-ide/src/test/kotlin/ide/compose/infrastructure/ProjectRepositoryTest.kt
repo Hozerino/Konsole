@@ -1,0 +1,455 @@
+package ide.compose.infrastructure
+
+import java.nio.file.Files
+import java.util.Properties
+import javax.imageio.ImageIO
+import konsole.PaletteEntry
+import konsole.PaletteFormat
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.test.assertNull
+import kotlin.test.assertNotNull
+
+class ProjectRepositoryTest {
+    @Test
+    fun createsConfiguredProjectsFromTheBundledTemplate() {
+        val projects = Files.createTempDirectory("konsole-new-projects")
+        val template = Files.createTempDirectory("konsole-project-template")
+        try {
+            Files.createDirectories(template.resolve("src/main/kotlin/game"))
+            Files.createDirectories(template.resolve("assets/game"))
+            Files.createDirectories(template.resolve("libs"))
+            Files.writeString(template.resolve("build.gradle"), "")
+            Files.writeString(template.resolve("settings.gradle"), "")
+            Files.writeString(template.resolve("gradlew"), "")
+            Files.writeString(template.resolve("gradlew.bat"), "")
+            Files.createDirectories(template.resolve("gradle/wrapper"))
+            Files.createFile(template.resolve("gradle/wrapper/gradle-wrapper.jar"))
+            Files.writeString(template.resolve("gradle/wrapper/gradle-wrapper.properties"), "")
+            Files.writeString(template.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(template.resolve("assets/game/palette.txt"), "BACKGROUND=000000FF\n")
+            Files.createFile(template.resolve("libs/Konsole-1.0.0.jar"))
+
+            val repository = ProjectRepository.createProject(
+                projectsDirectory = projects,
+                projectName = "Pixel Quest",
+                templateDirectory = template,
+                screenWidth = 320,
+                screenHeight = 180,
+                sheetWidth = 256,
+                sheetHeight = 128,
+                palette = listOf(
+                    PaletteEntry("BLACK", 0x000000FF),
+                    PaletteEntry("SPARK", 0xFF8040FF.toInt()),
+                ),
+            )
+
+            assertEquals(projects.resolve("Pixel Quest"), repository.root)
+            assertEquals(
+                "rootProject.name = 'Pixel Quest'\n",
+                Files.readString(repository.root.resolve("settings.gradle")),
+            )
+            assertEquals(
+                listOf(0x000000FF, 0xFF8040FF.toInt()),
+                Files.readAllLines(repository.palettePath).map {
+                    PaletteFormat.parseColor(it.substringAfter('='))
+                },
+            )
+            assertTrue(Files.isRegularFile(repository.palettePath))
+            assertTrue(Files.readString(repository.palettePath).contains("SPARK=FF8040FF"))
+            val sheet = ImageIO.read(repository.spritesheetPath.toFile())
+            assertEquals(256, sheet.width)
+            assertEquals(128, sheet.height)
+            val configuration = Properties().apply {
+                Files.newInputStream(repository.root.resolve("assets/game/konsole.properties")).use(::load)
+            }
+            assertEquals("320", configuration.getProperty("screen.width"))
+            assertEquals("180", configuration.getProperty("screen.height"))
+            assertTrue(Files.isRegularFile(repository.sourcePath))
+        } finally {
+            projects.toFile().deleteRecursively()
+            template.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun requiresGradleFilesForBundledProjects() {
+        val root = Files.createTempDirectory("konsole-gradle-required")
+        try {
+            Files.createDirectories(root.resolve("src/main/kotlin/game"))
+            Files.createDirectories(root.resolve("assets/game"))
+            Files.createDirectories(root.resolve("libs"))
+            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("assets/game/sprites.png"), "png")
+            Files.writeString(root.resolve("libs/Konsole-1.0.0.jar"), "")
+
+            assertEquals(
+                "Missing required Gradle file: build.gradle or build.gradle.kts",
+                ProjectRepository.validateProjectRoot(root),
+            )
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun opensBundledProjectsWithoutAMarkerFile() {
+        val root = Files.createTempDirectory("konsole-bundled-project")
+        try {
+            Files.writeString(root.resolve("build.gradle"), "")
+            Files.writeString(root.resolve("settings.gradle"), "")
+            Files.writeString(root.resolve("gradlew.bat"), "")
+            Files.createDirectories(root.resolve("src/main/kotlin/game"))
+            Files.createDirectories(root.resolve("assets/game"))
+            Files.createDirectories(root.resolve("libs"))
+            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("assets/game/sprites.png"), "png")
+            Files.writeString(root.resolve("libs/Konsole-1.0.0.jar"), "")
+
+            val repository = ProjectRepository.openProject(root)
+            assertEquals(root, repository.root)
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsInvalidProjectCreationSettingsAndExistingDestination() {
+        val projects = Files.createTempDirectory("konsole-project-validation")
+        val template = Files.createTempDirectory("konsole-project-template-validation")
+        try {
+            assertFailsWith<IllegalArgumentException> {
+                ProjectRepository.createProject(
+                    projects, "Nope", template, 0, 64, 128, 128, listOf(PaletteEntry("BLACK", 0x000000FF)),
+                )
+            }
+            assertFailsWith<IllegalArgumentException> {
+                ProjectRepository.createProject(
+                    projects, "Nope", template, 64, 64, 129, 128, listOf(PaletteEntry("BLACK", 0x000000FF)),
+                )
+            }
+
+            val target = projects.resolve("Existing")
+            Files.createDirectory(target)
+            assertFailsWith<java.nio.file.FileAlreadyExistsException> {
+                ProjectRepository.createProject(
+                    projects, "Existing", template, 64, 64, 128, 128, listOf(PaletteEntry("BLACK", 0x000000FF)),
+                )
+            }
+            assertTrue(Files.isDirectory(target))
+        } finally {
+            projects.toFile().deleteRecursively()
+            template.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun reportsIncompleteTemplatesWithoutLeavingAPartialProject() {
+        val projects = Files.createTempDirectory("konsole-incomplete-template-projects")
+        val template = Files.createTempDirectory("konsole-incomplete-template")
+        try {
+            Files.writeString(template.resolve("build.gradle"), "")
+            Files.writeString(template.resolve("settings.gradle"), "")
+
+            val error = assertFailsWith<IllegalArgumentException> {
+                ProjectRepository.createProject(
+                    projects, "Game", template, 64, 64, 128, 128,
+                    listOf(PaletteEntry("BLACK", 0x000000FF)),
+                )
+            }
+
+            assertTrue(error.message.orEmpty().contains("is incomplete"))
+            assertTrue(error.message.orEmpty().contains("Gradle wrapper"))
+            assertTrue(error.message.orEmpty().contains("stageBundledProject"))
+            assertFalse(Files.exists(projects.resolve("Game")))
+        } finally {
+            projects.toFile().deleteRecursively()
+            template.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun validatesJarBasedProjectsAndReportsMissingRequirements() {
+        val root = Files.createTempDirectory("konsole-valid-project")
+        try {
+            Files.writeString(root.resolve("build.gradle"), "")
+            Files.writeString(root.resolve("settings.gradle"), "")
+            Files.writeString(root.resolve("gradlew.bat"), "")
+            Files.createDirectories(root.resolve("src/main/kotlin/game"))
+            Files.createDirectories(root.resolve("assets/game"))
+            Files.createDirectories(root.resolve("libs"))
+            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("assets/game/sprites.png"), "png")
+            Files.writeString(root.resolve("libs/Konsole-1.0.0.jar"), "")
+
+            assertNull(ProjectRepository.validateProjectRoot(root))
+            assertEquals(root, ProjectRepository.openProject(root).root)
+
+            Files.delete(root.resolve("assets/game/sprites.png"))
+            assertEquals(
+                "Missing required spritesheet: assets/game/sprites.png",
+                ProjectRepository.validateProjectRoot(root),
+            )
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsTheRepositoryWorkspaceAsAGameProject() {
+        val root = Files.createTempDirectory("konsole-source-project")
+        try {
+            Files.writeString(root.resolve("build.gradle"), "")
+            Files.writeString(root.resolve("settings.gradle"), "")
+            Files.writeString(root.resolve("gradlew"), "")
+            Files.createDirectories(root.resolve("modules/core-api"))
+            Files.createDirectories(root.resolve("modules/konsole-runner"))
+            Files.createDirectories(root.resolve("modules/compose-ide"))
+            assertEquals(
+                "Missing required game source: src/main/kotlin/game/FakeGame.kt",
+                ProjectRepository.validateProjectRoot(root),
+            )
+
+            Files.delete(root.resolve("build.gradle"))
+            assertEquals(
+                "Missing required Gradle file: build.gradle or build.gradle.kts",
+                ProjectRepository.validateProjectRoot(root),
+            )
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun explainsMissingProjectEntryPoint() {
+        val root = Files.createTempDirectory("konsole-incomplete-project")
+        try {
+            assertNotNull(ProjectRepository.validateProjectRoot(root))
+            assertFailsWith<IllegalArgumentException> {
+                ProjectRepository.openProject(root)
+            }
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun createsAndListsOnlyProjectKotlinSources() {
+        val root = Files.createTempDirectory("konsole-project")
+        try {
+            val gameSource = root.resolve("src/main/kotlin/game")
+            Files.createDirectories(gameSource)
+            Files.createDirectories(root.resolve("src/main/kotlin/game/entities"))
+            Files.createDirectories(root.resolve("src/main/resources"))
+            Files.createDirectories(root.resolve("assets/game"))
+            Files.createDirectories(root.resolve("libs"))
+            Files.writeString(gameSource.resolve("FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("src/main/kotlin/game/entities/Player.kt"), "package game.entities\n")
+            Files.writeString(root.resolve("src/main/resources/Secret.kt"), "not source")
+            Files.writeString(root.resolve("Outside.kt"), "not part of source root")
+            Files.writeString(root.resolve("assets/game/sprites.png"), "")
+            Files.writeString(root.resolve("libs/konsole.jar"), "")
+            Files.writeString(root.resolve("libs/notes.txt"), "not shown")
+
+            val repository = ProjectRepository.fromRoot(root)
+            assertEquals(
+                listOf(
+                    "src/main/kotlin/game/FakeGame.kt",
+                    "src/main/kotlin/game/entities/Player.kt",
+                ),
+                repository.sourceFiles(),
+            )
+
+            val newFile = repository.createSourceFile("World.kt")
+            assertEquals("src/main/kotlin/game/World.kt", newFile)
+            assertEquals("package game\n\n", repository.readSource(newFile))
+
+            val treePaths = repository.projectTree().flatMap(::flattenTreePaths)
+            assertTrue("src/main/kotlin/game/entities/Player.kt" in treePaths)
+            assertTrue("src/main/kotlin/game/World.kt" in treePaths)
+            assertFalse("assets/game/sprites.png" in treePaths)
+            assertFalse("libs/konsole.jar" in treePaths)
+            assertFalse("libs/notes.txt" in treePaths)
+            assertFalse("Outside.kt" in treePaths)
+            assertFalse("src/main/resources/Secret.kt" in treePaths)
+            assertEquals(
+                listOf("assets/game/sprites.png"),
+                repository.projectAssets().map { it.path },
+            )
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsInvalidNamesAndPathsOutsideKotlinSourceRoot() {
+        val root = Files.createTempDirectory("konsole-project-boundary")
+        try {
+            val gameSource = root.resolve("src/main/kotlin/game")
+            Files.createDirectories(gameSource)
+            Files.createDirectories(root.resolve("libs"))
+            Files.writeString(gameSource.resolve("FakeGame.kt"), "package game\n")
+
+            val repository = ProjectRepository.fromRoot(root)
+            assertFailsWith<IllegalArgumentException> {
+                repository.createSourceFile("../Escape.kt")
+            }
+            assertFailsWith<IllegalArgumentException> {
+                repository.readSource("build.gradle")
+            }
+            assertFalse(Files.exists(root.resolve("Escape.kt")))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun renamesAndDeletesGameSourcesAndFoldersButProtectsEntryPoint() {
+        val root = Files.createTempDirectory("konsole-project-actions")
+        try {
+            val gameSource = root.resolve("src/main/kotlin/game")
+            val nestedFolder = gameSource.resolve("entities")
+            Files.createDirectories(nestedFolder)
+            Files.createDirectories(root.resolve("libs"))
+            Files.writeString(gameSource.resolve("FakeGame.kt"), "package game\n")
+            Files.writeString(gameSource.resolve("Player.kt"), "package game\n")
+            Files.writeString(nestedFolder.resolve("Enemy.kt"), "package game\n")
+
+            val repository = ProjectRepository.fromRoot(root)
+            assertFailsWith<IllegalArgumentException> {
+                repository.renameSourceEntry("src/main/kotlin/game/FakeGame.kt", "Main.kt")
+            }
+            assertFailsWith<IllegalArgumentException> {
+                repository.deleteSourceEntry("src/main/kotlin/game")
+            }
+
+            val renamedFile = repository.renameSourceEntry(
+                "src/main/kotlin/game/Player.kt",
+                "Hero.kt",
+            )
+            assertEquals("src/main/kotlin/game/Hero.kt", renamedFile)
+            val renamedFolder = repository.renameSourceEntry(
+                "src/main/kotlin/game/entities",
+                "actors",
+            )
+            assertEquals("src/main/kotlin/game/actors", renamedFolder)
+            assertTrue(Files.exists(root.resolve("$renamedFolder/Enemy.kt")))
+
+            repository.deleteSourceEntry(renamedFolder)
+            repository.deleteSourceEntry(renamedFile)
+            assertFalse(Files.exists(root.resolve(renamedFolder)))
+            assertFalse(Files.exists(root.resolve(renamedFile)))
+            assertTrue(Files.exists(gameSource.resolve("FakeGame.kt")))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun usesTheBundledGameLayoutForSourceAndAssets() {
+        val root = Files.createTempDirectory("konsole-game-project")
+        try {
+            val gameSource = root.resolve("src/main/kotlin/game")
+            val gameAssets = root.resolve("assets/game")
+            Files.createDirectories(gameSource)
+            Files.createDirectories(gameAssets)
+            Files.writeString(gameSource.resolve("FakeGame.kt"), "package game\n")
+            Files.writeString(gameAssets.resolve("sprites.png"), "")
+            Files.writeString(gameAssets.resolve("palette.txt"), "")
+
+            val repository = ProjectRepository.fromRoot(root)
+            assertEquals(
+                listOf("src/main/kotlin/game/FakeGame.kt"),
+                repository.sourceFiles(),
+            )
+            val treePaths = repository.projectTree().flatMap(::flattenTreePaths)
+            assertEquals(listOf("src/main/kotlin/game/FakeGame.kt"), treePaths)
+            val assetPaths = repository.projectAssets().map { it.path }
+            assertTrue("assets/game/sprites.png" in assetPaths)
+            assertTrue("assets/game/palette.txt" in assetPaths)
+            assertFalse("assets/game/sprites.png" in treePaths)
+            assertFalse("assets/game/palette.txt" in treePaths)
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun readsAndWritesProjectSettings() {
+        val root = Files.createTempDirectory("konsole-project-settings")
+        try {
+            val gameAssets = root.resolve("assets/game")
+            Files.createDirectories(root.resolve("src/main/kotlin/game"))
+            Files.createDirectories(gameAssets)
+            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(gameAssets.resolve("sprites.png"), "")
+            Files.writeString(
+                gameAssets.resolve("konsole.properties"),
+                "screen.width=320\nscreen.height=180\nversion=1.0.0\n",
+            )
+
+            val repository = ProjectRepository.fromRoot(root)
+            assertEquals(
+                ide.compose.domain.ProjectSettings(screenWidth = 320, screenHeight = 180),
+                repository.readSettings(),
+            )
+
+            repository.saveSettings(
+                ide.compose.domain.ProjectSettings(screenWidth = 160, screenHeight = 144),
+            )
+            val properties = Properties()
+            Files.newInputStream(gameAssets.resolve("konsole.properties")).use(properties::load)
+            assertEquals("160", properties.getProperty("screen.width"))
+            assertEquals("144", properties.getProperty("screen.height"))
+            assertEquals("1.0.0", properties.getProperty("version"))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun exposesPaletteAsReadOnlyTextAndPropertiesAsEditableText() {
+        val root = Files.createTempDirectory("konsole-text-assets")
+        try {
+            val gameSource = root.resolve("src/main/kotlin/game")
+            val gameAssets = root.resolve("assets/game")
+            Files.createDirectories(gameSource)
+            Files.createDirectories(gameAssets)
+            Files.writeString(gameSource.resolve("FakeGame.kt"), "package game\n")
+            Files.writeString(gameAssets.resolve("sprites.png"), "")
+            Files.writeString(gameAssets.resolve("palette.txt"), "BACKGROUND=000000FF\n")
+            Files.writeString(gameAssets.resolve("konsole.properties"), "screen.width=64\n")
+
+            val repository = ProjectRepository.fromRoot(root)
+            val palettePath = repository.textAssetPath(
+                ide.compose.domain.ProjectAssetKind.PALETTE,
+            )
+            val propertiesPath = repository.textAssetPath(
+                ide.compose.domain.ProjectAssetKind.PROPERTIES,
+            )
+            assertEquals("BACKGROUND=000000FF\n", repository.readTextAsset(
+                ide.compose.domain.ProjectAssetKind.PALETTE,
+            ))
+            assertEquals("screen.width=64\n", repository.readTextAsset(
+                ide.compose.domain.ProjectAssetKind.PROPERTIES,
+            ))
+
+            val updatedProperties = "screen.width=320\nscreen.height=180\n"
+            repository.saveEditorDocument(propertiesPath, updatedProperties)
+            assertEquals(updatedProperties, Files.readString(root.resolve(propertiesPath)))
+            assertFailsWith<IllegalArgumentException> {
+                repository.saveEditorDocument(palettePath, "BACKGROUND=FFFFFFFF\n")
+            }
+            assertEquals("BACKGROUND=000000FF\n", Files.readString(root.resolve(palettePath)))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    private fun flattenTreePaths(
+        node: ide.compose.domain.ProjectTreeNode,
+    ): List<String> = listOf(node.path) + node.children.flatMap(::flattenTreePaths)
+}

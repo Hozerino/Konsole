@@ -49,11 +49,12 @@ subprojects {
   }
 }
 
-def releaseStagingDirectory = layout.buildDirectory.dir('release/staging')
-def releaseBundleDirectory = layout.buildDirectory.dir('release/bundle')
-def releaseTemplateGradleHome = layout.buildDirectory.dir('release/template-gradle-home')
+def releaseBuildDirectory = providers.provider { layout.projectDirectory.dir('releases/build') }
+def releaseStagingDirectory = releaseBuildDirectory.map { it.dir('staging') }
+def releaseBundleDirectory = releaseBuildDirectory.map { it.dir('bundle') }
+def releaseTemplateGradleHome = releaseBuildDirectory.map { it.dir('template-gradle-home') }
 def releaseOutputDirectory = providers.gradleProperty('releaseOutputDirectory')
-    .orElse(layout.projectDirectory.dir('release/dist').asFile.absolutePath)
+    .orElse(layout.projectDirectory.dir('releases/dist').asFile.absolutePath)
 def releaseJdkPath = providers.gradleProperty('releaseJdkPath')
     .orElse(providers.environmentVariable('JAVA_HOME'))
     .orElse(System.getProperty('java.home'))
@@ -78,23 +79,23 @@ tasks.register('stageReleaseContents', Sync) {
       ':compose-ide:stageBundledProject',
       ':compose-ide:test',
       ':konsole-runner:installDist',
-      ':core:test',
+      ':core-api:test',
       ':konsole-runner:test',
       ':konsole-runner:compileKotlin'
   )
   into(releaseStagingDirectory)
 
-  from('compose-ide/build/ide') {
+  from('modules/compose-ide/build/ide') {
     include 'FantasyKonsoleIDE.jar'
   }
-  from('release/launcher')
+  from('releases/launcher')
   from(project(':compose-ide').layout.buildDirectory.dir('bundled-project')) {
     into 'templates/project'
   }
   from(releaseJdkPath) {
     into 'runtime/jdk'
   }
-  from('release/THIRD-PARTY-NOTICES.txt') {
+  from('releases/THIRD-PARTY-NOTICES.txt') {
     into 'licenses'
   }
 
@@ -123,7 +124,7 @@ tasks.register('stageReleaseContents', Sync) {
 
 tasks.register('warmTemplateGradleHome', Exec) {
   group = 'distribution'
-  description = 'Builds the staged starter project into a dedicated, pruned Gradle home for offline use.'
+  description = 'Builds the staged starter project into a dedicated Gradle home for release use.'
   dependsOn tasks.named('stageReleaseContents')
 
   def templateHome = releaseTemplateGradleHome.get().asFile
@@ -165,7 +166,7 @@ tasks.register('warmTemplateGradleHome', Exec) {
 
 tasks.register('verifyReleaseTemplate', Exec) {
   group = 'distribution'
-  description = 'Verifies the staged starter project compiles with the bundled, pruned Gradle home offline.'
+  description = 'Verifies the staged starter project compiles with the bundled Gradle home offline.'
   dependsOn tasks.named('warmTemplateGradleHome')
 
   def templateHome = releaseTemplateGradleHome.get().asFile
@@ -224,7 +225,7 @@ tasks.register('cleanVerifiedReleaseTemplate', Delete) {
 
 tasks.register('stageReleaseBundle', Sync) {
   group = 'distribution'
-  description = 'Assembles the portable folder from staged files and the pruned offline Gradle home.'
+  description = 'Assembles the portable folder from staged files and the pruned Gradle home.'
   dependsOn tasks.named('cleanVerifiedReleaseTemplate'), tasks.named('verifyIdeLayout')
   into(releaseBundleDirectory)
 

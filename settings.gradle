@@ -12,4 +12,8 @@ plugins {
 // A list of which subprojects to load as part of the same larger project.
 // You can remove Strings from the list and reload the Gradle project
 // if you want to temporarily disable a subproject.
-include 'core', 'konsole-runner', 'compose-ide'
+include 'core-api', 'konsole-runner', 'compose-ide'
+
+project(':core-api').projectDir = file('modules/core-api')
+project(':konsole-runner').projectDir = file('modules/konsole-runner')
+project(':compose-ide').projectDir = file('modules/compose-ide')

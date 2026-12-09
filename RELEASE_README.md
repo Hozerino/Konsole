@@ -13,7 +13,7 @@ The only accepted palette format is:
 ALIAS=RRGGBBAA
 ```
 
-Rules in `core/src/main/kotlin/konsole/PaletteFormat.kt`:
+Rules in `modules/core-api/src/main/kotlin/konsole/PaletteFormat.kt`:
 
 - Blank lines and lines starting with `//` or `;` are ignored.
 - The color must be exactly eight hexadecimal digits.
@@ -33,7 +33,7 @@ WHITE=FCFCFCFF
 
 ### 2. Runtime registry
 
-`core/src/main/kotlin/konsole/Palette.kt` owns the loaded aliases:
+`modules/core-api/src/main/kotlin/konsole/Palette.kt` owns the loaded aliases:
 
 - `load(entries)` skips unnamed entries, validates aliases, and rejects
   duplicates.
@@ -48,7 +48,7 @@ Drawing methods such as `cls`, `dot`, `rect`, `circle`, and `line` call
 
 ### 3. Who loads it
 
-**Runner startup** — `konsole-runner/src/main/kotlin/konsole/runner/Main.kt`
+**Runner startup** — `modules/konsole-runner/src/main/kotlin/konsole/runner/Main.kt`
 does this before reflecting and constructing the game class:
 
 ```kotlin
@@ -61,10 +61,10 @@ For a bundled project, `assets/` is the resource root, so that resolves to:
 <project>/assets/game/palette.txt
 ```
 
-In the development repository it resolves from:
+The starter source assets are kept under the release template:
 
 ```text
-core/src/main/resources/game/palette.txt
+releases/template/assets/game/palette.txt
 ```
 
 **IDE startup and project open** — `ProjectRepository.createProject()` writes
@@ -113,9 +113,9 @@ self-extracting executable and no payload extraction.
 
 | Artifact | Location |
 |---|---|
-| Runnable IDE JAR | `compose-ide/build/ide/FantasyKonsoleIDE.jar` |
-| Runner fat JAR | `konsole-runner/build/install/Konsole/lib/Konsole-1.0.0.jar` |
-| Starter template | `compose-ide/build/bundled-project/` |
+| Runnable IDE JAR | `modules/compose-ide/build/ide/FantasyKonsoleIDE.jar` |
+| Runner fat JAR | `modules/konsole-runner/build/install/Konsole/lib/Konsole-1.0.0.jar` |
+| Starter template | `modules/compose-ide/build/bundled-project/` |
 
 `stageBundledProject` stages the Gradle starter template. The IDE JAR is
 produced by Compose's `packageUberJarForCurrentOS` with a `Main-Class` of
@@ -126,7 +126,7 @@ produced by Compose's `packageUberJarForCurrentOS` with a `Main-Class` of
 `stageReleaseContents` produces:
 
 ```text
-build/release/staging/
+releases/build/staging/
   FantasyKonsoleIDE.jar
   FantasyKonsoleIDE.cmd
   README.txt
@@ -145,7 +145,7 @@ its `bin/jpackage` and `jmods` to build self-contained game ZIPs.
 `warmTemplateGradleHome` runs the staged template with:
 
 - `JAVA_HOME` = staged JDK
-- `GRADLE_USER_HOME` = `build/release/template-gradle-home`
+- `GRADLE_USER_HOME` = `releases/build/template-gradle-home`
 - `gradlew.bat compileKotlin jar`
 
 The first online run downloads and caches everything the starter project needs;
@@ -161,7 +161,7 @@ later runs reuse the warm home. The verification chain then:
 `stageReleaseBundle` assembles:
 
 ```text
-build/release/bundle/
+releases/build/bundle/
   FantasyKonsoleIDE.jar
   FantasyKonsoleIDE.cmd
   README.txt
@@ -179,18 +179,18 @@ Gradle lock files are not shipped; Gradle recreates them.
 it. Default output:
 
 ```text
-release/dist/FantasyKonsole/
-release/dist/FantasyKonsole-1.0.0-windows-x64.zip
+releases/dist/FantasyKonsole/
+releases/dist/FantasyKonsole-1.0.0-windows-x64.zip
 ```
 
 Build it with:
 
 ```powershell
-.\release\build-release.ps1
+.\releases\build-release.ps1
 ```
 
 The build script requires a 64-bit JDK 21 and Windows. `-Offline` uses the
-already-warmed `build/release/template-gradle-home`;
+already-warmed `releases/build/template-gradle-home`;
 `-RefreshTemplateHome` rebuilds it.
 
 ## Runtime layout and launching
@@ -301,9 +301,9 @@ support:
 - **Unused runner dependencies:** Ashley, gdx-ai, box2d, freetype, VisUI, KTX,
   Artemis, Graal/construo, plus `nativeimage.gradle`, platform icons, and
   `jarMac`/`jarWin`/`jarLinux`.
-- **Old release leftovers:** `release/launch-studio.bat`, stale generated
-  files under `release/dist`, old release test directories, and stale
-  bundle/payload output.
+- **Release layout:** release inputs and tools live in `releases/`; generated
+  staging, bundles, and distribution artifacts live under `releases/build/`
+  and `releases/dist/`, which are excluded from Git.
 - **Bootstrapper removal:** the self-extracting C# EXE, embedded `payload.zip`,
   and `FantasyKonsoleIDE-data\payload-<sha256>` extraction are gone. The release
   is a portable folder launched by `FantasyKonsoleIDE.cmd`, and Gradle `.lock`

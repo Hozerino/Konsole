@@ -1,0 +1,79 @@
+plugins {
+  id "org.jetbrains.kotlin.jvm"
+  id "org.jetbrains.kotlin.plugin.compose"
+  id "org.jetbrains.compose"
+}
+
+dependencies {
+  implementation project(":core-api")
+  implementation "org.jetbrains.kotlin:kotlin-reflect:$kotlin_version"
+  implementation compose.desktop.currentOs
+  implementation compose.material3
+  implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:$kotlinxCoroutinesVersion"
+  testImplementation "org.jetbrains.kotlin:kotlin-test-junit:$kotlin_version"
+  testImplementation "junit:junit:4.13.2"
+}
+
+compose.desktop {
+  application {
+    mainClass = "ide.compose.IdeLauncherKt"
+  }
+}
+
+java {
+  sourceCompatibility = JavaVersion.VERSION_11
+  targetCompatibility = JavaVersion.VERSION_11
+}
+
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+  compilerOptions {
+    jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
+  }
+}
+
+def bundledProjectDirectory = layout.buildDirectory.dir("bundled-project")
+
+// Keep the run task pointing at a complete starter project, exactly like a
+// release does. The IDE reads konsole.templateDir.
+tasks.configureEach {
+  if (name == "run") {
+    workingDir = rootProject.projectDir
+    dependsOn("stageBundledProject")
+    systemProperty("konsole.templateDir", bundledProjectDirectory.get().asFile.absolutePath)
+  }
+}
+
+// Compose registers this lazily and applies its own destination settings. Use
+// afterEvaluate so `FantasyKonsoleIDE.jar` lands in build/ide regardless.
+afterEvaluate {
+  tasks.named("packageUberJarForCurrentOS") {
+    archiveFileName = "FantasyKonsoleIDE.jar"
+    destinationDirectory = layout.buildDirectory.dir("ide")
+    manifest {
+      attributes "Main-Class": "ide.compose.IdeLauncherKt"
+    }
+  }
+}
+
+tasks.register("cleanBundledProject", Delete) {
+  delete(bundledProjectDirectory)
+}
+
+tasks.register("stageBundledProject", Sync) {
+  group = "application"
+  description = "Stages the Gradle starter project used by the IDE."
+  dependsOn("cleanBundledProject", ":konsole-runner:installDist")
+  into(bundledProjectDirectory)
+
+  from(rootProject.file("releases/template"))
+  from(rootProject.file("gradle.properties"))
+  from(rootProject.file("gradlew"))
+  from(rootProject.file("gradlew.bat"))
+  from(rootProject.file("gradle")) {
+    into("gradle")
+  }
+  from(rootProject.file("modules/konsole-runner/build/install/Konsole/lib")) {
+    include "Konsole-*.jar"
+    into("libs")
+  }
+}

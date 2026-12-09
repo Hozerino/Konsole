@@ -40,16 +40,37 @@ lists the available colors.
 ---
 
 ## Multi-project
-This project is subdivided into 3 parts:
+This project is subdivided into 3 Gradle modules under `modules/`:
 - The Game
-  - Contains the APIs of the console allowing the user to write his game logic.
-  - Contains the Spritesheet asset!
+  - `core-api` contains the APIs of the console allowing the user to write his game logic.
+  - The starter game and its spritesheet assets live in `releases/template`, not in the API library.
   - Outputs a Framebuffer that represents the pixel outputs of the engine
 - The Runner
-    - Uses a FramebufferRenderer to read the Framebuffer output of the game and render using LibGDX
+    - `konsole-runner` uses a FramebufferRenderer to read the Framebuffer output of the game and render using LibGDX
     - Reads the game configuration and runs the game loop, calling initialize, update and draw.
 - The IDE
-    - A PICO-8 inspired IDE built with Kotlin Compose. It handles compilation, spritesheet editing, and runs the game using the embedded runner.
+    - `compose-ide` is a PICO-8 inspired IDE built with Kotlin Compose. It handles compilation, spritesheet editing, and runs the game using the embedded runner.
+
+```mermaid
+flowchart TD
+    root["Root Gradle project<br/>Wrapper and shared build config"]
+    core["modules/core-api<br/>Game API and framebuffer<br/>Produces core-api JAR"]
+    runner["modules/konsole-runner<br/>LibGDX game loop and renderer<br/>Runner JAR packs core-api + dependencies"]
+    ide["modules/compose-ide<br/>Kotlin Compose IDE<br/>Produces IDE uber-JAR"]
+    releases["releases/<br/>Starter template and release tools<br/>Generated release output (ignored)"]
+
+    root --> core
+    root --> runner
+    root --> ide
+    runner -->|"Gradle dependency"| core
+    ide -->|"Gradle dependency"| core
+    ide -->|"Stages the runner JAR"| runner
+    ide -->|"Stages the starter template"| releases
+    root -.->|"Copies Gradle wrapper into template"| releases
+```
+
+The root `gradle/` directory contains the standard Gradle wrapper configuration
+used to build this repository and is copied into the starter project.
 
 ## Overall architecture
 This is not a real fantasy console, so there isn't a CPU, Memory, GPU etc, the most "low-level" part we got are the APIs for each "in/out" device, those being:
