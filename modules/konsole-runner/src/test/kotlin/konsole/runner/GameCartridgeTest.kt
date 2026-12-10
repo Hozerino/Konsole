@@ -1,5 +1,6 @@
 package konsole.runner
 
+import konsole.runner.adapters.out.content.GameCartridge
 import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream

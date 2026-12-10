@@ -26,10 +26,11 @@ building without internet access when launched from the bundled FantasyKonsole
 IDE distribution; dependencies not already cached can be resolved online.
 In the IDE, use **Compile & Run** to build and launch the game, or **Standalone**
 to export a self-contained ZIP under `release/` that already contains
-a private Java runtime. Compile & Run packages a temporary cartridge before
-launching it; use **Export .kcart** to keep a slim cartridge that can be opened
-by any compatible Konsole runner. Cartridges include the game classes, assets,
-and extra runtime dependencies, but not a second copy of the runner or API.
+a private Java runtime. Compile & Run launches the runner with the compiled
+project folder; use **Export .kcart** to keep a slim cartridge that can be
+opened by any compatible Konsole runner. Cartridges include the game classes,
+assets, and extra runtime dependencies, but not a second copy of the runner or
+API.
 From a shell, create a cartridge with:
 
 ```text
@@ -45,3 +46,16 @@ gradlew.bat packageGameRelease
 
 The exported game needs no Java installation; keep its executable beside the
 `app/` and `runtime/` folders.
+
+The standalone runner can also launch a compiled game project folder directly.
+Build the project and stage its additional runtime dependencies first:
+
+```text
+gradlew.bat classes stageRunnerGameDependencies
+java -jar libs/konsole_runner.jar --game-dir .
+```
+
+The runner reads compiled classes and resources from `build/`, assets from
+`assets/`, and extra dependency JARs from `build/runner-libs/`, `libs/`, or
+`lib/`. The folder mode requires compiled game classes; it does not compile
+source code.

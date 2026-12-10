@@ -1,4 +1,4 @@
-package konsole.runner
+package konsole.runner.adapters.out.libgdx
 
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.Input as GdxInput

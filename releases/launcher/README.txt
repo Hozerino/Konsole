@@ -23,7 +23,10 @@ The game ZIP includes its own private runtime, so players do not need Java.
 
 The separate FantasyKonsoleRunner release can play exported .kcart files
 without the IDE or Gradle. Run `KonsoleRunner.cmd` to browse for a cartridge,
-pass `path\to\MyGame.kcart`, or drag a `.kcart` file onto that launcher.
+pass `path\to\MyGame.kcart`, or drag a `.kcart` file onto that launcher. To run
+a compiled game project folder, use
+`KonsoleRunner.cmd --game-dir path\to\game-project` after building the project
+and staging its runtime dependencies.
 
 Do not move FantasyKonsoleIDE.cmd away from fantasy_konsole_ide.jar, runtime/,
 or templates/.

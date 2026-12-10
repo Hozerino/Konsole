@@ -1,17 +1,24 @@
-package konsole.runner
+package konsole.runner.adapters.out.libgdx
 
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.graphics.Pixmap
 import konsole.SpriteSheet
+import java.nio.file.Path
 
 /** Loads a PNG asset into platform-independent RGBA8888 sprite data. */
 object SpriteSheetLoader {
-    fun load(path: String, tileWidth: Int = 8, tileHeight: Int = 8): SpriteSheet {
+    fun load(
+        path: String,
+        tileWidth: Int = 8,
+        tileHeight: Int = 8,
+        assetsDirectory: Path? = null,
+    ): SpriteSheet {
         val stagedPath = System.getProperty("konsole.spritesheet")
-        val assetsDirectory = System.getProperty("konsole.assetsDir")
+        val systemAssetsDirectory = System.getProperty("konsole.assetsDir")
         val pixmap = when {
             stagedPath != null -> Pixmap(Gdx.files.absolute(stagedPath))
-            assetsDirectory != null -> Pixmap(Gdx.files.absolute("$assetsDirectory/$path"))
+            assetsDirectory != null -> Pixmap(Gdx.files.absolute(assetsDirectory.resolve(path).toString()))
+            systemAssetsDirectory != null -> Pixmap(Gdx.files.absolute("$systemAssetsDirectory/$path"))
             else -> Pixmap(Gdx.files.classpath(path))
         }
         try {

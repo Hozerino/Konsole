@@ -48,7 +48,7 @@ Drawing methods such as `cls`, `dot`, `rect`, `circle`, and `line` call
 
 ### 3. Who loads it
 
-**Runner startup** — `modules/konsole-runner/src/main/kotlin/konsole/runner/Main.kt`
+**Runner startup** — `out`
 does this before reflecting and constructing the game class:
 
 ```kotlin
@@ -245,16 +245,30 @@ releases\dist\FantasyKonsoleRunner-1.0.0-windows-x64.zip
 
 Extract the runner ZIP, then run `KonsoleRunner.cmd` to browse for a cartridge,
 pass `path\to\MyGame.kcart` as an argument, or drag a `.kcart` file onto the
-launcher. This package includes its own JDK and does not require the IDE or
-Gradle.
+launcher. To load a compiled project folder, pass
+`--game-dir path\to\game-project`. This package includes its own JDK and does
+not require the IDE or Gradle to play cartridges.
+
+To run a compiled project folder, build it first and stage its user runtime
+dependencies:
+
+```text
+gradlew.bat classes stageRunnerGameDependencies
+java -jar path\to\konsole_runner.jar --game-dir path\to\game-project
+```
+
+The project folder must contain compiled classes under `build/classes/`,
+resources under `build/resources/`, and assets under `assets/`. The runner also
+loads dependency JARs from `build/runner-libs/`, `libs/`, or `lib/`. Folder mode
+runs compiled output; it does not compile the project's source.
 
 ## Compile & Run
 
-`IdeController` saves the source, palette, and live spritesheet, then runs in
-the project folder:
+`IdeController` saves the source, palette, and live spritesheet, then runs
+Gradle's `run` task in the project folder:
 
 ```text
-cmd.exe /c gradlew.bat runCartridge --console=plain
+cmd.exe /c gradlew.bat run --console=plain
 ```
 
 with:
@@ -263,10 +277,11 @@ with:
 - `JAVA_HOME = <folder>\runtime\jdk`
 - `KONSOLE_SPRITESHEET = <temporary spritesheet>`
 
-The template's `runCartridge` task turns that into
-`-Dkonsole.spritesheet=...`, builds a temporary `.kcart`, and launches the
-runner with the cartridge. The game resolution is read from the cartridge's
-`assets/game/konsole.properties`.
+The template's `run` task launches the runner with `--game-dir <project>`.
+It loads compiled classes and resources from `build/`, assets from `assets/`,
+and the staged runtime dependency JARs from `build/runner-libs/`. The
+`KONSOLE_SPRITESHEET` environment variable is passed through as
+`-Dkonsole.spritesheet=...`. Compile & Run does not create a `.kcart`.
 
 The release launcher does not force `-Dkonsole.offline=true`. The bundled
 Gradle home covers the default engine jars without a network, while newly added

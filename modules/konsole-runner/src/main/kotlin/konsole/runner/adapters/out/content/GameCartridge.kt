@@ -1,6 +1,6 @@
-package konsole.runner
+package konsole.runner.adapters.out.content
 
-import konsole.Game
+import konsole.runner.application.ports.GameContentPort
 import java.io.IOException
 import java.net.URLClassLoader
 import java.nio.file.Files
@@ -10,25 +10,11 @@ import java.util.zip.ZipFile
 import java.util.stream.Collectors
 
 internal class GameCartridge private constructor(
-    val entryPoint: String,
-    val classLoader: URLClassLoader,
+    override val entryPoint: String,
+    override val classLoader: URLClassLoader,
     private val extractedDirectory: Path,
-) : AutoCloseable {
-    fun createGame(graphics: konsole.Graphics, input: konsole.Input): Game {
-        val type = Class.forName(entryPoint, true, classLoader)
-        val constructor = try {
-            type.getDeclaredConstructor(konsole.Graphics::class.java, konsole.Input::class.java)
-        } catch (error: NoSuchMethodException) {
-            throw IllegalArgumentException(
-                "$entryPoint must declare a constructor with (Graphics, Input) parameters.",
-                error,
-            )
-        }
-        return constructor.newInstance(graphics, input) as? Game
-            ?: throw IllegalArgumentException("$entryPoint does not implement konsole.Game")
-    }
-
-    fun loadPalette() {
+) : GameContentPort {
+    override fun loadPalette() {
         val stream = classLoader.getResourceAsStream("game/palette.txt")
             ?: throw IllegalArgumentException("Cartridge is missing game/palette.txt.")
         stream.bufferedReader().use { konsole.Palette.load(it.readText()) }
@@ -36,9 +22,9 @@ internal class GameCartridge private constructor(
 
     fun resource(path: String): java.io.InputStream? = classLoader.getResourceAsStream(path)
 
-    fun assetsDirectory(): Path = extractedDirectory
+    override fun assetsDirectory(): Path = extractedDirectory
 
-    fun gameProperties(): Properties {
+    override fun gameProperties(): Properties {
         val properties = Properties()
         resource("game/konsole.properties")?.use(properties::load)
         return properties

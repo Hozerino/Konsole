@@ -20,8 +20,8 @@ The project separates the game API, desktop runtime, and authoring tools:
   console controls, advances the game loop, and displays the framebuffer in a
   resizable window. The palette is loaded before the game class is created, so
   `graphics.cls("BACKGROUND")` is valid from the first frame. It opens `.kcart`
-  files, loading game classes and dependencies in a child classloader while
-  sharing the runner's core API.
+  files and compiled project folders, loading game classes and dependencies
+  in a child classloader while sharing the runner's core API.
 - **`compose-ide`** (`modules/compose-ide`) is the Compose for Desktop editor. It edits the starter
   project's game source and pixel-art assets, provides a visual palette editor,
   and creates Gradle projects that build with the bundled Gradle runtime.
@@ -30,12 +30,41 @@ The starter game lives in
 `releases/template/src/main/kotlin/game/FakeGame.kt`, with its sprite sheet and
 palette in `releases/template/assets/game/`. The starter draws its player with
 `graphics.dot`, so it renders before any spritesheet art exists. The IDE edits
-those files and asks
-:konsole-runner:runCartridge` to compile and launch the game. The runner depends on
-`core-api`; game-facing code does not need to use LibGDX directly. The portable
-release separates the user game from the engine: the starter project contains
-editable game source and assets, while the game API and desktop runner are
-provided as a fat JAR dependency under `libs/`.
+those files and launches the runner with the compiled project folder.
+The runner depends on `core-api`; game-facing code does not need to use LibGDX
+directly. The portable release separates the user game from the engine: the
+starter project contains editable game source and assets, while the game API
+and desktop runner are provided as a fat JAR dependency under `libs/`.
+
+### Runner architecture
+
+The runner stays within one Gradle module and uses lightweight Hexagonal
+Architecture package boundaries:
+
+- `domain/` contains the validated `GameConfiguration` and
+  `FixedStepGameLoop`, independent of LibGDX and filesystem access.
+- `application/` contains `GameFactory` and `GameSession` resource lifecycle;
+  `application/ports/` defines the `*Port` contracts implemented by outbound
+  adapters, including the source-independent `GameContentPort`.
+- `usecases/` provides source-specific `LaunchKCartUseCase` and
+  `LaunchGameFolderUseCase`; each loads its source and delegates to the shared
+  `RunGameUseCase` for configuration and hosting.
+- `adapters/in/` parses `RunnerCommand` arguments and invokes the
+  matching launch use case.
+- `adapters/out/content/` loads `.kcart` archives and compiled project
+  folders through their separate loader adapters.
+- `adapters/out/desktop/` provides the Swing cartridge picker, independent
+  of the game engine.
+- `adapters/out/libgdx/` hosts the game with LibGDX and adapts keyboard,
+  spritesheet, framebuffer rendering, and platform-specific startup.
+
+`konsole.runner.Lwjgl3Launcher` remains the runnable-JAR entry point and
+activates the CLI adapter with the two source-specific use cases. Each use
+case constructs its outbound adapters by default, while allowing test
+substitutes through its constructor. MVC is not used because the runner is a
+game runtime rather than a data-entry application; the ports/adapters keep
+source loading, cartridge selection, and desktop rendering replaceable and
+testable without splitting the module.
 
 Every new project is a Gradle project. It contains `src/`, `assets/`, and
 `libs/`, plus `build.gradle`, `settings.gradle`, and the Gradle wrapper. The
@@ -332,8 +361,10 @@ Use **Ctrl+mouse wheel** anywhere in the IDE to scale the full interface from
 75% to 150%; plain wheel scrolling over the spritesheet continues to zoom its
 canvas.
 
-**Compile & Run** runs `gradlew runCartridge` in the project folder. Gradle
-packages the current game as a temporary `.kcart` and the runner opens it. The Gradle home
+**Compile & Run** runs `gradlew run` in the project folder. Gradle compiles the
+game and launches the runner with `--game-dir <project>`, loading compiled
+classes and resources from `build/` and assets from `assets/`; this does not
+create a temporary `.kcart`. The Gradle home
 ships beside the IDE in the portable release, so the default engine jars build
 without internet access; newly declared dependencies can download when a network
 is available and are cached in the IDE's `runtime/gradle` folder.
@@ -345,6 +376,32 @@ assets, and resolved user runtime dependencies, but no runner/core API copy:
 ```text
 <project>/build/distributions/<project>.kcart
 ```
+
+### Cartridge format, persistence, and loading
+
+The main implementation is in:
+
+- **Cartridge format and reading:** `out`. `open()` validates the manifest and extracts the ZIP; `GameFactory` creates the game class; the content adapter loads the palette, settings, and assets.
+- **Cartridge creation:** `releases/template/build.gradle`. The `packageGameCartridge` task builds the `.kcart`.
+- **Tests:** `modules/konsole-runner/src/test/kotlin/konsole/runner/GameCartridgeTest.kt`. These cover loading and cleanup, plus unsafe archive paths.
+
+A `.kcart` is a ZIP containing compiled game classes, assets, runtime
+dependency JARs under `lib/`, and
+`META-INF/konsole-cartridge.properties` with the format version, API version,
+and game entry point. The current manifest values are `formatVersion=1`,
+`apiVersion=1`, and `entryPoint=game.FakeGame`.
+
+The runner extracts the archive to a temporary directory, uses that directory
+and the JARs in `lib/` as the game classpath, and removes the extracted files
+when the cartridge is closed.
+
+The standalone runner also supports compiled project folders with
+`java -jar konsole_runner.jar --game-dir <project-folder>`. It loads classes
+and resources from the project's `build/` outputs, game assets from `assets/`,
+and user dependency JARs from `build/runner-libs/`, `libs/`, or `lib/`. Build
+the project and stage dependencies with `gradlew classes
+stageRunnerGameDependencies` first; this mode runs compiled output and does not
+compile source code. The runner's no-argument file picker remains cartridge-only.
 
 The cartridge can be opened by a compatible Konsole runner. **Standalone**
 saves the same project files and runs the template's `packageGameRelease` task.

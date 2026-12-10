@@ -1,4 +1,4 @@
-package konsole.runner
+package konsole.runner.adapters.out.libgdx
 
 import com.badlogic.gdx.graphics.Pixmap
 import com.badlogic.gdx.graphics.Texture

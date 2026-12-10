@@ -137,6 +137,26 @@ tasks.register('packageGameCartridge', Zip) {
     }
 }
 
+tasks.register('stageRunnerGameDependencies', Sync) {
+    group = 'application'
+    description = 'Stages user runtime dependencies for launching this project with the standalone runner.'
+    from(configurations.runtimeClasspath) {
+        include { details ->
+            details.file.isFile() &&
+                details.file.name.endsWith('.jar') &&
+                details.file.name != 'konsole_runner.jar' &&
+                !details.file.name.startsWith('kotlin-stdlib') &&
+                !details.file.name.startsWith('annotations-')
+        }
+    }
+    into layout.buildDirectory.dir('runner-libs')
+}
+
+tasks.named('run') {
+    dependsOn tasks.named('stageRunnerGameDependencies')
+    args '--game-dir', project.projectDir.absolutePath
+}
+
 tasks.register('runCartridge', JavaExec) {
     group = 'application'
     description = 'Builds and launches the current game cartridge in the Konsole runner.'
