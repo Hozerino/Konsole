@@ -74,6 +74,11 @@ internal object ApiDocumentation {
             .mapNotNull(::documentType)
             .sortedBy { it.name }
     }
+    private val documentationEntries: List<ApiEntry> by lazy {
+        types().flatMap(::documentedEntries)
+            .distinctBy { listOf(it.ownerType, it.category, it.name, it.signature) }
+            .sortedWith(compareBy(ApiEntry::category, ApiEntry::name, ApiEntry::signature))
+    }
 
     fun types(): List<ApiType> = apiTypes
 
@@ -102,9 +107,67 @@ internal object ApiDocumentation {
             ?.removeSuffix("?")
             ?.takeIf { it.isNotBlank() }
 
-    fun entries(): List<ApiEntry> = types().flatMap(::documentedEntries)
-        .distinctBy { Triple(it.category, it.name, it.signature) }
-        .sortedWith(compareBy(ApiEntry::category, ApiEntry::name, ApiEntry::signature))
+    fun entries(): List<ApiEntry> = documentationEntries
+
+    fun entryAt(source: String, offset: Int): ApiEntry? = entryRangeAt(source, offset)?.first
+
+    fun entryRangeAt(source: String, offset: Int): Pair<ApiEntry, IntRange>? {
+        if (offset !in source.indices) return null
+        val symbolRange = symbolRangeAt(source, offset) ?: return null
+        val symbol = source.substring(symbolRange.first, symbolRange.last + 1)
+        val ownerType = receiverTypeAt(source, symbolRange.first)
+        val matches = documentationEntries.filter { entry ->
+            entry.name == symbol || entry.name.endsWith(".$symbol")
+        }
+        val entry = matches.firstOrNull { it.ownerType == ownerType }
+            ?: matches.firstOrNull { it.ownerType == symbol }
+            ?: matches.distinctBy { it.ownerType }.singleOrNull()
+            ?: documentationEntries.firstOrNull { it.name == symbol && it.ownerType == symbol }
+        return entry?.let { it to symbolRange }
+    }
+
+    private fun symbolRangeAt(source: String, offset: Int): IntRange? {
+        val start = when {
+            source[offset].isLetterOrDigit() || source[offset] == '_' -> {
+                if (!source[offset].isLetter() && source[offset] != '_') {
+                    if (offset > 0 && (source[offset - 1].isLetterOrDigit() || source[offset - 1] == '_')) {
+                        offset - 1
+                    } else {
+                        return null
+                    }
+                } else offset
+            }
+            offset > 0 && (source[offset - 1].isLetterOrDigit() || source[offset - 1] == '_') -> offset - 1
+            else -> return null
+        }
+        var left = start
+        var right = start
+        while (left > 0 && (source[left - 1].isLetterOrDigit() || source[left - 1] == '_')) left--
+        while (right + 1 < source.length &&
+            (source[right + 1].isLetterOrDigit() || source[right + 1] == '_')
+        ) right++
+        return left..right
+    }
+
+    private fun receiverTypeAt(source: String, symbolStart: Int): String? {
+        val receiverMatch = Regex("""((?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*)\s*\.\s*$""")
+            .find(source.substring(0, symbolStart)) ?: return null
+        val receiver = receiverMatch.groupValues[1].split('.')
+        val types = types()
+        val declarations = Regex(
+            """\b(?:val|var)\s+([A-Za-z_]\w*)\s*:\s*([A-Za-z_]\w*)""",
+        ).findAll(source).associate { it.groupValues[1] to it.groupValues[2] }
+        val root = receiver.first()
+        var currentType = declarations[root]
+            ?: root.replaceFirstChar { it.uppercase() }.takeIf { candidate ->
+                types.any { it.name == candidate }
+            }
+            ?: return null
+        receiver.drop(1).forEach { memberName ->
+            currentType = memberType(currentType, memberName) ?: return null
+        }
+        return currentType
+    }
 
     private fun documentedEntries(type: ApiType): List<ApiEntry> {
         val entries = mutableListOf(
@@ -114,6 +177,7 @@ internal object ApiDocumentation {
                 signature = type.signature,
                 description = type.description,
                 example = type.example,
+                ownerType = type.name,
             ),
         )
         type.members
@@ -129,6 +193,7 @@ internal object ApiDocumentation {
                     signature = member.signature,
                     description = member.description,
                     example = member.example,
+                    ownerType = type.name,
                 )
             }
         return entries

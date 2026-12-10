@@ -103,6 +103,7 @@ fun IdeWindow(
                                 controller::renameSourceEntry,
                                 controller::deleteSourceEntry,
                                 controller::closeSourceFile,
+                                controller::openApiSymbol,
                                 onAssetOpen = { asset ->
                                     when (asset.kind) {
                                         ide.compose.domain.ProjectAssetKind.SPRITESHEET ->
@@ -113,7 +114,10 @@ fun IdeWindow(
                                 paletteAliases = paletteAliases,
                             )
                             IdeScreen.SPRITESHEET -> SpritesheetScreen(spriteEditor, state.spritesheetError)
-                            IdeScreen.API -> ApiScreen(controller::insertExample)
+                            IdeScreen.API -> ApiScreen(
+                                selectedEntry = state.selectedApiEntry,
+                                onSelectEntry = controller::selectApiEntry,
+                            )
                         }
                     }
                     ResizeGutter(

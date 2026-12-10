@@ -1,6 +1,8 @@
 package ide.compose.application
 
 import ide.compose.domain.IdeScreen
+import ide.compose.domain.ApiDocumentation
+import ide.compose.domain.ApiEntry
 import ide.compose.domain.SourceDocument
 import ide.compose.domain.IdeUiState
 import ide.compose.domain.ProjectSettings
@@ -93,6 +95,19 @@ class IdeController(private var project: ProjectRepository) {
 
     fun selectScreen(screen: IdeScreen) {
         _state.value = _state.value.copy(screen = screen)
+    }
+
+    fun openApiSymbol(source: String, offset: Int) {
+        val entry = ApiDocumentation.entryAt(source, offset) ?: return
+        _state.value = _state.value.copy(
+            screen = IdeScreen.API,
+            selectedApiEntry = entry,
+            status = "Opened API documentation for ${entry.name}",
+        )
+    }
+
+    fun selectApiEntry(entry: ApiEntry) {
+        _state.value = _state.value.copy(selectedApiEntry = entry)
     }
 
     fun saveProjectSettings(width: Int, height: Int): Boolean {
@@ -434,18 +449,6 @@ class IdeController(private var project: ProjectRepository) {
                     document
                 }
             },
-        )
-    }
-
-    fun insertExample(example: String) {
-        if (!_state.value.sourceLoaded) return
-        val source = _state.value.source
-        val insertion = (if (source.isNotEmpty() && !source.endsWith('\n')) "\n" else "") +
-            example + "\n"
-        updateSource(source + insertion)
-        _state.value = _state.value.copy(
-            screen = IdeScreen.CODE,
-            status = "Inserted API example into code",
         )
     }
 

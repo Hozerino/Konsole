@@ -52,6 +52,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -61,8 +62,11 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -82,11 +86,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ide.compose.domain.IdeUiState
+import ide.compose.domain.ApiDocumentation
 import ide.compose.domain.ProjectAsset
 import ide.compose.domain.ProjectAssetKind
 import ide.compose.domain.ProjectTreeNode
 import ide.compose.domain.SourceDocument
 import kotlin.math.roundToInt
+import java.awt.Cursor
 import kotlinx.coroutines.delay
 
 private val EditorBackground = StudioTheme.EditorBackground
@@ -102,6 +108,7 @@ fun CodeScreen(
     onSourceEntryRename: (String, String) -> Boolean,
     onSourceEntryDelete: (String) -> Boolean,
     onSourceFileClose: (String, Boolean) -> Unit,
+    onApiSymbolClick: (String, Int) -> Unit,
     onAssetOpen: (ProjectAsset) -> Unit,
     paletteAliases: List<String> = emptyList(),
 ) {
@@ -157,6 +164,7 @@ fun CodeScreen(
                     onSourceChange = onSourceChange,
                     onSourceFileSelect = onSourceFileSelect,
                     onSourceFileClose = onSourceFileClose,
+                    onApiSymbolClick = onApiSymbolClick,
                     paletteAliases = paletteAliases,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
@@ -487,6 +495,7 @@ private fun EditorWorkspace(
     onSourceChange: (String) -> Unit,
     onSourceFileSelect: (String) -> Unit,
     onSourceFileClose: (String, Boolean) -> Unit,
+    onApiSymbolClick: (String, Int) -> Unit,
     paletteAliases: List<String>,
     modifier: Modifier,
 ) {
@@ -619,6 +628,7 @@ private fun EditorWorkspace(
                 onSourceChange,
                 Modifier.weight(1f).fillMaxWidth(),
                 paletteAliases,
+                onApiSymbolClick,
                 editable = state.activeSourceDocument?.isEditable != false,
             )
         }
@@ -822,6 +832,7 @@ private fun SourceEditor(
     onSourceChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     paletteAliases: List<String> = emptyList(),
+    onApiSymbolClick: (String, Int) -> Unit,
     editable: Boolean = true,
 ) {
     var editorValue by remember {
@@ -896,6 +907,9 @@ private fun SourceEditor(
         completionContext.receiverExpression,
     ) { mutableStateOf(0) }
     var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var hoveredApiRange by remember { mutableStateOf<IntRange?>(null) }
+    var apiHoverPointer by remember { mutableStateOf<Offset?>(null) }
+    var ctrlHeld by remember { mutableStateOf(false) }
     var gutterWidth by remember { mutableStateOf(0) }
     val selectedCompletion = if (completions.isEmpty()) {
         0
@@ -1114,10 +1128,95 @@ private fun SourceEditor(
                     modifier = Modifier.fillMaxWidth().fillMaxHeight()
                         .padding(start = 12.dp)
                         .focusRequester(editorFocusRequester)
+                        .then(
+                            if (hoveredApiRange != null && ctrlHeld) {
+                                Modifier.pointerHoverIcon(
+                                    PointerIcon(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)),
+                                    overrideDescendants = true,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .drawBehind {
+                            val range = hoveredApiRange ?: return@drawBehind
+                            val layout = textLayoutResult ?: return@drawBehind
+                            if (!ctrlHeld || layout.layoutInput.text.text != editorValue.text) return@drawBehind
+                            for (index in range) {
+                                val bounds = layout.getBoundingBox(index)
+                                drawLine(
+                                    color = StudioTheme.Accent,
+                                    start = Offset(bounds.left, bounds.bottom - 1f),
+                                    end = Offset(bounds.right, bounds.bottom - 1f),
+                                    strokeWidth = 1f,
+                                )
+                            }
+                        }
+                        .pointerInput(source, textLayoutResult, onApiSymbolClick) {
+                            awaitPointerEventScope {
+                                var ctrlClickPosition: Offset? = null
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val change = event.changes.firstOrNull() ?: continue
+                                    when (event.type) {
+                                        PointerEventType.Move, PointerEventType.Enter -> {
+                                            apiHoverPointer = change.position
+                                            ctrlHeld = event.keyboardModifiers.isCtrlPressed
+                                            hoveredApiRange = if (ctrlHeld) {
+                                                textLayoutResult
+                                                    ?.getOffsetForPosition(change.position)
+                                                    ?.let { ApiDocumentation.entryRangeAt(editorValue.text, it)?.second }
+                                            } else {
+                                                null
+                                            }
+                                        }
+                                        PointerEventType.Exit -> {
+                                            apiHoverPointer = null
+                                            hoveredApiRange = null
+                                            ctrlHeld = event.keyboardModifiers.isCtrlPressed
+                                        }
+                                        else -> Unit
+                                    }
+                                    when (event.type) {
+                                        PointerEventType.Press -> {
+                                            ctrlClickPosition = if (event.keyboardModifiers.isCtrlPressed) {
+                                                change.position
+                                            } else {
+                                                null
+                                            }
+                                            ctrlHeld = event.keyboardModifiers.isCtrlPressed
+                                        }
+                                        PointerEventType.Release -> {
+                                            val position = ctrlClickPosition
+                                            ctrlClickPosition = null
+                                            if (position != null &&
+                                                (change.position - position).getDistance() <= viewConfiguration.touchSlop
+                                            ) {
+                                                val offset = textLayoutResult
+                                                    ?.getOffsetForPosition(position)
+                                                if (offset != null) {
+                                                    change.consume()
+                                                    onApiSymbolClick(editorValue.text, offset)
+                                                }
+                                            }
+                                        }
+                                        PointerEventType.Exit -> ctrlClickPosition = null
+                                    }
+                                }
+                            }
+                        }
                         .onFocusChanged { focusState ->
                             if (!focusState.isFocused) parameterInfo = null
                         }
                         .onPreviewKeyEvent { event ->
+                            ctrlHeld = event.isCtrlPressed
+                            if (ctrlHeld) {
+                                val offset = apiHoverPointer?.let { textLayoutResult?.getOffsetForPosition(it) }
+                                hoveredApiRange = offset
+                                    ?.let { ApiDocumentation.entryRangeAt(editorValue.text, it)?.second }
+                            } else {
+                                hoveredApiRange = null
+                            }
                             if (!editable || event.type != KeyEventType.KeyDown) {
                                 false
                             } else {

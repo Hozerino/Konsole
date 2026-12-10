@@ -12,10 +12,12 @@ data class ApiEntry(
     val signature: String,
     val description: String,
     val example: String,
+    val ownerType: String = category,
 )
 
 data class IdeUiState(
     val screen: IdeScreen = IdeScreen.CODE,
+    val selectedApiEntry: ApiEntry? = null,
     val sourceFiles: List<String> = emptyList(),
     val openSourceFiles: List<SourceDocument> = emptyList(),
     val activeSourceFile: String = "",

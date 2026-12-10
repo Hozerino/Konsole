@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,12 +42,28 @@ import ide.compose.domain.ApiEntry
 import ide.compose.domain.apiEntries
 
 @Composable
-fun ApiScreen(onInsertExample: (String) -> Unit) {
+fun ApiScreen(
+    selectedEntry: ApiEntry?,
+    onSelectEntry: (ApiEntry) -> Unit,
+) {
     var query by remember { mutableStateOf("") }
-    var selected by remember { mutableStateOf(apiEntries.first()) }
+    var selected by remember { mutableStateOf(selectedEntry ?: apiEntries.first()) }
     var expandedGroups by remember {
         mutableStateOf(apiEntries.map(ApiEntry::category).toSet())
     }
+    LaunchedEffect(selectedEntry) {
+        selectedEntry?.let {
+            selected = it
+            expandedGroups = expandedGroups + it.category
+        }
+    }
+
+    fun selectEntry(entry: ApiEntry) {
+        selected = entry
+        onSelectEntry(entry)
+        expandedGroups = expandedGroups + entry.category
+    }
+
     val filtered = remember(query) {
         apiEntries.filter { entry ->
             listOf(entry.category, entry.name, entry.signature, entry.description)
@@ -74,13 +91,10 @@ fun ApiScreen(onInsertExample: (String) -> Unit) {
                         }
                     },
                     modifier = Modifier.fillMaxWidth().height(200.dp),
-                    onSelect = {
-                        selected = it
-                        expandedGroups = expandedGroups + it.category
-                    },
+                    onSelect = ::selectEntry,
                 )
                 Box(Modifier.fillMaxWidth().height(1.dp).background(StudioTheme.Border))
-                ApiDetails(selectedEntry, onInsertExample, Modifier.weight(1f))
+                ApiDetails(selectedEntry, Modifier.weight(1f))
             }
         } else {
             Row(Modifier.fillMaxSize()) {
@@ -98,13 +112,10 @@ fun ApiScreen(onInsertExample: (String) -> Unit) {
                         }
                     },
                     modifier = Modifier.width(280.dp).fillMaxHeight(),
-                    onSelect = {
-                        selected = it
-                        expandedGroups = expandedGroups + it.category
-                    },
+                    onSelect = ::selectEntry,
                 )
                 Box(Modifier.width(1.dp).fillMaxHeight().background(StudioTheme.Border))
-                ApiDetails(selectedEntry, onInsertExample, Modifier.weight(1f))
+                ApiDetails(selectedEntry, Modifier.weight(1f))
             }
         }
     }
@@ -226,7 +237,6 @@ private fun ApiGroupHeader(
 @Composable
 private fun ApiDetails(
     selected: ApiEntry,
-    onInsertExample: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -282,12 +292,6 @@ private fun ApiDetails(
                 lineHeight = 18.sp,
             )
         }
-        StudioButton(
-            "Insert example",
-            onClick = { onInsertExample(selected.example) },
-            variant = StudioButtonVariant.Primary,
-            leading = { color -> StudioGlyph(StudioGlyphKind.Plus, color, Modifier.size(10.dp)) },
-        )
     }
 }
 

@@ -49,4 +49,32 @@ class ApiDocumentationTest {
         assertEquals("Int", ApiDocumentation.memberType("Framebuffer", "width"))
         assertTrue(ApiDocumentation.membersForType("Button").any { it.name == "A" })
     }
+
+    @Test
+    fun resolvesTypeAndQualifiedMemberSymbolsToDocumentedEntries() {
+        val source = """
+            val game: Game
+            val graphics: Graphics
+            val input: Input
+            graphics.cls()
+            input.isPressed(Button.A)
+        """.trimIndent()
+
+        val gameEntry = ApiDocumentation.entryAt(source, source.indexOf("Game"))
+        val clsEntry = ApiDocumentation.entryAt(source, source.indexOf("cls"))
+        val pressedEntry = ApiDocumentation.entryAt(source, source.indexOf("isPressed"))
+
+        assertEquals("Game", gameEntry?.name)
+        assertEquals("Game", gameEntry?.ownerType)
+        assertEquals("Graphics", clsEntry?.ownerType)
+        assertEquals("cls", clsEntry?.name)
+        assertEquals("Input", pressedEntry?.ownerType)
+        assertEquals("isPressed", pressedEntry?.name)
+    }
+
+    @Test
+    fun returnsNullForSymbolsWithoutDocumentedApiEntries() {
+        assertEquals(null, ApiDocumentation.entryAt("unknownFunction()", 0))
+        assertEquals(null, ApiDocumentation.entryAt("val ordinaryVariable = 1", 4))
+    }
 }

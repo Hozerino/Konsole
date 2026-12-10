@@ -83,6 +83,10 @@ classes and dependencies separately so they share the runner's API types.
 platform-specific ZIP. Players can also open a `.kcart` with the runner using
 `java -jar konsole_runner.jar --cartridge MyGame.kcart`.
 
+In the IDE code editor, Ctrl-click a documented API type or member to open its
+entry in the API browser. For members, the editor uses the receiver's declared
+API type, so calls such as `graphics.cls()` navigate to the `Graphics` entry.
+
 ## Overall architecture
 This is not a real fantasy console, so there isn't a CPU, Memory, GPU etc, the most "low-level" part we got are the APIs for each "in/out" device, those being:
 - Game
