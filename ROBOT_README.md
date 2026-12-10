@@ -36,35 +36,67 @@ directly. The portable release separates the user game from the engine: the
 starter project contains editable game source and assets, while the game API
 and desktop runner are provided as a fat JAR dependency under `libs/`.
 
+The architecture and responsibilities of `core-api`, `compose-ide`, the
+starter Gradle project, and the root release build are described in
+[`ARCHITECTURE.md`](ARCHITECTURE.md). This README keeps the runner's
+package-level architecture and the game workflows below.
+
 ### Runner architecture
 
-The runner stays within one Gradle module and uses lightweight Hexagonal
-Architecture package boundaries:
+The runner remains one Gradle module, organized into Hexagonal Architecture
+layers:
 
-- `domain/` contains the validated `GameConfiguration` and
-  `FixedStepGameLoop`, independent of LibGDX and filesystem access.
-- `application/` contains `GameFactory` and `GameSession` resource lifecycle;
-  `application/ports/` defines the `*Port` contracts implemented by outbound
-  adapters, including the source-independent `GameContentPort`.
-- `usecases/` provides source-specific `LaunchKCartUseCase` and
-  `LaunchGameFolderUseCase`; each loads its source and delegates to the shared
-  `RunGameUseCase` for configuration and hosting.
-- `adapters/in/` parses `RunnerCommand` arguments and invokes the
-  matching launch use case.
-- `adapters/out/content/` loads `.kcart` archives and compiled project
-  folders through their separate loader adapters.
-- `adapters/out/desktop/` provides the Swing cartridge picker, independent
-  of the game engine.
-- `adapters/out/libgdx/` hosts the game with LibGDX and adapts keyboard,
-  spritesheet, framebuffer rendering, and platform-specific startup.
+```text
+konsole.runner/
+├── KonsoleRunnerLauncher.kt        # Runnable-JAR entry point / composition root
+├── adapters/
+│   ├── in/                         # RunnerCommand parsing and CLI dispatch
+│   └── out/
+│       ├── content/                # KCart and compiled-folder loading
+│       ├── desktop/                # Swing cartridge file picker
+│       └── libgdx/                 # Desktop host, game loop integration, rendering and input
+├── application/
+│   ├── ports/                      # Contracts used by use cases and implemented by adapters
+│   ├── GameConfigurationFactory.kt # Resolves runtime settings from game properties and JVM overrides
+│   ├── GameFactory.kt              # Constructs the user's Game implementation
+│   └── GameSession.kt              # Owns the active game and loaded content lifecycle
+├── domain/                         # GameConfiguration and FixedStepGameLoop
+└── usecases/
+    ├── LaunchKCartUseCase.kt
+    ├── LaunchGameFolderUseCase.kt
+    └── RunGameUseCase.kt           # Shared startup path for either game source
+```
 
-`konsole.runner.Lwjgl3Launcher` remains the runnable-JAR entry point and
-activates the CLI adapter with the two source-specific use cases. Each use
-case constructs its outbound adapters by default, while allowing test
-substitutes through its constructor. MVC is not used because the runner is a
-game runtime rather than a data-entry application; the ports/adapters keep
-source loading, cartridge selection, and desktop rendering replaceable and
-testable without splitting the module.
+`application/ports/` defines `KCartLoaderPort`, `GameFolderLoaderPort`,
+`GameSourcePickerPort`, `GameHostPort`, and `GameContentPort`. The content port
+provides a source-independent view of the loaded entry point, classloader,
+assets, and game properties. Outbound content adapters implement the loader
+ports and return this content contract; the Swing picker and LibGDX host
+implement their respective ports. The use cases' default constructor
+arguments provide the file, Swing, and LibGDX adapter implementations; tests
+can replace them with port implementations.
+
+The launch flow is:
+
+1. `Lwjgl3Launcher` creates the source-specific use cases and calls the inbound
+   `RunnerCli`. `RunnerCommand` parses the arguments; the CLI dispatches browse
+   and `--cartridge` requests to `LaunchKCartUseCase`, and `--game-dir` to
+   `LaunchGameFolderUseCase`.
+2. The KCart use case asks the Swing picker for a path when no path was given,
+   then loads it through `KCartLoaderPort`. The folder use case loads the
+   compiled project through `GameFolderLoaderPort`.
+3. Both source-specific use cases pass the resulting `GameContentPort` to
+   `RunGameUseCase`. It resolves `GameConfiguration` and invokes `GameHostPort`
+   with restart arguments for the selected source.
+4. `DesktopGameHost` starts the LibGDX application. `KonsoleApplication`
+   creates a `GameSession`, which uses `GameFactory` to instantiate the user's
+   game; LibGDX adapters handle keyboard input and present the game's
+   framebuffer. The session owns the loaded content during play, and the host
+   closes it when the application exits.
+
+The domain types do not depend on LibGDX or filesystem loading. Separating the
+Swing picker from `adapters/out/libgdx/` keeps normal desktop UI integration
+distinct from engine-specific runtime/rendering integration.
 
 Every new project is a Gradle project. It contains `src/`, `assets/`, and
 `libs/`, plus `build.gradle`, `settings.gradle`, and the Gradle wrapper. The
@@ -381,7 +413,7 @@ assets, and resolved user runtime dependencies, but no runner/core API copy:
 
 The main implementation is in:
 
-- **Cartridge format and reading:** `out`. `open()` validates the manifest and extracts the ZIP; `GameFactory` creates the game class; the content adapter loads the palette, settings, and assets.
+- **Cartridge format and reading:** `modules/konsole-runner/src/main/kotlin/konsole/runner/adapters/out/content/GameCartridge.kt`. `open()` validates the manifest and extracts the ZIP; `GameFactory` creates the game class; the content adapter loads the palette, settings, and assets.
 - **Cartridge creation:** `releases/template/build.gradle`. The `packageGameCartridge` task builds the `.kcart`.
 - **Tests:** `modules/konsole-runner/src/test/kotlin/konsole/runner/GameCartridgeTest.kt`. These cover loading and cleanup, plus unsafe archive paths.
 
