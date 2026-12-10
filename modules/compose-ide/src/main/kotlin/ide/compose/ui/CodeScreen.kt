@@ -836,7 +836,7 @@ private fun SourceEditor(
     editable: Boolean = true,
 ) {
     var editorValue by remember {
-        mutableStateOf(TextFieldValue(source, selection = TextRange(source.length)))
+        mutableStateOf(TextFieldValue(source, selection = TextRange(0)))
     }
     var completionCursor by remember { mutableStateOf<Int?>(null) }
     var parameterInfo by remember { mutableStateOf<ParameterInfo?>(null) }
@@ -851,7 +851,7 @@ private fun SourceEditor(
     val editorFocusRequester = remember { FocusRequester() }
     LaunchedEffect(source) {
         if (source != editorValue.text) {
-            editorValue = TextFieldValue(source, selection = TextRange(source.length))
+            editorValue = TextFieldValue(source, selection = TextRange(0))
             completionCursor = null
         }
     }
