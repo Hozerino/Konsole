@@ -175,8 +175,11 @@ Gradle lock files are not shipped; Gradle recreates them.
 
 ### Stage 5 — folder and ZIP
 
-`packageRelease` writes the portable folder, and `packageReleaseArchive` zips
-it. Default output:
+`packageRelease` copies the clean staged bundle to the portable folder.
+Gradle's state tracking is disabled for this copy because an existing output
+folder may contain a locked Gradle cache lock file from a running installation.
+The ZIP is created from the clean staged bundle rather than reading that
+existing destination. Default output:
 
 ```text
 releases/dist/FantasyKonsole/

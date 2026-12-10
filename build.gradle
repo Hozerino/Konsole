@@ -252,13 +252,15 @@ tasks.register('stageReleaseBundle', Sync) {
   }
 
   doLast {
+    new File(releaseBundleDirectory.get().asFile, 'Projects').mkdirs()
     logger.quiet("[release] Portable folder ready: ${releaseBundleDirectory.get().asFile}")
   }
 }
 
-tasks.register('packageRelease', Sync) {
+tasks.register('packageRelease', Copy) {
   group = 'distribution'
   description = 'Copies the portable folder to the output directory.'
+  doNotTrackState('The existing release directory may contain a locked Gradle cache file.')
   dependsOn tasks.named('stageReleaseBundle')
   into(releaseInstallDirectory)
 
@@ -285,9 +287,9 @@ tasks.register('packageRelease', Sync) {
 
 tasks.register('packageReleaseArchive', Zip) {
   group = 'distribution'
-  description = 'Zips the portable release folder.'
+  description = 'Zips the clean staged portable release bundle.'
   dependsOn tasks.named('packageRelease'), 'packageRunnerReleaseArchive'
-  from(releaseInstallDirectory.get()) {
+  from(releaseBundleDirectory) {
     into releaseInstallDirectory.get().name
   }
   destinationDirectory = file(releaseOutputDirectory.get())
