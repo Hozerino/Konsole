@@ -47,10 +47,10 @@ class FramebufferTest {
     }
 
     @Test
-    fun `writeTo flips rows so the top row comes first`() {
+    fun `writeTo flips rows when requested`() {
         val framebuffer = Framebuffer(2, 2)
-        framebuffer.setPixel(0, 0, "RED")   // bottom-left
-        framebuffer.setPixel(0, 1, "GREEN") // top-left
+        framebuffer.setPixel(0, 0, "RED")   // top-left
+        framebuffer.setPixel(0, 1, "GREEN") // lower-left
 
         val target = IntBuffer.allocate(4)
         framebuffer.writeTo(target, flipVertically = true)

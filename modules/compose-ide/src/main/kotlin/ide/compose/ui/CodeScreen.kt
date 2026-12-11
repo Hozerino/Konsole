@@ -438,6 +438,8 @@ private fun ProjectAssetItem(asset: ProjectAsset, onOpen: () -> Unit) {
             Modifier.size(3.dp).background(
                 when (asset.kind) {
                     ProjectAssetKind.SPRITESHEET -> StudioTheme.Accent
+                    ProjectAssetKind.TILEMAP -> StudioTheme.Info
+                    ProjectAssetKind.TILEFLAGS -> StudioTheme.Success
                     ProjectAssetKind.PALETTE -> StudioTheme.TextMuted
                     ProjectAssetKind.PROPERTIES -> StudioTheme.TextFaint
                 },
@@ -481,6 +483,16 @@ private fun EditorInfoBar(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (state.activeSourceDocument?.isEditable == false) {
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "READ ONLY",
+                color = StudioTheme.Accent,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+                letterSpacing = 0.4.sp,
+            )
+        }
         StudioCheckbox(
             checked = state.externalEditorEnabled,
             onCheckedChange = onExternalEditorChange,
@@ -703,6 +715,8 @@ private fun ProjectTreeItem(
     var contextMenuExpanded by remember(node.path) { mutableStateOf(false) }
     val expanded = node.path in expandedPaths
     val isKotlinSource = !node.isDirectory && node.path.endsWith(".kt")
+    val isReadOnlyTextFile = !node.isDirectory && node.path.endsWith(".txt", ignoreCase = true)
+    val isOpenableFile = isKotlinSource || isReadOnlyTextFile
     val isEditableGameEntry = node.path.startsWith("$gameSourceDirectory/") &&
         node.path != "$gameSourceDirectory/FakeGame.kt"
     val isProtectedGameDirectory = node.isDirectory && node.path == gameSourceDirectory
@@ -742,7 +756,7 @@ private fun ProjectTreeItem(
                     onClick = {
                         when {
                             node.isDirectory -> onToggle(node.path)
-                            isKotlinSource -> onSelect(node.path)
+                            isOpenableFile -> onSelect(node.path)
                         }
                     },
                 )
@@ -767,7 +781,7 @@ private fun ProjectTreeItem(
                 } else {
                     Box(
                         Modifier.size(3.dp).background(
-                            if (isKotlinSource) StudioTheme.TextMuted else StudioTheme.TextFaint,
+                            if (isOpenableFile) StudioTheme.TextMuted else StudioTheme.TextFaint,
                         ),
                     )
                     Spacer(Modifier.width(7.dp))
@@ -777,7 +791,7 @@ private fun ProjectTreeItem(
                     color = when {
                         selected -> StudioTheme.TextBright
                         node.isDirectory -> StudioTheme.Text
-                        isKotlinSource -> StudioTheme.Text
+                        isOpenableFile -> StudioTheme.Text
                         else -> StudioTheme.TextMuted
                     },
                     fontSize = 10.sp,

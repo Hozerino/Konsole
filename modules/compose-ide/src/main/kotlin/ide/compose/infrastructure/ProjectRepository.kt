@@ -14,11 +14,17 @@ import java.util.Properties
 import javax.imageio.ImageIO
 import konsole.PaletteEntry
 import konsole.PaletteFormat
+import konsole.TileFlagData
+import konsole.TileFlagsFormat
+import konsole.TileMap
+import konsole.TileMapFormat
 
 class ProjectRepository private constructor(val root: Path) {
     val sourcePath: Path = root.resolve("src/main/kotlin/game/FakeGame.kt")
     val spritesheetPath: Path = root.resolve("assets/game/sprites.png")
     val palettePath: Path = root.resolve("assets/game/palette.txt")
+    val tileFlagsPath: Path = root.resolve("assets/game/tileflags.txt")
+    val tileMapPath: Path = root.resolve("assets/game/tilemap.txt")
     val propertiesPath: Path = spritesheetPath.parent.resolve("konsole.properties")
     private val sourceDirectory: Path = sourcePath.parent
 
@@ -28,11 +34,12 @@ class ProjectRepository private constructor(val root: Path) {
                 path.startsWith(sourceDirectory) &&
                 !hasSymlinkFromRoot(path) &&
                 Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) &&
-                path.fileName.toString().endsWith(".kt")
+                isEditorTextFile(path.fileName.toString())
         }.map(::toProjectRelativePath).sorted().toList()
     }
 
-    fun readSource(projectRelativePath: String): String = Files.readString(resolveSourcePath(projectRelativePath))
+    fun readSource(projectRelativePath: String): String =
+        Files.readString(resolveReadableSourcePath(projectRelativePath))
 
     fun saveSource(projectRelativePath: String, source: String) {
         Files.writeString(resolveSourcePath(projectRelativePath), source)
@@ -41,6 +48,8 @@ class ProjectRepository private constructor(val root: Path) {
     fun textAssetPath(kind: ide.compose.domain.ProjectAssetKind): String {
         val path = when (kind) {
             ide.compose.domain.ProjectAssetKind.PALETTE -> palettePath
+            ide.compose.domain.ProjectAssetKind.TILEFLAGS -> tileFlagsPath
+            ide.compose.domain.ProjectAssetKind.TILEMAP -> tileMapPath
             ide.compose.domain.ProjectAssetKind.PROPERTIES -> propertiesPath
             ide.compose.domain.ProjectAssetKind.SPRITESHEET ->
                 throw IllegalArgumentException("The spritesheet is not a text asset.")
@@ -100,7 +109,7 @@ class ProjectRepository private constructor(val root: Path) {
                     !hasSymlinkFromRoot(path) &&
                     (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) ||
                         Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) &&
-                        path.fileName.toString().endsWith(".kt"))
+                        isEditorTextFile(path.fileName.toString()))
             }.forEach { addTreePath(tree, it, sourceDirectory) }
         }
         return tree.children.values
@@ -115,6 +124,8 @@ class ProjectRepository private constructor(val root: Path) {
      */
     fun projectAssets(): List<ide.compose.domain.ProjectAsset> = buildList {
         add(ide.compose.domain.ProjectAsset("sprites.png", toProjectRelativePath(spritesheetPath), ide.compose.domain.ProjectAssetKind.SPRITESHEET))
+        add(ide.compose.domain.ProjectAsset("tilemap.txt", toProjectRelativePath(tileMapPath), ide.compose.domain.ProjectAssetKind.TILEMAP))
+        add(ide.compose.domain.ProjectAsset("tileflags.txt", toProjectRelativePath(tileFlagsPath), ide.compose.domain.ProjectAssetKind.TILEFLAGS))
         add(ide.compose.domain.ProjectAsset("palette.txt", toProjectRelativePath(palettePath), ide.compose.domain.ProjectAssetKind.PALETTE))
         add(ide.compose.domain.ProjectAsset("konsole.properties", toProjectRelativePath(propertiesPath), ide.compose.domain.ProjectAssetKind.PROPERTIES))
     }.filter { asset ->
@@ -131,21 +142,34 @@ class ProjectRepository private constructor(val root: Path) {
         }
         val properties = Properties()
         Files.newInputStream(propertiesPath).use(properties::load)
+        val width = properties.getProperty("screen.width")
+            ?.toIntOrNull()
+            ?.takeIf { it in 16..2048 }
+            ?: defaults.screenWidth
+        val height = properties.getProperty("screen.height")
+            ?.toIntOrNull()
+            ?.takeIf { it in 16..2048 }
+            ?: defaults.screenHeight
         return ide.compose.domain.ProjectSettings(
-            screenWidth = properties.getProperty("screen.width")
+            screenWidth = width,
+            screenHeight = height,
+            mapWidth = properties.getProperty("map.width")
                 ?.toIntOrNull()
-                ?.takeIf { it in 16..2048 }
-                ?: defaults.screenWidth,
-            screenHeight = properties.getProperty("screen.height")
+                ?.takeIf { it in 1..4096 }
+                ?: ide.compose.domain.ProjectSettings.defaultMapTiles(width),
+            mapHeight = properties.getProperty("map.height")
                 ?.toIntOrNull()
-                ?.takeIf { it in 16..2048 }
-                ?: defaults.screenHeight,
+                ?.takeIf { it in 1..4096 }
+                ?: ide.compose.domain.ProjectSettings.defaultMapTiles(height),
         )
     }
 
     fun saveSettings(settings: ide.compose.domain.ProjectSettings) {
         require(settings.screenWidth in 16..2048 && settings.screenHeight in 16..2048) {
             "Game resolution dimensions must be between 16 and 2048 pixels."
+        }
+        require(settings.mapWidth in 1..4096 && settings.mapHeight in 1..4096) {
+            "Map dimensions must be between 1 and 4096 tiles."
         }
         require(!hasSymlinkFromRoot(propertiesPath)) {
             "The project configuration cannot be a symbolic link."
@@ -156,6 +180,8 @@ class ProjectRepository private constructor(val root: Path) {
         }
         properties.setProperty("screen.width", settings.screenWidth.toString())
         properties.setProperty("screen.height", settings.screenHeight.toString())
+        properties.setProperty("map.width", settings.mapWidth.toString())
+        properties.setProperty("map.height", settings.mapHeight.toString())
         Files.createDirectories(propertiesPath.parent)
         Files.newOutputStream(propertiesPath).use {
             properties.store(it, "Konsole game configuration")
@@ -175,9 +201,30 @@ class ProjectRepository private constructor(val root: Path) {
         return candidate
     }
 
+    private fun resolveReadableSourcePath(projectRelativePath: String): Path {
+        val candidate = root.resolve(projectRelativePath).normalize()
+        require(
+            candidate.startsWith(sourceDirectory) &&
+                isEditorTextFile(candidate.fileName.toString()),
+        ) {
+            "Only Kotlin source and text files in the project source folder can be opened."
+        }
+        require(!hasSymlinkFromRoot(candidate) &&
+            Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)
+        ) {
+            "The selected source file does not exist."
+        }
+        return candidate
+    }
+
+    private fun isEditorTextFile(fileName: String): Boolean =
+        fileName.endsWith(".kt") || fileName.endsWith(".txt", ignoreCase = true)
+
     private fun resolveTextAssetPath(kind: ide.compose.domain.ProjectAssetKind): Path {
         val path = when (kind) {
             ide.compose.domain.ProjectAssetKind.PALETTE -> palettePath
+            ide.compose.domain.ProjectAssetKind.TILEFLAGS -> tileFlagsPath
+            ide.compose.domain.ProjectAssetKind.TILEMAP -> tileMapPath
             ide.compose.domain.ProjectAssetKind.PROPERTIES -> propertiesPath
             ide.compose.domain.ProjectAssetKind.SPRITESHEET ->
                 throw IllegalArgumentException("The spritesheet is not a text asset.")
@@ -346,6 +393,18 @@ class ProjectRepository private constructor(val root: Path) {
 
                 val palettePath = target.resolve("assets/game/palette.txt")
                 Files.writeString(palettePath, PaletteFormat.format(palette))
+                val mapWidth = ide.compose.domain.ProjectSettings.defaultMapTiles(screenWidth)
+                val mapHeight = ide.compose.domain.ProjectSettings.defaultMapTiles(screenHeight)
+                Files.writeString(
+                    target.resolve("assets/game/tileflags.txt"),
+                    TileFlagsFormat.format(TileFlagData(emptyList())),
+                )
+                Files.writeString(
+                    target.resolve("assets/game/tilemap.txt"),
+                    TileMapFormat.format(
+                        TileMap(mapWidth, mapHeight, IntArray(mapWidth * mapHeight) { TileMap.EMPTY }),
+                    ),
+                )
                 Files.writeString(
                     target.resolve("settings.gradle"),
                     "rootProject.name = '${projectName.replace("'", "\\'")}'\n",
@@ -353,6 +412,8 @@ class ProjectRepository private constructor(val root: Path) {
                 val configuration = Properties().apply {
                     setProperty("screen.width", screenWidth.toString())
                     setProperty("screen.height", screenHeight.toString())
+                    setProperty("map.width", mapWidth.toString())
+                    setProperty("map.height", mapHeight.toString())
                     setProperty("version", "1.0.0")
                 }
                 Files.newOutputStream(target.resolve("assets/game/konsole.properties")).use {

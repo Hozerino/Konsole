@@ -2,7 +2,8 @@ package konsole
 
 /**
  * Pixel data for a sprite sheet. Sprite indices count left-to-right, then
- * top-to-bottom, while pixel and screen coordinates use a bottom-left origin.
+ * top-to-bottom. Pixel and screen coordinates use a top-left origin, with y
+ * growing downwards.
  */
 @ApiDoc(
     category = "SpriteSheet",
@@ -34,9 +35,13 @@ class SpriteSheet(
     val rows: Int
         get() = height / tileHeight
 
+    /** Total number of addressable tiles on this sheet. */
+    val tileCount: Int
+        get() = columns * rows
+
     /**
-     * Draws a rectangular pixel region. Source coordinates use a top-left
-     * origin; destination coordinates use the framebuffer's bottom-left origin.
+     * Draws a rectangular pixel region. Source and destination coordinates use
+     * a top-left origin, with y growing downwards.
      * Transparent source pixels leave the destination unchanged.
      */
     @ApiDoc(
@@ -63,12 +68,11 @@ class SpriteSheet(
             "source region extends beyond the sheet vertically"
         }
 
-        val sourceBottom = this.height - sourceY - height
         for (dy in 0 until height) {
             val sourceDy = if (flipY) height - 1 - dy else dy
             for (dx in 0 until width) {
                 val sourceDx = if (flipX) width - 1 - dx else dx
-                val color = pixels[(sourceBottom + sourceDy) * this.width + sourceX + sourceDx]
+                val color = pixels[(sourceY + sourceDy) * this.width + sourceX + sourceDx]
                 if (color and 0xff != 0) {
                     framebuffer.setPixelRgba(x + dx, y + dy, color)
                 }

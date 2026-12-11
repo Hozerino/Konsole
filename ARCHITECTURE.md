@@ -52,8 +52,17 @@ defines the API used by game projects:
   backend dependency.
 - `SpriteSheet` owns immutable sprite pixel data and draws regions or tiles
   into a framebuffer.
+- `TileMap` stores row-major tile indices with `-1` for empty cells.
+  `TileFlags` holds the runtime registry of named flags attached to whole
+  spritesheet tiles.
 - `Palette` and `PaletteFormat` load, validate, and resolve project color
-  aliases. `@ApiDoc` annotations carry API documentation for the IDE.
+  aliases. `TileMapFormat` and `TileFlagsFormat` read and write the project map
+  and flag registry. `@ApiDoc` annotations carry API documentation for the IDE.
+
+`TileMap` owns a copied `IntArray`; cell `(x, y)` is stored at `y * width + x`.
+Cells refer to spritesheet tiles rather than holding rendered pixels. The
+`tilemap.txt` text asset serializes those indices row by row and is packaged in
+a `.kcart` as `game/tilemap.txt`.
 
 Games implement `Game` and receive `Graphics` and `Input` in their constructor.
 The runner creates the framebuffer and platform adapters, then invokes the
@@ -68,10 +77,10 @@ described in [`ROBOT_README.md`](ROBOT_README.md#runner-architecture).
 
 At runtime, a content adapter loads either a `.kcart` or compiled project
 folder into a `GameContentPort`. The shared run use case resolves the game
-configuration and delegates to the LibGDX host. The host creates a
-`GameSession`, which instantiates the game's entry point with `Graphics` and
-`Input`; the desktop adapters map keyboard state and present the CPU-side
-framebuffer in a window.
+configuration and delegates to the LibGDX host. The host loads the spritesheet,
+tile map, and tile flags, then creates a `GameSession` that instantiates the
+game's entry point with `Graphics` and `Input`; the desktop adapters map
+keyboard state and present the CPU-side framebuffer in a window.
 
 The runner JAR is self-contained and named `konsole_runner.jar`. In a game
 project it is placed in `libs/`; it also includes the API classes, so the game
@@ -84,13 +93,17 @@ second API copy.
 separate responsibilities:
 
 - `ui/` renders the project start screen, code editor, API browser,
-  spritesheet editor, palette controls, and build output.
+  spritesheet editor, map editor with its tile-flags inspector, palette
+  controls, and build output.
 - `application/IdeController` coordinates project operations and publishes
   `IdeUiState` through `StateFlow`. It saves editor changes, runs Gradle
   processes, collects their output, and updates status/error state.
 - `application/SpriteSheetEditorModel` owns the in-memory pixel editing
-  operations, selection, tools, palette state, undo/redo history, and asset
-  saving.
+  operations, selection, tools, palette state, undo/redo history, and
+  spritesheet/palette saving.
+- `application/TileMapEditorModel` owns the map cells, paint tools, undo/redo,
+  resizing, the tile-flag registry attached to spritesheet tiles, dirty
+  tracking, and map/flag persistence.
 - `domain/` contains screen/state models and API documentation discovery.
   `ApiDocumentation` scans the runtime `core-api` annotations, so the API
   browser, editor completion, and Ctrl-click navigation use the same API
@@ -107,10 +120,10 @@ progress and stream Gradle output.
 ### Project creation and execution
 
 `ProjectRepository.createProject()` copies the staged starter template, then
-creates the requested spritesheet, palette, project settings, and project
-name. `ProjectRepository.openProject()` validates the Gradle wrapper, build
-files, required game entry point, spritesheet, and runner JAR before the IDE
-opens the project.
+creates the requested spritesheet, palette, default tile map, tile-flag file,
+project settings, and project name. `ProjectRepository.openProject()` validates
+the Gradle wrapper, build files, required game entry point, spritesheet, and
+runner JAR before the IDE opens the project.
 
 The IDE stages `releases/template` into
 `modules/compose-ide/build/bundled-project` with the Gradle wrapper and
@@ -119,12 +132,13 @@ included under `templates/project/`. `IdePaths` resolves these development or
 portable locations, with `konsole.*` system properties available for explicit
 overrides.
 
-**Compile & Run** persists source and palette changes, exports the current
-in-memory spritesheet to a temporary PNG, and runs the project's Gradle `run`
-task. The template task compiles the game, stages additional runtime
-dependencies, and launches the runner with `--game-dir <project>`. The runner
-loads compiled output from `build/` and assets from `assets/`; this workflow
-does not create a `.kcart`.
+**Compile & Run** persists source, palette, and tile-flag changes, exports the
+current in-memory spritesheet and map to temporary files, and runs the project's
+Gradle `run` task. The template task compiles the game, stages additional
+runtime dependencies, and launches the runner with `--game-dir <project>`.
+`KONSOLE_SPRITESHEET` and `KONSOLE_TILEMAP` become the runner's staged asset
+properties. The runner loads compiled output from `build/` and assets from
+`assets/`; this workflow does not create a `.kcart`.
 
 **Export .kcart** saves the current source and assets and invokes the
 template's `packageGameCartridge` task. The cartridge contains compiled game
@@ -153,8 +167,8 @@ Its `build.gradle` owns game-specific tasks:
 
 The template's `konsole.gameClass` property selects the folder-mode game
 entry point; cartridges carry their entry point in
-`META-INF/konsole-cartridge.properties`. The project palette, spritesheet, and
-resolution settings live under `assets/game/`.
+`META-INF/konsole-cartridge.properties`. The project palette, spritesheet, tile
+map, tile flags, and resolution settings live under `assets/game/`.
 
 ## Root build and portable IDE release
 

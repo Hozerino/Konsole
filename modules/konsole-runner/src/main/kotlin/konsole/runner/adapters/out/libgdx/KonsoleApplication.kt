@@ -39,10 +39,10 @@ internal class KonsoleApplication(
         batch = gameBatch
         renderer = gameRenderer
 
-        val graphics = Graphics(
-            framebuffer,
-            SpriteSheetLoader.load("game/sprites.png", assetsDirectory = content.assetsDirectory()),
-        )
+        val sheet = SpriteSheetLoader.load("game/sprites.png", assetsDirectory = content.assetsDirectory())
+        val map = TileMapLoader.load(content.assetsDirectory())
+        TileFlagsLoader.load(content.assetsDirectory())
+        val graphics = Graphics(framebuffer, sheet, map)
         val gameSession = GameSession.open(content, graphics, input)
         session = gameSession
         gameSession.game.initialize()

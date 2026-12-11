@@ -47,6 +47,8 @@ run {
   workingDir = rootProject.projectDir
   def stagedSpritesheet = System.getenv('KONSOLE_SPRITESHEET')
   if (stagedSpritesheet) systemProperty 'konsole.spritesheet', stagedSpritesheet
+  def stagedTileMap = System.getenv('KONSOLE_TILEMAP')
+  if (stagedTileMap) systemProperty 'konsole.tilemap', stagedTileMap
 // You can uncomment the next line if your IDE claims a build failure even when the app closed properly.
   //setIgnoreExitValue(true)
 // This export helps LWJGL3 on recent JDKs and is also supported by JDK 11.
@@ -57,6 +59,7 @@ run {
 
 jar {
   def stagedSpritesheet = System.getenv('KONSOLE_SPRITESHEET')
+  def stagedTileMap = System.getenv('KONSOLE_TILEMAP')
   archiveFileName.set('konsole_runner.jar')
 // the duplicatesStrategy matters starting in Gradle 7.0; this setting works.
   duplicatesStrategy = DuplicatesStrategy.EXCLUDE
@@ -66,6 +69,13 @@ jar {
     from(stagedSpritesheet) {
       into 'game'
       rename { 'sprites.png' }
+    }
+  }
+  if (stagedTileMap) {
+    exclude('game/tilemap.txt')
+    from(stagedTileMap) {
+      into 'game'
+      rename { 'tilemap.txt' }
     }
   }
   from { configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) } }

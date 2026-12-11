@@ -20,16 +20,16 @@ class FakeGame(
     private var shoot = false
 
     override fun initialize() {
-        maxX = (graphics.framebuffer.width - 1).coerceAtLeast(0)
-        maxY = (graphics.framebuffer.height - 1).coerceAtLeast(0)
+        maxX = (graphics.screenWidth - 1).coerceAtLeast(0)
+        maxY = (graphics.screenHeight - 1).coerceAtLeast(0)
         player.x = maxX / 2
         player.y = maxY / 2
     }
 
     override fun update() {
         shoot = false
-        if (input.isPressed(Button.UP)) player.y = (player.y + 1).coerceAtMost(maxY)
-        if (input.isPressed(Button.DOWN)) player.y = (player.y - 1).coerceAtLeast(0)
+        if (input.isPressed(Button.UP)) player.y = (player.y - 1).coerceAtLeast(0)
+        if (input.isPressed(Button.DOWN)) player.y = (player.y + 1).coerceAtMost(maxY)
         if (input.isPressed(Button.LEFT)) player.x = (player.x - 1).coerceAtLeast(0)
         if (input.isPressed(Button.RIGHT)) player.x = (player.x + 1).coerceAtMost(maxX)
 

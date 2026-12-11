@@ -5,6 +5,9 @@ import java.util.Properties
 import javax.imageio.ImageIO
 import konsole.PaletteEntry
 import konsole.PaletteFormat
+import konsole.TileFlagsFormat
+import konsole.TileMap
+import konsole.TileMapFormat
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -68,6 +71,13 @@ class ProjectRepositoryTest {
             }
             assertEquals("320", configuration.getProperty("screen.width"))
             assertEquals("180", configuration.getProperty("screen.height"))
+            assertEquals("120", configuration.getProperty("map.width"))
+            assertEquals("69", configuration.getProperty("map.height"))
+            val map = TileMapFormat.parse(Files.readString(repository.tileMapPath))
+            assertEquals(120, map.width)
+            assertEquals(69, map.height)
+            assertTrue(map.tiles().all { it == TileMap.EMPTY })
+            assertTrue(TileFlagsFormat.parse(Files.readString(repository.tileFlagsPath)).names.isEmpty())
             assertTrue(Files.isRegularFile(repository.sourcePath))
         } finally {
             projects.toFile().deleteRecursively()
@@ -237,7 +247,7 @@ class ProjectRepositoryTest {
     }
 
     @Test
-    fun createsAndListsOnlyProjectKotlinSources() {
+    fun listsKotlinSourcesAndReadOnlyTextFilesFromTheGameTree() {
         val root = Files.createTempDirectory("konsole-project")
         try {
             val gameSource = root.resolve("src/main/kotlin/game")
@@ -248,6 +258,7 @@ class ProjectRepositoryTest {
             Files.createDirectories(root.resolve("libs"))
             Files.writeString(gameSource.resolve("FakeGame.kt"), "package game\n")
             Files.writeString(root.resolve("src/main/kotlin/game/entities/Player.kt"), "package game.entities\n")
+            Files.writeString(gameSource.resolve("notes.txt"), "read-only notes\n")
             Files.writeString(root.resolve("src/main/resources/Secret.kt"), "not source")
             Files.writeString(root.resolve("Outside.kt"), "not part of source root")
             Files.writeString(root.resolve("assets/game/sprites.png"), "")
@@ -259,9 +270,14 @@ class ProjectRepositoryTest {
                 listOf(
                     "src/main/kotlin/game/FakeGame.kt",
                     "src/main/kotlin/game/entities/Player.kt",
+                    "src/main/kotlin/game/notes.txt",
                 ),
                 repository.sourceFiles(),
             )
+            assertEquals("read-only notes\n", repository.readSource("src/main/kotlin/game/notes.txt"))
+            assertFailsWith<IllegalArgumentException> {
+                repository.saveSource("src/main/kotlin/game/notes.txt", "changed")
+            }
 
             val newFile = repository.createSourceFile("World.kt")
             assertEquals("src/main/kotlin/game/World.kt", newFile)
@@ -269,6 +285,7 @@ class ProjectRepositoryTest {
 
             val treePaths = repository.projectTree().flatMap(::flattenTreePaths)
             assertTrue("src/main/kotlin/game/entities/Player.kt" in treePaths)
+            assertTrue("src/main/kotlin/game/notes.txt" in treePaths)
             assertTrue("src/main/kotlin/game/World.kt" in treePaths)
             assertFalse("assets/game/sprites.png" in treePaths)
             assertFalse("libs/konsole.jar" in treePaths)
@@ -393,7 +410,12 @@ class ProjectRepositoryTest {
 
             val repository = ProjectRepository.fromRoot(root)
             assertEquals(
-                ide.compose.domain.ProjectSettings(screenWidth = 320, screenHeight = 180),
+                ide.compose.domain.ProjectSettings(
+                    screenWidth = 320,
+                    screenHeight = 180,
+                    mapWidth = 120,
+                    mapHeight = 69,
+                ),
                 repository.readSettings(),
             )
 
@@ -404,6 +426,8 @@ class ProjectRepositoryTest {
             Files.newInputStream(gameAssets.resolve("konsole.properties")).use(properties::load)
             assertEquals("160", properties.getProperty("screen.width"))
             assertEquals("144", properties.getProperty("screen.height"))
+            assertEquals("60", properties.getProperty("map.width"))
+            assertEquals("54", properties.getProperty("map.height"))
             assertEquals("1.0.0", properties.getProperty("version"))
         } finally {
             root.toFile().deleteRecursively()

@@ -56,6 +56,8 @@ run {
     systemProperty 'konsole.height', gameConfiguration.getProperty('screen.height', '64')
     def stagedSpritesheet = System.getenv('KONSOLE_SPRITESHEET')
     if (stagedSpritesheet) systemProperty 'konsole.spritesheet', stagedSpritesheet
+    def stagedTileMap = System.getenv('KONSOLE_TILEMAP')
+    if (stagedTileMap) systemProperty 'konsole.tilemap', stagedTileMap
 }
 
 // ---------------------------------------------------------------------------
@@ -168,6 +170,8 @@ tasks.register('runCartridge', JavaExec) {
     standardInput = System.in
     def stagedSpritesheet = System.getenv('KONSOLE_SPRITESHEET')
     if (stagedSpritesheet) systemProperty 'konsole.spritesheet', stagedSpritesheet
+    def stagedTileMap = System.getenv('KONSOLE_TILEMAP')
+    if (stagedTileMap) systemProperty 'konsole.tilemap', stagedTileMap
 }
 
 tasks.register('stageGameRelease') {

@@ -109,6 +109,16 @@ class SpriteSheetEditorModel(
         update { copy(tool = tool) }
     }
 
+    val tileColumns: Int
+        get() = width / TILE_SIZE
+
+    val tileRows: Int
+        get() = height / TILE_SIZE
+
+    /** Number of addressable 8x8 tiles on this sheet. */
+    val tileCount: Int
+        get() = tileColumns * tileRows
+
     @Synchronized
     fun fit(viewWidth: Float, viewHeight: Float) {
         if (viewWidth <= 0f || viewHeight <= 0f) return
@@ -435,8 +445,9 @@ class SpriteSheetEditorModel(
     @Synchronized
     fun saveAssets() {
         val pixelsToSave = pixels.copyOf()
-        val paletteEntriesToSave = _state.value.paletteEntries.toList()
-        val revisionAtSave = _state.value.revision
+        val stateAtSave = _state.value
+        val paletteEntriesToSave = stateAtSave.paletteEntries.toList()
+        val revisionAtSave = stateAtSave.revision
         val image = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
         for (y in 0 until height) {
             for (x in 0 until width) image.setRGB(x, y, pixelsToSave[y * width + x].toArgb())
@@ -741,6 +752,7 @@ class SpriteSheetEditorModel(
             (this ushr 24 and 0xff)
 
     private companion object {
+        const val TILE_SIZE = 8
         const val MAX_ZOOM = 64
         const val MAX_HISTORY = 10
     }

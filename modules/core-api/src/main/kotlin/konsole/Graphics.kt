@@ -6,7 +6,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-/** Drawing primitives that write pixels into a [Framebuffer]. */
+/** Drawing primitives that write pixels into a [Framebuffer] using top-left screen coordinates. */
 @ApiDoc(
     category = "Graphics",
     description = "Pixel-art drawing operations available to a game.",
@@ -18,8 +18,23 @@ class Graphics(
         example = "graphics.framebuffer.getPixel(10, 12)",
     )
     val framebuffer: Framebuffer,
-    private val spriteSheet: SpriteSheet? = null
+    private val spriteSheet: SpriteSheet? = null,
+    private val tileMap: TileMap? = null
 ) {
+    @property:ApiDoc(
+        description = "The width of the game screen in pixels.",
+        example = "graphics.screenWidth",
+    )
+    val screenWidth: Int
+        get() = framebuffer.width
+
+    @property:ApiDoc(
+        description = "The height of the game screen in pixels.",
+        example = "graphics.screenHeight",
+    )
+    val screenHeight: Int
+        get() = framebuffer.height
+
     /** Clears the whole screen. */
     @ApiDoc(description = "Clears the whole screen to a project palette color.", example = "graphics.cls(\"BACKGROUND\")")
     fun cls(color: String) {
@@ -33,8 +48,8 @@ class Graphics(
     }
 
     /**
-     * Draws a pixel region from the sheet. Source coordinates use a top-left
-     * origin; the destination `(x, y)` uses framebuffer pixel coordinates.
+     * Draws a pixel region from the sheet. Source and destination coordinates
+     * use a top-left origin, with y growing downwards.
      */
     @ApiDoc(
         description = "Draws a pixel region from the sprite sheet. Source coordinates start at the sheet's top-left.",
@@ -72,6 +87,135 @@ class Graphics(
         requireNotNull(spriteSheet) { "No sprite sheet was provided to Graphics" }
             .drawTile(framebuffer, tileX, tileY, x, y, widthTiles, heightTiles, flipX, flipY)
     }
+
+    /**
+     * Draws the project tile map.
+     *
+     * `(x, y)` is the top-left pixel of the first map cell, matching [spr] and
+     * [sprTile]. Map row `0` is drawn at `y`, and later rows extend downward.
+     * To place the map at the top-left of the screen, use `map(0, 0)`.
+     *
+     * [tileX] and [tileY] select the first map cell to draw. By default the
+     * whole map is drawn. Cells containing [TileMap.EMPTY] are skipped.
+     */
+    @ApiDoc(
+        description = "Draws the tile map. The destination is the top-left of the first map cell, like spr. Row 0 is drawn at y and later rows extend downward.",
+        example = "graphics.map(0, 0)",
+    )
+    fun map(
+        x: Int,
+        y: Int,
+        tileX: Int = 0,
+        tileY: Int = 0,
+        widthTiles: Int = requireTileMap().width,
+        heightTiles: Int = requireTileMap().height,
+    ) {
+        val sheet = requireNotNull(spriteSheet) { "No sprite sheet was provided to Graphics" }
+        val map = requireTileMap()
+        require(tileX >= 0 && tileY >= 0) { "Map source coordinates must be non-negative." }
+        require(widthTiles > 0 && heightTiles > 0) {
+            "Map width and height must be positive."
+        }
+        require(tileX + widthTiles <= map.width && tileY + heightTiles <= map.height) {
+            "Map region extends beyond the tile map."
+        }
+
+        for (mapY in 0 until heightTiles) {
+            for (mapX in 0 until widthTiles) {
+                val tile = map[tileX + mapX, tileY + mapY]
+                if (tile == TileMap.EMPTY) continue
+                require(tile < sheet.tileCount) {
+                    "Map cell (${tileX + mapX}, ${tileY + mapY}) uses tile $tile, " +
+                        "but the sprite sheet has ${sheet.tileCount} tiles."
+                }
+                sheet.drawTile(
+                    framebuffer,
+                    tile % sheet.columns,
+                    tile / sheet.columns,
+                    x + mapX * map.tileWidth,
+                    y + mapY * map.tileHeight,
+                    1,
+                    1,
+                )
+            }
+        }
+    }
+
+    /** Returns the tile at map coordinates `(x, y)`, or -1 for an empty or outside cell. */
+    @ApiDoc(
+        description = "Returns the tile index at a map cell. Empty and outside cells return -1.",
+        example = "val tile = graphics.mget(4, 6)",
+    )
+    fun mget(x: Int, y: Int): Int = requireTileMap()[x, y]
+
+    /** Sets the tile at map coordinates `(x, y)`. Use -1 to clear the cell. */
+    @ApiDoc(
+        description = "Sets the tile index at a map cell. Use -1 to clear the cell.",
+        example = "graphics.mset(4, 6, 12)",
+    )
+    fun mset(x: Int, y: Int, tile: Int) {
+        requireTileMap()[x, y] = tile
+    }
+
+    /**
+     * Returns whether sprite-sheet tile [tileIndex] has [flag].
+     *
+     * Empty map cells (`-1`) have no flags. Unknown flag names fail with the
+     * list of flags defined by the project.
+     */
+    @ApiDoc(
+        description = "Returns whether a sprite-sheet tile has a named flag. Empty cells (-1) have no flags.",
+        example = "if (graphics.fget(tile, \"SOLID\")) { ... }",
+    )
+    fun fget(tileIndex: Int, flag: String): Boolean = TileFlags.get(tileIndex, flag)
+
+    /** Enables or disables a named flag on sprite-sheet tile [tileIndex]. */
+    @ApiDoc(
+        description = "Enables or disables a named flag on a sprite-sheet tile.",
+        example = "graphics.fset(12, \"SOLID\", true)",
+    )
+    fun fset(tileIndex: Int, flag: String, value: Boolean) {
+        val sheet = requireNotNull(spriteSheet) { "No sprite sheet was provided to Graphics" }
+        require(tileIndex in 0 until sheet.tileCount) {
+            "Tile index $tileIndex is outside the sprite sheet (${sheet.tileCount} tiles)."
+        }
+        TileFlags.set(tileIndex, flag, value)
+    }
+
+    /**
+     * Returns whether sprite-sheet tile [tileIndex] has [flag].
+     *
+     * This is a named alias of [fget] for game code that reads the flag from a
+     * tile index instead of working in map pixels.
+     */
+    @ApiDoc(
+        description = "Returns whether a sprite-sheet tile has a named flag. Alias of fget for tile-based checks.",
+        example = "if (graphics.getFlagTile(tile, \"SOLID\")) { ... }",
+    )
+    fun getFlagTile(tileIndex: Int, flag: String): Boolean = fget(tileIndex, flag)
+
+    /**
+     * Returns whether the map tile containing map pixel `(x, y)` has [flag].
+     *
+     * `(x, y)` uses map pixel coordinates: `(0, 0)` is the top-left pixel of
+     * map cell `(0, 0)`, and later rows extend downward. The cell is found with
+     * the map's tile size, then its sprite-sheet tile is checked. Empty cells
+     * and out-of-map pixels return `false`; unknown flag names fail with the
+     * list of flags defined by the project.
+     */
+    @ApiDoc(
+        description = "Returns whether the map tile at a map pixel has a named flag. Use pixel coordinates with (0,0) at the top-left of the map.",
+        example = "if (graphics.getFlagPixel(playerX, playerY, \"SOLID\")) { ... }",
+    )
+    fun getFlagPixel(x: Int, y: Int, flag: String): Boolean {
+        val map = requireTileMap()
+        val cellX = Math.floorDiv(x, map.tileWidth)
+        val cellY = Math.floorDiv(y, map.tileHeight)
+        return TileFlags.get(map[cellX, cellY], flag)
+    }
+
+    private fun requireTileMap(): TileMap =
+        requireNotNull(tileMap) { "No tile map was provided to Graphics" }
 
     /** Draws a one-pixel-wide line from `(x0, y0)` to `(x1, y1)`. */
     @ApiDoc(description = "Draws a one-pixel-wide line between two points.", example = "graphics.line(2, 2, 20, 12, \"WHITE\")")

@@ -39,7 +39,7 @@ class FramebufferRenderer(
         // Pixmap stores RGBA8888 as R, G, B, A bytes. A big-endian int view
         // writes each packed colour in exactly that order on every host.
         val target = buffer.duplicate().order(ByteOrder.BIG_ENDIAN).asIntBuffer()
-        framebuffer.writeTo(target, flipVertically = true)
+        framebuffer.writeTo(target, flipVertically = false)
 
         buffer.position(0)
         texture.draw(pixmap, 0, 0)

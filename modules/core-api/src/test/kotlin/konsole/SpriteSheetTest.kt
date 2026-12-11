@@ -14,8 +14,8 @@ class SpriteSheetTest {
             width = 4,
             height = 2,
             pixels = intArrayOf(
+                TestColors.RED, Colors.TRANSPARENT, TestColors.GREEN, Colors.TRANSPARENT,
                 Colors.TRANSPARENT, Colors.TRANSPARENT, Colors.TRANSPARENT, Colors.TRANSPARENT,
-                TestColors.RED, Colors.TRANSPARENT, TestColors.GREEN, Colors.TRANSPARENT
             ),
             tileWidth = 2,
             tileHeight = 2
@@ -25,9 +25,9 @@ class SpriteSheetTest {
         sheet.drawTile(framebuffer, tileX = 0, tileY = 0, x = 0, y = 0)
         sheet.drawTile(framebuffer, tileX = 1, tileY = 0, x = 2, y = 0)
 
-        assertEquals(TestColors.RED, framebuffer.getPixel(0, 1))
-        assertEquals(Colors.TRANSPARENT, framebuffer.getPixel(0, 0))
-        assertEquals(TestColors.GREEN, framebuffer.getPixel(2, 1))
+        assertEquals(TestColors.RED, framebuffer.getPixel(0, 0))
+        assertEquals(Colors.TRANSPARENT, framebuffer.getPixel(0, 1))
+        assertEquals(TestColors.GREEN, framebuffer.getPixel(2, 0))
     }
 
     @Test
@@ -58,8 +58,8 @@ class SpriteSheetTest {
 
         sheet.drawRegion(framebuffer, sourceX = 1, sourceY = 0, x = 0, y = 0, width = 2, height = 1)
 
-        assertEquals(TestColors.GREEN, framebuffer.getPixel(0, 0))
-        assertEquals(TestColors.BLUE, framebuffer.getPixel(1, 0))
+        assertEquals(TestColors.ORANGE, framebuffer.getPixel(0, 0))
+        assertEquals(TestColors.LIGHT_GRAY, framebuffer.getPixel(1, 0))
     }
 
     @Test

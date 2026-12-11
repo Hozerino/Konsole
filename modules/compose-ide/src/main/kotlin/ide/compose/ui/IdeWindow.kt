@@ -67,7 +67,10 @@ fun IdeWindow(
     val state by controller.state.collectAsState()
     val spriteEditor = controller.spriteSheetEditor
     val spriteState = if (spriteEditor != null) spriteEditor.state.collectAsState().value else null
-    val hasUnsavedSprites = spriteState?.hasUnsavedChanges == true
+    val mapEditor = controller.tileMapEditor
+    val mapState = if (mapEditor != null) mapEditor.state.collectAsState().value else null
+    val hasUnsavedSprites = spriteState?.hasUnsavedChanges == true ||
+        mapState?.hasUnsavedChanges == true
     val paletteAliases = spriteState?.paletteEntries
         ?.mapNotNull { entry -> entry.alias.trim().takeIf(String::isNotEmpty) }
         ?.distinct()
@@ -105,15 +108,22 @@ fun IdeWindow(
                                 controller::closeSourceFile,
                                 controller::openApiSymbol,
                                 onAssetOpen = { asset ->
-                                    when (asset.kind) {
-                                        ide.compose.domain.ProjectAssetKind.SPRITESHEET ->
-                                            controller.selectScreen(IdeScreen.SPRITESHEET)
-                                        else -> controller.openProjectAsset(asset.kind)
+                                    if (asset.kind == ide.compose.domain.ProjectAssetKind.SPRITESHEET) {
+                                        controller.selectScreen(IdeScreen.SPRITESHEET)
+                                    } else {
+                                        controller.openProjectAsset(asset.kind)
                                     }
                                 },
                                 paletteAliases = paletteAliases,
                             )
                             IdeScreen.SPRITESHEET -> SpritesheetScreen(spriteEditor, state.spritesheetError)
+                            IdeScreen.TILEMAP -> TileMapScreen(
+                                mapEditor = mapEditor,
+                                spriteEditor = spriteEditor,
+                                spriteState = spriteState,
+                                error = state.tileMapError,
+                                onApplyMapSize = controller::saveMapSize,
+                            )
                             IdeScreen.API -> ApiScreen(
                                 selectedEntry = state.selectedApiEntry,
                                 onSelectEntry = controller::selectApiEntry,
@@ -133,7 +143,7 @@ fun IdeWindow(
         }
         if (closePromptVisible) {
             StudioDialog(
-                title = "Unsaved spritesheet",
+                title = "Unsaved artwork",
                 onDismissRequest = { if (!savingBeforeClose) onCancelClose() },
                 actions = {
                     StudioButton(
@@ -157,7 +167,7 @@ fun IdeWindow(
                 },
             ) {
                 Text(
-                    "Save the spritesheet and palette before closing the editor?",
+                    "Save the spritesheet, tile flags, and tile map before closing the editor?",
                     color = StudioTheme.Text,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,

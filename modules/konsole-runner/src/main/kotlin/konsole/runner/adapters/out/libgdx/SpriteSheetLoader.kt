@@ -25,8 +25,7 @@ object SpriteSheetLoader {
             val pixels = IntArray(pixmap.width * pixmap.height)
             for (y in 0 until pixmap.height) {
                 for (x in 0 until pixmap.width) {
-                    val bottomLeftY = pixmap.height - 1 - y
-                    pixels[bottomLeftY * pixmap.width + x] = pixmap.getPixel(x, y)
+                    pixels[y * pixmap.width + x] = pixmap.getPixel(x, y)
                 }
             }
             return SpriteSheet(pixmap.width, pixmap.height, pixels, tileWidth, tileHeight)

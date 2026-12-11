@@ -40,6 +40,8 @@ class IdeController(private var project: ProjectRepository) {
     val state: StateFlow<IdeUiState> = _state.asStateFlow()
     var spriteSheetEditor: SpriteSheetEditorModel? = null
         private set
+    var tileMapEditor: TileMapEditorModel? = null
+        private set
 
     @Volatile
     private var process: Process? = null
@@ -58,6 +60,22 @@ class IdeController(private var project: ProjectRepository) {
             reportSpriteSheetLoadFailure(error)
         } catch (error: SecurityException) {
             reportSpriteSheetLoadFailure(error)
+        }
+
+        try {
+            val settings = project.readSettings()
+            tileMapEditor = TileMapEditorModel(
+                project.tileMapPath,
+                settings.mapWidth,
+                settings.mapHeight,
+                tileFlagsPath = project.tileFlagsPath,
+            )
+        } catch (error: IOException) {
+            reportTileMapLoadFailure(error)
+        } catch (error: IllegalArgumentException) {
+            reportTileMapLoadFailure(error)
+        } catch (error: SecurityException) {
+            reportTileMapLoadFailure(error)
         }
         try {
             val sourceFiles = project.sourceFiles()
@@ -112,7 +130,10 @@ class IdeController(private var project: ProjectRepository) {
 
     fun saveProjectSettings(width: Int, height: Int): Boolean {
         return try {
-            val settings = ProjectSettings(width, height)
+            val settings = _state.value.projectSettings.copy(
+                screenWidth = width,
+                screenHeight = height,
+            )
             project.saveSettings(settings)
             _state.value = _state.value.copy(
                 projectSettings = settings,
@@ -131,13 +152,41 @@ class IdeController(private var project: ProjectRepository) {
         }
     }
 
+    fun saveMapSize(width: Int, height: Int): Boolean {
+        val mapEditor = tileMapEditor ?: return false
+        return try {
+            require(width in 1..4096 && height in 1..4096) {
+                "Map dimensions must be between 1 and 4096 tiles."
+            }
+            val settings = _state.value.projectSettings.copy(mapWidth = width, mapHeight = height)
+            project.saveSettings(settings)
+            mapEditor.resize(width, height)
+            _state.value = _state.value.copy(
+                projectSettings = settings,
+                status = "Updated map size to ${width}x$height tiles",
+            )
+            true
+        } catch (error: IOException) {
+            reportFailure("Could not save map size", error)
+            false
+        } catch (error: SecurityException) {
+            reportFailure("Could not save map size", error)
+            false
+        } catch (error: IllegalArgumentException) {
+            reportFailure("Could not save map size", error)
+            false
+        }
+    }
+
     fun switchProject(projectPath: String): Boolean {
         val current = _state.value
         if (current.isBuilding) {
             reportProjectSwitchBlocked("Stop the current build before opening another project.")
             return false
         }
-        if (current.sourceDirty || spriteSheetEditor?.state?.value?.hasUnsavedChanges == true) {
+        if (current.sourceDirty || spriteSheetEditor?.state?.value?.hasUnsavedChanges == true ||
+            tileMapEditor?.state?.value?.hasUnsavedChanges == true
+        ) {
             reportProjectSwitchBlocked("Save project changes before opening another project.")
             return false
         }
@@ -148,6 +197,13 @@ class IdeController(private var project: ProjectRepository) {
                 newProject.spritesheetPath,
                 newProject.palettePath,
             )
+            val newSettings = newProject.readSettings()
+            val newMapEditor = TileMapEditorModel(
+                newProject.tileMapPath,
+                newSettings.mapWidth,
+                newSettings.mapHeight,
+                tileFlagsPath = newProject.tileFlagsPath,
+            )
             val sourceFiles = newProject.sourceFiles()
             val initialPath = newProject.root.relativize(newProject.sourcePath)
                 .toString().replace('\\', '/')
@@ -156,6 +212,7 @@ class IdeController(private var project: ProjectRepository) {
 
             project = newProject
             spriteSheetEditor = newSpriteEditor
+            tileMapEditor = newMapEditor
             savedSources.clear()
             savedSources[initialPath] = source
             _state.value = current.copy(
@@ -164,12 +221,13 @@ class IdeController(private var project: ProjectRepository) {
                 activeSourceFile = initialPath,
                 projectTree = newTree,
                 projectAssets = newProject.projectAssets(),
-                projectSettings = newProject.readSettings(),
+                projectSettings = newSettings,
                 externalEditorEnabled = false,
                 projectPath = newProject.root.toString(),
                 sourcePath = newProject.sourcePath.toString(),
                 spritesheetPath = newProject.spritesheetPath.toString(),
                 spritesheetError = null,
+                tileMapError = null,
                 status = "Opened project ${newProject.root.fileName}",
                 output = "Project opened: ${newProject.root}\n",
                 isBuilding = false,
@@ -226,11 +284,17 @@ class IdeController(private var project: ProjectRepository) {
         try {
             val source = project.readSource(path)
             savedSources[path] = source
+            val editable = path.endsWith(".kt")
+            val fileName = project.root.resolve(path).fileName
             _state.value = current.copy(
-                openSourceFiles = current.openSourceFiles + SourceDocument(path, source),
+                openSourceFiles = current.openSourceFiles + SourceDocument(
+                    path = path,
+                    content = source,
+                    isEditable = editable,
+                ),
                 activeSourceFile = path,
                 sourcePath = project.root.resolve(path).toString(),
-                status = "Editing ${project.root.resolve(path).fileName}",
+                status = if (editable) "Editing $fileName" else "Viewing $fileName",
             )
         } catch (error: IOException) {
             reportFailure("Could not open source file", error)
@@ -455,16 +519,19 @@ class IdeController(private var project: ProjectRepository) {
     fun save() {
         val current = _state.value
         val editor = spriteSheetEditor
-        if (!current.sourceDirty && editor?.state?.value?.hasUnsavedChanges != true) {
+        val mapEditor = tileMapEditor
+        val editorDirty = editor?.state?.value?.hasUnsavedChanges == true
+        val mapDirty = mapEditor?.state?.value?.hasUnsavedChanges == true
+        if (!current.sourceDirty && !editorDirty && !mapDirty) {
             _state.value = current.copy(status = "There are no loaded project files to save")
             return
         }
         scope.launch {
             var failed = false
             if (!saveSourceFiles(current.openSourceFiles)) failed = true
-            if (editor?.state?.value?.hasUnsavedChanges == true) {
+            if (editorDirty) {
                 try {
-                    editor.saveAssets()
+                    editor?.saveAssets()
                 } catch (error: IOException) {
                     failed = true
                     reportFailure("Could not save spritesheet or palette", error)
@@ -474,6 +541,17 @@ class IdeController(private var project: ProjectRepository) {
                 } catch (error: IllegalStateException) {
                     failed = true
                     reportFailure("Could not save spritesheet or palette", error)
+                }
+            }
+            if (mapDirty) {
+                try {
+                    mapEditor?.save()
+                } catch (error: IOException) {
+                    failed = true
+                    reportFailure("Could not save tile map or tile flags", error)
+                } catch (error: SecurityException) {
+                    failed = true
+                    reportFailure("Could not save tile map or tile flags", error)
                 }
             }
             if (!failed) {
@@ -495,6 +573,7 @@ class IdeController(private var project: ProjectRepository) {
         stopRequested = false
         scope.launch {
             var stagedSheet: java.nio.file.Path? = null
+            var stagedMap: java.nio.file.Path? = null
             try {
                 if (!saveSourceFiles(current.openSourceFiles)) {
                     _state.value = _state.value.copy(
@@ -504,13 +583,18 @@ class IdeController(private var project: ProjectRepository) {
                     return@launch
                 }
                 refreshSourceDirtyState()
-                if (!savePaletteForBuild()) return@launch
+                if (!saveEditorAssetsForBuild()) return@launch
                 stagedSheet = spriteSheetEditor?.let {
                     Files.createTempFile("fantasykonsole-compose-sheet-", ".png").also(it::exportTo)
                 }
-                val exitCode = compileAndRunGradle(stagedSheet)
+                stagedMap = tileMapEditor?.let {
+                    Files.createTempFile("fantasykonsole-compose-map-", ".txt").also(it::exportTo)
+                }
+                val exitCode = compileAndRunGradle(stagedSheet, stagedMap)
                 stagedSheet?.let(Files::deleteIfExists)
                 stagedSheet = null
+                stagedMap?.let(Files::deleteIfExists)
+                stagedMap = null
                 _state.value = _state.value.copy(
                     isBuilding = false,
                     status = when {
@@ -540,11 +624,21 @@ class IdeController(private var project: ProjectRepository) {
                         appendOutput("Could not remove temporary spritesheet: ${error.message}\n")
                     }
                 }
+                stagedMap?.let { path ->
+                    try {
+                        Files.deleteIfExists(path)
+                    } catch (error: IOException) {
+                        appendOutput("Could not remove temporary tile map: ${error.message}\n")
+                    }
+                }
             }
         }
     }
 
-    private fun compileAndRunGradle(stagedSheet: java.nio.file.Path?): Int {
+    private fun compileAndRunGradle(
+        stagedSheet: java.nio.file.Path?,
+        stagedMap: java.nio.file.Path?,
+    ): Int {
         val gradleArguments = buildList {
             add(runTask())
             add("--console=plain")
@@ -558,6 +652,7 @@ class IdeController(private var project: ProjectRepository) {
             .directory(project.root.toFile())
             .redirectErrorStream(true)
         stagedSheet?.let { builder.environment()["KONSOLE_SPRITESHEET"] = it.toString() }
+        stagedMap?.let { builder.environment()["KONSOLE_TILEMAP"] = it.toString() }
         configureGradleEnvironment(builder.environment())
         val launched = builder.start()
         process = launched
@@ -715,28 +810,35 @@ class IdeController(private var project: ProjectRepository) {
     }
 
     fun hasUnsavedSpritesheetChanges(): Boolean =
-        spriteSheetEditor?.state?.value?.hasUnsavedChanges == true
+        spriteSheetEditor?.state?.value?.hasUnsavedChanges == true ||
+            tileMapEditor?.state?.value?.hasUnsavedChanges == true
 
     /**
-     * Saves the spritesheet and palette for the close prompt. This is a
-     * suspend function so the window can close only after the files are
-     * actually written.
+     * Saves the spritesheet, palette, tile flags, and tile map for the close
+     * prompt. This is a suspend function so the window can close only after the
+     * files are actually written.
      */
     suspend fun saveSpritesheetBeforeClosing(): Boolean {
-        val editor = spriteSheetEditor ?: return true
-        if (!editor.state.value.hasUnsavedChanges) return true
+        val editor = spriteSheetEditor
+        val mapEditor = tileMapEditor
+        if (editor?.state?.value?.hasUnsavedChanges != true &&
+            mapEditor?.state?.value?.hasUnsavedChanges != true
+        ) {
+            return true
+        }
         return withContext(Dispatchers.IO) {
             try {
-                editor.saveAssets()
+                if (editor?.state?.value?.hasUnsavedChanges == true) editor.saveAssets()
+                if (mapEditor?.state?.value?.hasUnsavedChanges == true) mapEditor.save()
                 true
             } catch (error: IOException) {
-                reportFailure("Could not save spritesheet or palette", error)
+                reportFailure("Could not save spritesheet, palette, tile flags, or tile map", error)
                 false
             } catch (error: SecurityException) {
-                reportFailure("Could not save spritesheet or palette", error)
+                reportFailure("Could not save spritesheet, palette, tile flags, or tile map", error)
                 false
             } catch (error: IllegalStateException) {
-                reportFailure("Could not save spritesheet or palette", error)
+                reportFailure("Could not save spritesheet, palette, tile flags, or tile map", error)
                 false
             }
         }
@@ -800,41 +902,44 @@ class IdeController(private var project: ProjectRepository) {
         )
     }
 
-    private fun savePaletteForBuild(): Boolean {
+    private fun saveEditorAssetsForBuild(): Boolean {
         return try {
             spriteSheetEditor?.savePalette()
+            tileMapEditor?.saveFlags()
             true
         } catch (error: IOException) {
-            reportFailure("Could not save palette", error)
+            reportFailure("Could not save palette or tile flags", error)
             false
         } catch (error: SecurityException) {
-            reportFailure("Could not save palette", error)
+            reportFailure("Could not save palette or tile flags", error)
             false
         } catch (error: IllegalArgumentException) {
-            reportFailure("Could not save palette", error)
+            reportFailure("Could not save palette or tile flags", error)
             false
         }
     }
 
     /**
      * A release must contain the art the user is looking at, not only what was
-     * last written to disk. Compile & Run intentionally keeps the live sheet in
-     * a temporary file, but packaging writes both assets into the project.
+     * last written to disk. Compile & Run intentionally keeps the live sheet
+     * and map in temporary files, but packaging writes every asset into the
+     * project.
      */
     private fun saveAssetsForRelease(): Boolean {
-        val editor = spriteSheetEditor ?: return true
-        if (!editor.state.value.hasUnsavedChanges) return true
+        val editor = spriteSheetEditor
+        val mapEditor = tileMapEditor
         return try {
-            editor.saveAssets()
+            if (editor?.state?.value?.hasUnsavedChanges == true) editor.saveAssets()
+            if (mapEditor?.state?.value?.hasUnsavedChanges == true) mapEditor.save()
             true
         } catch (error: IOException) {
-            reportFailure("Could not save spritesheet or palette", error)
+            reportFailure("Could not save spritesheet, palette, tile flags, or tile map", error)
             false
         } catch (error: SecurityException) {
-            reportFailure("Could not save spritesheet or palette", error)
+            reportFailure("Could not save spritesheet, palette, tile flags, or tile map", error)
             false
         } catch (error: IllegalStateException) {
-            reportFailure("Could not save spritesheet or palette", error)
+            reportFailure("Could not save spritesheet, palette, tile flags, or tile map", error)
             false
         }
     }
@@ -844,6 +949,15 @@ class IdeController(private var project: ProjectRepository) {
             spritesheetError = error.message ?: error.javaClass.simpleName,
             status = "Could not load spritesheet",
             output = (_state.value.output + "Could not load spritesheet: ${error.message}\n")
+                .takeLast(MAX_OUTPUT_LENGTH),
+        )
+    }
+
+    private fun reportTileMapLoadFailure(error: Exception) {
+        _state.value = _state.value.copy(
+            tileMapError = error.message ?: error.javaClass.simpleName,
+            status = "Could not load tile map",
+            output = (_state.value.output + "Could not load tile map: ${error.message}\n")
                 .takeLast(MAX_OUTPUT_LENGTH),
         )
     }

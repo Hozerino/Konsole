@@ -3,11 +3,20 @@
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class GraphicsTest {
     init {
         TestColors.installPalette()
+    }
+
+    @Test
+    fun `screen dimensions expose framebuffer size through read only properties`() {
+        val graphics = Graphics(Framebuffer(96, 64))
+
+        assertEquals(96, graphics.screenWidth)
+        assertEquals(64, graphics.screenHeight)
     }
 
     @Test
@@ -87,8 +96,8 @@ class GraphicsTest {
 
         graphics.spr(sourceX = 1, sourceY = 0, x = 0, y = 0, width = 2, height = 1)
 
-        assertEquals(TestColors.GREEN, framebuffer.getPixel(0, 0))
-        assertEquals(TestColors.BLUE, framebuffer.getPixel(1, 0))
+        assertEquals(TestColors.CYAN, framebuffer.getPixel(0, 0))
+        assertEquals(TestColors.MAGENTA, framebuffer.getPixel(1, 0))
     }
 
     @Test
@@ -118,5 +127,109 @@ class GraphicsTest {
         }
 
         assertTrue(error.message.orEmpty().contains("Unknown palette color 'MISSING'"))
+    }
+
+    @Test
+    fun `map draws rows downward from the first cell top left`() {
+        val sheet = SpriteSheet(
+            width = 16,
+            height = 8,
+            pixels = IntArray(16 * 8) { index ->
+                if (index % 16 < 8) TestColors.RED else TestColors.GREEN
+            },
+        )
+        val map = TileMap(
+            width = 2,
+            height = 2,
+            tiles = intArrayOf(1, 0, 0, 1),
+        )
+        val framebuffer = Framebuffer(16, 16)
+        val graphics = Graphics(framebuffer, sheet, map)
+
+        graphics.map(x = 0, y = 0)
+
+        assertEquals(TestColors.GREEN, framebuffer.getPixel(0, 0))
+        assertEquals(TestColors.RED, framebuffer.getPixel(8, 0))
+        assertEquals(TestColors.RED, framebuffer.getPixel(0, 8))
+        assertEquals(TestColors.GREEN, framebuffer.getPixel(8, 8))
+    }
+
+    @Test
+    fun `map skips empty cells`() {
+        val sheet = SpriteSheet(8, 8, IntArray(64) { TestColors.RED })
+        val map = TileMap(2, 1, intArrayOf(-1, 0))
+        val framebuffer = Framebuffer(16, 8)
+        val graphics = Graphics(framebuffer, sheet, map)
+
+        graphics.map(x = 0, y = 0)
+
+        assertEquals(Colors.TRANSPARENT, framebuffer.getPixel(0, 0))
+        assertEquals(TestColors.RED, framebuffer.getPixel(8, 0))
+    }
+
+    @Test
+    fun `map rejects tile indices outside the sheet`() {
+        val sheet = SpriteSheet(8, 8, IntArray(64) { TestColors.RED })
+        val map = TileMap(1, 1, intArrayOf(2))
+        val graphics = Graphics(Framebuffer(8, 8), sheet, map)
+
+        assertFailsWith<IllegalArgumentException> {
+            graphics.map(0, 0)
+        }
+    }
+
+    @Test
+    fun `mget and mset read and write map cells`() {
+        val sheet = SpriteSheet(8, 8, IntArray(64) { TestColors.RED })
+        val map = TileMap(2, 2, IntArray(4) { -1 })
+        val graphics = Graphics(Framebuffer(8, 8), sheet, map)
+
+        graphics.mset(1, 1, 0)
+
+        assertEquals(0, graphics.mget(1, 1))
+        assertEquals(-1, graphics.mget(0, 0))
+        assertEquals(-1, graphics.mget(9, 9))
+    }
+
+    @Test
+    fun `fget and fset use named flags`() {
+        TileFlags.load("flags=SOLID,HAZARD\n")
+        try {
+            val sheet = SpriteSheet(8, 8, IntArray(64) { TestColors.RED })
+            val graphics = Graphics(Framebuffer(8, 8), sheet)
+
+            graphics.fset(0, "SOLID", true)
+
+            assertTrue(graphics.fget(0, "SOLID"))
+            assertTrue(graphics.getFlagTile(0, "SOLID"))
+            assertFalse(graphics.fget(-1, "SOLID"))
+            assertFailsWith<IllegalArgumentException> {
+                graphics.fget(0, "MISSING")
+            }
+        } finally {
+            TileFlags.reset()
+        }
+    }
+
+    @Test
+    fun `getFlagPixel resolves the map cell and its sprite tile`() {
+        TileFlags.load("flags=SOLID\n0=SOLID\n")
+        try {
+            val sheet = SpriteSheet(16, 8, IntArray(16 * 8) { TestColors.RED })
+            val map = TileMap(2, 2, intArrayOf(0, 1, 1, 0))
+            val graphics = Graphics(Framebuffer(16, 16), sheet, map)
+
+            assertTrue(graphics.getFlagPixel(0, 0, "SOLID"))
+            assertTrue(graphics.getFlagPixel(7, 7, "SOLID"))
+            assertTrue(graphics.getFlagPixel(8, 8, "SOLID"))
+            assertFalse(graphics.getFlagPixel(8, 0, "SOLID"))
+            assertFalse(graphics.getFlagPixel(0, 8, "SOLID"))
+            assertFalse(graphics.getFlagPixel(-1, -1, "SOLID"))
+            assertFailsWith<IllegalArgumentException> {
+                graphics.getFlagPixel(0, 0, "MISSING")
+            }
+        } finally {
+            TileFlags.reset()
+        }
     }
 }

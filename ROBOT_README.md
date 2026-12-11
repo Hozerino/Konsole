@@ -10,21 +10,24 @@ The project separates the game API, desktop runtime, and authoring tools:
 - **`core-api`** is the game base: a platform-independent Kotlin API and software
   framebuffer. Games implement `konsole.Game`; the runner injects `Graphics`
   and `Input` through the game constructor, and drawing goes through
-  `Graphics`. Sprite-sheet support, the project palette registry, and string
-  color aliases also live here. `konsole.Palette` loads `ALIAS=RRGGBBAA` entries
-  before a game starts and resolves aliases such as `"BACKGROUND"` for drawing
-  methods. `konsole.PaletteFormat` parses, writes, validates, and seeds palette
-  files. This module does not depend on LibGDX.
+  `Graphics`. Sprite-sheet support, tile maps, named tile flags, the project
+  palette registry, and string color aliases also live here. `konsole.Palette`
+  loads `ALIAS=RRGGBBAA` entries before a game starts and resolves aliases such
+  as `"BACKGROUND"` for drawing methods. `konsole.PaletteFormat` parses, writes,
+  validates, and seeds palette files. `konsole.TileMapFormat` and
+  `konsole.TileFlagsFormat` read and write the project map and flag registry.
+  This module does not depend on LibGDX.
 - **`konsole-runner`** (`modules/konsole-runner`) is the LibGDX desktop backend. It loads a game, its
-  sprite sheet, and its project palette, maps desktop keyboard input to the
-  console controls, advances the game loop, and displays the framebuffer in a
-  resizable window. The palette is loaded before the game class is created, so
-  `graphics.cls("BACKGROUND")` is valid from the first frame. It opens `.kcart`
-  files and compiled project folders, loading game classes and dependencies
-  in a child classloader while sharing the runner's core API.
+  sprite sheet, tile map, tile flags, and project palette, maps desktop keyboard
+  input to the console controls, advances the game loop, and displays the
+  framebuffer in a resizable window. The palette is loaded before the game class
+  is created, so `graphics.cls("BACKGROUND")` is valid from the first frame. It
+  opens `.kcart` files and compiled project folders, loading game classes and
+  dependencies in a child classloader while sharing the runner's core API.
 - **`compose-ide`** (`modules/compose-ide`) is the Compose for Desktop editor. It edits the starter
-  project's game source and pixel-art assets, provides a visual palette editor,
-  and creates Gradle projects that build with the bundled Gradle runtime.
+  project's game source, spritesheet, tile flags, and tile map, provides a visual
+  palette editor, and creates Gradle projects that build with the bundled Gradle
+  runtime.
 
 The starter game lives in
 `releases/template/src/main/kotlin/game/FakeGame.kt`, with its sprite sheet and
@@ -158,9 +161,9 @@ low-resolution pixel-art look crisp.
 ## Framebuffer
 
 `konsole.Framebuffer` is a width-by-height matrix backed by an `IntArray` of
-RGBA8888 pixels. Its origin is the bottom-left: `(0, 0)` is the lower-left
-pixel, and `y` increases upwards. Out-of-bounds pixel reads return transparent
-and writes are clipped.
+RGBA8888 pixels. Its origin is the top-left: `(0, 0)` is the upper-left pixel,
+`x` increases to the right, and `y` increases downwards. Out-of-bounds pixel
+reads return transparent and writes are clipped.
 
 Drawing primitives update the framebuffer. A monotonically increasing
 `revision` changes when its contents change; the LibGDX renderer compares this
@@ -254,8 +257,8 @@ The sample sheet is **512×512 pixels**, arranged as 4,096 **8×8** tiles
 top-to-bottom, matching the familiar fantasy-console sheet layout. `spr`
 addresses the source sheet in pixels from its top-left, and its width and
 height are pixel dimensions. `sprTile` addresses tiles by tile coordinates
-and uses tile counts for its optional width and height. Destination
-coordinates still use the framebuffer's bottom-left origin. Transparent
+and uses tile counts for its optional width and height. Source and destination
+coordinates use a top-left origin, with y increasing downwards. Transparent
 source pixels leave the destination unchanged; both calls support horizontal
 and vertical flips.
 
@@ -275,9 +278,99 @@ those entries in the spritesheet palette panel to use them from code; see
 **Colors and the project palette** for the alias rules, file format, runtime
 registry, and save behavior.
 
+## Tile maps and tile flags
+
+Maps and flags are project assets next to the spritesheet:
+
+```text
+releases/template/assets/game/tilemap.txt    # map cells, row-major
+releases/template/assets/game/tileflags.txt  # flag registry + per-tile flags
+```
+
+`tilemap.txt` is a small header followed by cells. Empty cells are `-1`; `0` is
+a real tile. The default map covers the screen three times in each direction,
+measured in 8×8 tiles. For a 64×64 screen that is 24×24 cells.
+
+```text
+version=1
+width=24
+height=24
+tile.width=8
+tile.height=8
+tiles:
+-1,-1,0,1,...
+```
+
+In memory, `TileMap` keeps its dimensions and a copied `IntArray` in row-major
+order: cell `(x, y)` is at `y * width + x`. Each value is a spritesheet tile
+index; `-1` means empty, while `0` is tile zero. The map stores no pixel data:
+`Graphics.map()` resolves each non-empty index against the separately loaded
+spritesheet, and `mget`/`mset` read and write the same cell array.
+
+Map size lives in `assets/game/konsole.properties` as `map.width` and
+`map.height`. Existing projects without those keys fall back to three times the
+screen size in tiles. The Map screen can edit the size; resizing keeps the
+overlapping top-left region and fills new cells with `-1`.
+
+Flags are user-defined names attached to whole spritesheet tiles. They are not
+limited to eight PICO-8 bits and can be created, renamed, and deleted in the Map
+screen's **Tile flags** panel, next to the tile picker. The Spritesheet screen is
+only responsible for pixels; the Map screen owns the logical tile setup.
+`tileflags.txt` declares the registry in display order and stores sparse tile
+assignments:
+
+```text
+version=1
+flags=SOLID,HAZARD,WATER
+0=SOLID
+13=SOLID,HAZARD
+```
+
+Create a flag with **New flag**; it is enabled on the tile currently selected in
+the Map screen's tile picker and can then be reused on other tiles. Renaming or
+deleting a flag does not edit game code. Saving in the Map screen writes the
+grid to `tilemap.txt` and flag definitions/assignments separately to
+`tileflags.txt`.
+**Compile & Run** writes the palette and flag files, stages the live map through
+a temporary file, and passes that file to Gradle.
+
+Runtime API:
+
+```kotlin
+graphics.map(0, 0) // draw the whole map at screen top-left
+val tile = graphics.mget(4, 6)
+graphics.mset(4, 6, 12)
+if (graphics.fget(12, "SOLID")) {
+    // 12 is the spritesheet tile index for one or more map cells
+}
+if (graphics.getFlagTile(12, "SOLID")) {
+    // same check, named explicitly for tile-based code
+}
+if (graphics.getFlagPixel(playerX, playerY, "SOLID")) {
+    // map pixel -> map cell -> sprite tile -> flag
+}
+graphics.fset(12, "SOLID", true)
+```
+
+`map(x, y)` treats `(x, y)` as the top-left of map row 0, exactly like the
+destination of `spr` and `sprTile`; later rows extend downward. Use
+`graphics.map(0, 0)` to place it at the screen's top-left. Screen coordinates
+use `(0, 0)` at the top-left, with x increasing right and y increasing down.
+`graphics.screenWidth` and `graphics.screenHeight` are read-only pixel
+dimensions; use them to find the screen bounds.
+
+`mget` and `mset` use map coordinates with `(0, 0)` at the top-left, matching
+the editor and `SpriteSheet` tile numbering. `mget` returns `-1` for empty or
+outside cells. `fget`, `getFlagTile`, and `fset` take a spritesheet tile index,
+not a map cell, because flags belong to the tile that every cell reuses.
+`getFlagPixel(x, y, flag)` takes map pixel coordinates instead: `(0, 0)` is the
+top-left pixel of map cell `(0, 0)`, and it resolves the cell with the map's
+tile size. Empty cells and out-of-map pixels return `false`. An unknown flag
+name fails with an error listing the flags defined by the project.
+
 ## Compose Desktop IDE
 
-The Compose Desktop IDE has responsive Code, Spritesheet, and API screens,
+The Compose Desktop IDE has responsive Code, Spritesheet, Map, and API screens,
 editable source, project saving, and a Gradle Compile & Run loop. Run it from
 the repository root with:
 
@@ -352,6 +445,19 @@ and each swatch reports how many pixels currently use that color. Colors read
 from a sheet are added to the palette immediately and can be named in place;
 **Save** or **Compile & Run** persists the names for the runtime.
 
+The Map screen edits the single project map. Pencil and eraser drag a line of
+cells, rectangle and fill tools cover larger areas, the mouse wheel zooms, and
+space or the middle button pans. The side panel chooses the paint tile from the
+spritesheet, including an **Empty** cell option, and edits `map.width` and
+`map.height`; resizing keeps the overlapping top-left cells and fills new cells
+with `-1`. Empty cells are stored as `-1`, while tile `0` is a normal tile.
+
+The same side panel owns tile flags. Selecting a tile in the picker shows its
+flags; flagged map cells display colored corner dots. **New flag** asks for a
+name and enables it on the selected tile, and every map cell using that tile
+shares the flag. **Edit** opens rename and delete actions plus a usage count.
+Renaming or deleting a flag never rewrites game code.
+
 The Code screen has tabs for open source and text files and a restricted project tree
 showing game sources, game assets, bundled libraries, and project configuration.
 Close a tab with its **X** button or middle-click it; unsaved tabs ask whether to
@@ -360,11 +466,14 @@ Use the tree's **+** action to create Kotlin files directly in the `game`
 package. Folder creation is not supported, keeping new source files in one
 package without requiring manual package management. Right-click other Kotlin
 files and source subfolders to rename or delete them; the required `FakeGame.kt`
-entry point and game source root are protected.
-Click `palette.txt` to inspect its contents in a read-only editor tab; change
-palette colors and aliases in the Spritesheet palette panel. Click
-`konsole.properties` to edit the configuration as text; save it with **Save** or
-before **Compile & Run**.
+entry point and game source root are protected. `.txt` files inside the game
+source tree open in read-only editor tabs; opening one leaves other documents'
+tabs intact.
+Click `palette.txt`, `tilemap.txt`, or `tileflags.txt` to inspect its contents
+in a read-only editor tab without leaving the Code screen. Change palette colors
+in the Spritesheet palette panel, flags in the Map screen's tile flags panel, and
+map cells on the Map screen. Click `konsole.properties` to edit the configuration
+as text; save it with **Save** or before **Compile & Run**.
 Drag the divider above **Build Output** to resize it and give the code or
 spritesheet workspace more room. The API reference groups entries under their
 parent types, such as **Game**, **Graphics**, **Input**, **Colors**, and
@@ -376,8 +485,8 @@ Use **Open in Explorer** to open the current project folder in the operating
 system's file manager. Choose a different project from the startup screen. The
 IDE accepts the Gradle project layout or the repository's source layout, and
 reports missing game source, spritesheet, engine library, or Gradle files as an
-invalid project. Closing the editor with unsaved spritesheet or palette changes
-asks whether to save them first.
+invalid project. Closing the editor with unsaved spritesheet, flag, or map
+changes asks whether to save them first.
 
 The `:compose-ide:run` task stages the Gradle starter project under
 `modules/compose-ide/build/bundled-project` and launches the IDE with that directory as
@@ -386,9 +495,9 @@ layout used by the portable release.
 
 The Compose spritesheet tab supports pencil, fill, line, circle, and rectangular
 selection tools; palette editing; wheel zoom; space or middle-button panning;
-and Ctrl+Z/Y, Ctrl+X/C/V, Delete, and Escape shortcuts. **Save** persists its
-PNG and palette, while **Compile & Run** stages the current in-memory sheet
-without requiring an asset save.
+and Ctrl+Z/Y, Ctrl+X/C/V, Delete, and Escape shortcuts. **Save** persists its PNG,
+palette, and flags, while **Compile & Run** stages the current in-memory sheet
+and map without requiring an asset save.
 Use **Ctrl+mouse wheel** anywhere in the IDE to scale the full interface from
 75% to 150%; plain wheel scrolling over the spritesheet continues to zoom its
 canvas.
@@ -396,7 +505,11 @@ canvas.
 **Compile & Run** runs `gradlew run` in the project folder. Gradle compiles the
 game and launches the runner with `--game-dir <project>`, loading compiled
 classes and resources from `build/` and assets from `assets/`; this does not
-create a temporary `.kcart`. The Gradle home
+create a temporary `.kcart`. The live spritesheet and map are staged through
+temporary files passed with `KONSOLE_SPRITESHEET` and `KONSOLE_TILEMAP`, which
+the template maps to the runner's `konsole.spritesheet` and `konsole.tilemap`
+system properties. Palette and flag files are written into the project first,
+because the game also loads them from `assets/game/`. The Gradle home
 ships beside the IDE in the portable release, so the default engine jars build
 without internet access; newly declared dependencies can download when a network
 is available and are cached in the IDE's `runtime/gradle` folder.
@@ -408,6 +521,11 @@ assets, and resolved user runtime dependencies, but no runner/core API copy:
 ```text
 <project>/build/distributions/<project>.kcart
 ```
+
+The map is packaged as the `game/tilemap.txt` resource (alongside
+`game/sprites.png` and `game/tileflags.txt`). The runner loads and parses this
+text when opening the cartridge; runtime edits to the in-memory `TileMap` are
+not written back into the `.kcart`.
 
 ### Cartridge format, persistence, and loading
 
@@ -498,9 +616,10 @@ Keep the bundled runtime a full JDK (with `bin/jpackage` and `jmods`);
 **Standalone** uses it to add a private Java runtime to exported games.
 On startup, choose an existing project or create one. New projects default to
 the `Projects` folder beside the launcher, and the location can be changed in
-the IDE. Creation sets the game resolution, spritesheet dimensions, and
-starting RGBA palette. A project contains `src/main/kotlin/game/FakeGame.kt`
-and its spritesheet, palette, and resolution configuration under `assets/game/`;
+the IDE. Creation sets the game resolution, spritesheet dimensions, starting
+RGBA palette, and default map size. A project contains
+`src/main/kotlin/game/FakeGame.kt` and its spritesheet, palette, tile map, tile
+flags, and resolution configuration under `assets/game/`;
 the engine and runner implementation is a binary fat JAR in `libs/`, and the
 Gradle build files and wrapper build the game. Existing project files are
 preserved when opened. Users do not need to install Java or Gradle. This

@@ -3,6 +3,7 @@ package ide.compose.domain
 enum class IdeScreen(val label: String) {
     CODE("Code"),
     SPRITESHEET("Spritesheet"),
+    TILEMAP("Map"),
     API("API"),
 }
 
@@ -29,6 +30,7 @@ data class IdeUiState(
     val sourcePath: String = "",
     val spritesheetPath: String = "",
     val spritesheetError: String? = null,
+    val tileMapError: String? = null,
     val status: String = "Loading project…",
     val output: String = "",
     val isBuilding: Boolean = false,
@@ -60,6 +62,8 @@ data class ProjectTreeNode(
 enum class ProjectAssetKind {
     SPRITESHEET,
     PALETTE,
+    TILEMAP,
+    TILEFLAGS,
     PROPERTIES,
 }
 
@@ -74,4 +78,12 @@ data class ProjectAsset(
 data class ProjectSettings(
     val screenWidth: Int = 64,
     val screenHeight: Int = 64,
-)
+    val mapWidth: Int = defaultMapTiles(screenWidth),
+    val mapHeight: Int = defaultMapTiles(screenHeight),
+) {
+    companion object {
+        /** The default map covers the screen three times per axis, rounded up to whole 8x8 tiles. */
+        fun defaultMapTiles(screenPixels: Int): Int =
+            ((screenPixels.coerceAtLeast(1) + 7) / 8) * 3
+    }
+}

@@ -1,0 +1,608 @@
+package ide.compose.application
+
+import konsole.TileFlagData
+import konsole.TileFlagsFormat
+import konsole.TileMap
+import konsole.TileMapFormat
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+enum class TileMapTool(val label: String) {
+    PENCIL("Pencil"),
+    RECT("Rect"),
+    FILL("Fill"),
+    ERASE("Eraser"),
+}
+
+data class TileMapRect(val left: Int, val top: Int, val width: Int, val height: Int)
+
+data class TileMapEditorState(
+    val width: Int,
+    val height: Int,
+    val tileWidth: Int = 8,
+    val tileHeight: Int = 8,
+    val tool: TileMapTool = TileMapTool.PENCIL,
+    val selectedTile: Int = 0,
+    val zoom: Int = 1,
+    val offsetX: Float = 0f,
+    val offsetY: Float = 0f,
+    val viewAdjusted: Boolean = false,
+    val hoverX: Int? = null,
+    val hoverY: Int? = null,
+    val preview: TileMapRect? = null,
+    val revision: Int = 0,
+    val flagNames: List<String> = emptyList(),
+    val tileFlags: Map<Int, Set<String>> = emptyMap(),
+    val flagsDirty: Boolean = false,
+    val flagRevision: Int = 0,
+    val isDirty: Boolean = false,
+    val status: String = "",
+) {
+    /** True when either the grid or the logical tile flags need saving. */
+    val hasUnsavedChanges: Boolean
+        get() = isDirty || flagsDirty
+}
+
+/**
+ * Owns the editable tile map and its tile-flag registry. The map is
+ * intentionally separate from the spritesheet editor: the spritesheet owns the
+ * pixels, while this model owns the grid and the named flags attached to each
+ * spritesheet tile.
+ */
+class TileMapEditorModel(
+    private val mapPath: Path,
+    defaultWidth: Int,
+    defaultHeight: Int,
+    tileWidth: Int = 8,
+    tileHeight: Int = 8,
+    private val tileFlagsPath: Path? = null,
+) {
+    private var flagsStatus = ""
+    private var map: TileMap = loadOrCreate(defaultWidth, defaultHeight, tileWidth, tileHeight)
+    private val initialFlags: TileFlagData = loadOrCreateFlags()
+    private val _state = MutableStateFlow(
+        TileMapEditorState(
+            width = map.width,
+            height = map.height,
+            tileWidth = map.tileWidth,
+            tileHeight = map.tileHeight,
+            flagNames = initialFlags.names,
+            tileFlags = initialFlags.tiles,
+            status = flagsStatus,
+        ),
+    )
+    val state: StateFlow<TileMapEditorState> = _state.asStateFlow()
+
+    private val undoHistory = ArrayDeque<IntArray>()
+    private val redoHistory = ArrayDeque<IntArray>()
+    private var strokeBefore: IntArray? = null
+    private var dragStart: Cell? = null
+    private var lastCell: Cell? = null
+    private var rectStart: Cell? = null
+
+    private data class Cell(val x: Int, val y: Int)
+
+    @Synchronized
+    fun selectTool(tool: TileMapTool) {
+        update { copy(tool = tool) }
+    }
+
+    @Synchronized
+    fun selectTile(tileIndex: Int) {
+        if (tileIndex < TileMap.EMPTY) return
+        update { copy(selectedTile = tileIndex) }
+    }
+
+    @Synchronized
+    fun showStatus(message: String) {
+        update { copy(status = message) }
+    }
+
+    /** Creates a project flag and immediately enables it on [tileIndex]. */
+    @Synchronized
+    fun createFlag(name: String, tileIndex: Int): Boolean {
+        if (tileFlagsPath == null) {
+            update { copy(status = "Tile flags are unavailable for this project") }
+            return false
+        }
+        if (tileIndex < 0) {
+            update { copy(status = "Select a spritesheet tile before creating a flag") }
+            return false
+        }
+        val trimmed = name.trim()
+        TileFlagsFormat.nameError(trimmed)?.let { error ->
+            update { copy(status = error) }
+            return false
+        }
+        val current = _state.value
+        if (trimmed in current.flagNames) {
+            update { copy(status = "Flag '$trimmed' already exists") }
+            return false
+        }
+        val tileFlags = current.tileFlags.toMutableMap()
+        tileFlags[tileIndex] = tileFlags[tileIndex].orEmpty() + trimmed
+        update {
+            copy(
+                flagNames = flagNames + trimmed,
+                tileFlags = tileFlags,
+                flagsDirty = true,
+                flagRevision = flagRevision + 1,
+                status = "Created '$trimmed' and enabled it on tile $tileIndex",
+            )
+        }
+        return true
+    }
+
+    /** Renames a flag everywhere. Game code is not rewritten. */
+    @Synchronized
+    fun renameFlag(oldName: String, newName: String): Boolean {
+        val current = _state.value
+        if (oldName !in current.flagNames) {
+            update { copy(status = "Flag '$oldName' does not exist") }
+            return false
+        }
+        val trimmed = newName.trim()
+        TileFlagsFormat.nameError(trimmed)?.let { error ->
+            update { copy(status = error) }
+            return false
+        }
+        if (trimmed != oldName && trimmed in current.flagNames) {
+            update { copy(status = "Flag '$trimmed' already exists") }
+            return false
+        }
+        val renamedTiles = current.tileFlags.mapValues { (_, flags) ->
+            if (oldName in flags) (flags - oldName) + trimmed else flags
+        }
+        update {
+            copy(
+                flagNames = flagNames.map { if (it == oldName) trimmed else it },
+                tileFlags = renamedTiles,
+                flagsDirty = true,
+                flagRevision = flagRevision + 1,
+                status = "Renamed '$oldName' to '$trimmed'",
+            )
+        }
+        return true
+    }
+
+    /** Deletes a flag from the registry and from every tile. */
+    @Synchronized
+    fun deleteFlag(name: String): Boolean {
+        val current = _state.value
+        if (name !in current.flagNames) {
+            update { copy(status = "Flag '$name' does not exist") }
+            return false
+        }
+        val updatedTiles = current.tileFlags.mapNotNull { (tile, flags) ->
+            val remaining = flags - name
+            if (remaining.isEmpty()) null else tile to remaining
+        }.toMap()
+        update {
+            copy(
+                flagNames = flagNames - name,
+                tileFlags = updatedTiles,
+                flagsDirty = true,
+                flagRevision = flagRevision + 1,
+                status = "Deleted '$name'",
+            )
+        }
+        return true
+    }
+
+    /** Enables or disables [name] on [tileIndex]. */
+    @Synchronized
+    fun toggleFlag(name: String, enabled: Boolean, tileIndex: Int) {
+        if (tileIndex < 0) {
+            update { copy(status = "Select a spritesheet tile before changing flags") }
+            return
+        }
+        val current = _state.value
+        if (name !in current.flagNames) {
+            update { copy(status = "Flag '$name' does not exist") }
+            return
+        }
+        val tileFlags = current.tileFlags.toMutableMap()
+        val flags = tileFlags[tileIndex].orEmpty().toMutableSet()
+        if (enabled) flags += name else flags -= name
+        if (flags.isEmpty()) tileFlags.remove(tileIndex) else tileFlags[tileIndex] = flags
+        update {
+            copy(
+                tileFlags = tileFlags,
+                flagsDirty = true,
+                flagRevision = flagRevision + 1,
+                status = "",
+            )
+        }
+    }
+
+    /** Number of tiles that currently use [name]. */
+    @Synchronized
+    fun flagUsage(name: String): Int = _state.value.tileFlags.values.count { name in it }
+
+    @Synchronized
+    fun tileAt(x: Int, y: Int): Int = map[x, y]
+
+    @Synchronized
+    fun fit(viewWidth: Float, viewHeight: Float) {
+        if (viewWidth <= 0f || viewHeight <= 0f) return
+        val current = _state.value
+        val zoom = minOf(
+            ((viewWidth - 24f) / current.width).toInt(),
+            ((viewHeight - 24f) / current.height).toInt(),
+        ).coerceIn(1, MAX_ZOOM)
+        update {
+            copy(
+                zoom = zoom,
+                offsetX = 0f,
+                offsetY = 0f,
+                viewAdjusted = false,
+                status = "",
+            )
+        }
+    }
+
+    @Synchronized
+    fun zoomAt(x: Float, y: Float, direction: Int, viewWidth: Float, viewHeight: Float) {
+        val current = _state.value
+        val nextZoom = (current.zoom + direction).coerceIn(1, MAX_ZOOM)
+        if (nextZoom == current.zoom) return
+        val left = (viewWidth - current.width * current.zoom) / 2f + current.offsetX
+        val top = (viewHeight - current.height * current.zoom) / 2f + current.offsetY
+        val cellX = (x - left) / current.zoom
+        val cellY = (y - top) / current.zoom
+        val centeredLeft = (viewWidth - current.width * nextZoom) / 2f
+        val centeredTop = (viewHeight - current.height * nextZoom) / 2f
+        update {
+            copy(
+                zoom = nextZoom,
+                offsetX = x - cellX * nextZoom - centeredLeft,
+                offsetY = y - cellY * nextZoom - centeredTop,
+                viewAdjusted = true,
+            )
+        }
+    }
+
+    @Synchronized
+    fun panBy(deltaX: Float, deltaY: Float) {
+        update {
+            copy(
+                offsetX = offsetX + deltaX,
+                offsetY = offsetY + deltaY,
+                viewAdjusted = true,
+            )
+        }
+    }
+
+    @Synchronized
+    fun hoverAt(x: Float?, y: Float?, viewWidth: Float, viewHeight: Float) {
+        val cell = if (x == null || y == null) null else cellAt(x, y, viewWidth, viewHeight)
+        update { copy(hoverX = cell?.x, hoverY = cell?.y) }
+    }
+
+    @Synchronized
+    fun beginStroke(x: Float, y: Float, viewWidth: Float, viewHeight: Float): Boolean {
+        val cell = cellAt(x, y, viewWidth, viewHeight) ?: return false
+        dragStart = cell
+        lastCell = cell
+        when (_state.value.tool) {
+            TileMapTool.PENCIL, TileMapTool.ERASE -> {
+                strokeBefore = map.tiles()
+                if (paint(cell, toolTile())) bumpChange()
+            }
+            TileMapTool.FILL -> floodFill(cell, _state.value.selectedTile)
+            TileMapTool.RECT -> {
+                rectStart = cell
+                updatePreview(cell)
+            }
+        }
+        return true
+    }
+
+    @Synchronized
+    fun dragTo(x: Float, y: Float, viewWidth: Float, viewHeight: Float) {
+        hoverAt(x, y, viewWidth, viewHeight)
+        val start = dragStart ?: return
+        val cell = cellAt(x, y, viewWidth, viewHeight)
+            ?: cellAtClamped(x, y, viewWidth, viewHeight)
+            ?: return
+        when (_state.value.tool) {
+            TileMapTool.PENCIL, TileMapTool.ERASE -> {
+                val previous = lastCell
+                if (previous != null && paintLine(previous, cell, toolTile())) bumpChange()
+                lastCell = cell
+            }
+            TileMapTool.RECT -> if (rectStart != null) updatePreview(cell)
+            TileMapTool.FILL -> Unit
+        }
+        if (start == cell && _state.value.tool == TileMapTool.RECT) updatePreview(start)
+    }
+
+    @Synchronized
+    fun endStroke() {
+        when (_state.value.tool) {
+            TileMapTool.PENCIL, TileMapTool.ERASE -> strokeBefore?.let(::recordHistory)
+            TileMapTool.RECT -> {
+                val rect = _state.value.preview
+                if (rect != null) {
+                    val before = map.tiles()
+                    fillRect(rect, _state.value.selectedTile)
+                    recordHistory(before)
+                }
+            }
+            TileMapTool.FILL -> Unit
+        }
+        strokeBefore = null
+        dragStart = null
+        lastCell = null
+        rectStart = null
+        update { copy(preview = null, revision = revision + 1) }
+    }
+
+    @Synchronized
+    fun canUndo(): Boolean = undoHistory.isNotEmpty()
+
+    @Synchronized
+    fun canRedo(): Boolean = redoHistory.isNotEmpty()
+
+    @Synchronized
+    fun undo() {
+        if (undoHistory.isEmpty()) return
+        redoHistory.addLast(map.tiles())
+        restore(undoHistory.removeLast())
+    }
+
+    @Synchronized
+    fun redo() {
+        if (redoHistory.isEmpty()) return
+        undoHistory.addLast(map.tiles())
+        while (undoHistory.size > MAX_HISTORY) undoHistory.removeFirst()
+        restore(redoHistory.removeLast())
+    }
+
+    @Synchronized
+    fun resize(width: Int, height: Int): Boolean {
+        require(width in 1..MAX_MAP_SIZE && height in 1..MAX_MAP_SIZE) {
+            "Map dimensions must be between 1 and $MAX_MAP_SIZE tiles."
+        }
+        if (width == map.width && height == map.height) return true
+        val resized = TileMap(
+            width,
+            height,
+            IntArray(width * height) { TileMap.EMPTY },
+            map.tileWidth,
+            map.tileHeight,
+        )
+        for (y in 0 until min(map.height, height)) {
+            for (x in 0 until min(map.width, width)) {
+                resized[x, y] = map[x, y]
+            }
+        }
+        map = resized
+        undoHistory.clear()
+        redoHistory.clear()
+        update {
+            copy(
+                width = width,
+                height = height,
+                isDirty = true,
+                revision = revision + 1,
+                status = "Resized map to ${width}x$height tiles",
+            )
+        }
+        return true
+    }
+
+    @Synchronized
+    fun save() {
+        writeMap(mapPath)
+        writeFlags(_state.value.flagNames, _state.value.tileFlags)
+        update { copy(isDirty = false, flagsDirty = false, status = "Saved tile map and tile flags") }
+    }
+
+    /** Writes only the tile-flag registry, used before Compile & Run. */
+    @Synchronized
+    fun saveFlags() {
+        val current = _state.value
+        writeFlags(current.flagNames, current.tileFlags)
+        update { copy(flagsDirty = false) }
+    }
+
+    /** Exports the grid to [path] for live Compile & Run staging. */
+    @Synchronized
+    fun exportTo(path: Path) {
+        writeMap(path)
+    }
+
+    private fun writeMap(path: Path, map: TileMap = this.map) {
+        Files.createDirectories(path.parent)
+        Files.writeString(path, TileMapFormat.format(map))
+    }
+
+    private fun writeFlags(names: List<String>, tiles: Map<Int, Set<String>>) {
+        val path = tileFlagsPath ?: return
+        Files.createDirectories(path.parent)
+        Files.writeString(path, TileFlagsFormat.format(TileFlagData(names, tiles)))
+    }
+
+    private fun loadOrCreateFlags(): TileFlagData {
+        val path = tileFlagsPath ?: return TileFlagData(emptyList())
+        val exists = Files.isRegularFile(path)
+        val data = try {
+            if (exists) TileFlagsFormat.parse(Files.readString(path)) else TileFlagData(emptyList())
+        } catch (error: IllegalArgumentException) {
+            flagsStatus = "Could not read tile flags: ${error.message}"
+            TileFlagData(emptyList())
+        }
+        if (!exists) writeFlags(data.names, data.tiles)
+        return data
+    }
+
+    private fun loadOrCreate(
+        defaultWidth: Int,
+        defaultHeight: Int,
+        tileWidth: Int,
+        tileHeight: Int,
+    ): TileMap {
+        if (Files.isRegularFile(mapPath)) {
+            return TileMapFormat.parse(Files.readString(mapPath))
+        }
+        val width = defaultWidth.coerceIn(1, MAX_MAP_SIZE)
+        val height = defaultHeight.coerceIn(1, MAX_MAP_SIZE)
+        val created = TileMap(
+            width,
+            height,
+            IntArray(width * height) { TileMap.EMPTY },
+            tileWidth,
+            tileHeight,
+        )
+        writeMap(mapPath, created)
+        return created
+    }
+
+    private fun paint(cell: Cell, tile: Int): Boolean {
+        if (map[cell.x, cell.y] == tile) return false
+        map[cell.x, cell.y] = tile
+        return true
+    }
+
+    private fun paintLine(from: Cell, to: Cell, tile: Int): Boolean {
+        var changed = false
+        linePoints(from, to).forEach { cell ->
+            if (paint(cell, tile)) changed = true
+        }
+        return changed
+    }
+
+    private fun floodFill(start: Cell, tile: Int) {
+        val target = map[start.x, start.y]
+        if (target == tile) return
+        val before = map.tiles()
+        val queue = ArrayDeque<Cell>()
+        queue.addLast(start)
+        while (queue.isNotEmpty()) {
+            val cell = queue.removeFirst()
+            if (map[cell.x, cell.y] != target) continue
+            map[cell.x, cell.y] = tile
+            if (cell.x > 0) queue.addLast(Cell(cell.x - 1, cell.y))
+            if (cell.x < map.width - 1) queue.addLast(Cell(cell.x + 1, cell.y))
+            if (cell.y > 0) queue.addLast(Cell(cell.x, cell.y - 1))
+            if (cell.y < map.height - 1) queue.addLast(Cell(cell.x, cell.y + 1))
+        }
+        if (recordHistory(before)) bumpChange()
+    }
+
+    private fun fillRect(rect: TileMapRect, tile: Int) {
+        for (y in rect.top until rect.top + rect.height) {
+            for (x in rect.left until rect.left + rect.width) {
+                paint(Cell(x, y), tile)
+            }
+        }
+    }
+
+    private fun updatePreview(end: Cell) {
+        val start = rectStart ?: return
+        val left = min(start.x, end.x)
+        val top = min(start.y, end.y)
+        val width = abs(start.x - end.x) + 1
+        val height = abs(start.y - end.y) + 1
+        update {
+            copy(
+                preview = TileMapRect(left, top, width, height),
+                revision = revision + 1,
+            )
+        }
+    }
+
+    private fun recordHistory(before: IntArray): Boolean {
+        if (before.contentEquals(map.tiles())) return false
+        undoHistory.addLast(before)
+        while (undoHistory.size > MAX_HISTORY) undoHistory.removeFirst()
+        redoHistory.clear()
+        return true
+    }
+
+    private fun restore(snapshot: IntArray) {
+        map = TileMap(
+            map.width,
+            map.height,
+            snapshot,
+            map.tileWidth,
+            map.tileHeight,
+        )
+        _state.value = _state.value.copy(
+            isDirty = true,
+            revision = _state.value.revision + 1,
+        )
+    }
+
+    private fun toolTile(): Int =
+        if (_state.value.tool == TileMapTool.ERASE) TileMap.EMPTY else _state.value.selectedTile
+
+    private fun bumpChange() {
+        update { copy(isDirty = true, revision = revision + 1) }
+    }
+
+    private fun cellAt(x: Float, y: Float, viewWidth: Float, viewHeight: Float): Cell? {
+        val current = _state.value
+        val left = (viewWidth - current.width * current.zoom) / 2f + current.offsetX
+        val top = (viewHeight - current.height * current.zoom) / 2f + current.offsetY
+        val cellX = ((x - left) / current.zoom).toInt()
+        val cellY = ((y - top) / current.zoom).toInt()
+        return if (cellX in 0 until current.width && cellY in 0 until current.height) {
+            Cell(cellX, cellY)
+        } else {
+            null
+        }
+    }
+
+    private fun cellAtClamped(x: Float, y: Float, viewWidth: Float, viewHeight: Float): Cell? {
+        val current = _state.value
+        val left = (viewWidth - current.width * current.zoom) / 2f + current.offsetX
+        val top = (viewHeight - current.height * current.zoom) / 2f + current.offsetY
+        return Cell(
+            ((x - left) / current.zoom).toInt().coerceIn(0, current.width - 1),
+            ((y - top) / current.zoom).toInt().coerceIn(0, current.height - 1),
+        )
+    }
+
+    private fun linePoints(from: Cell, to: Cell): List<Cell> {
+        val points = ArrayList<Cell>()
+        var x = from.x
+        var y = from.y
+        val dx = abs(to.x - from.x)
+        val sx = if (from.x < to.x) 1 else -1
+        val dy = -abs(to.y - from.y)
+        val sy = if (from.y < to.y) 1 else -1
+        var error = dx + dy
+        while (true) {
+            points.add(Cell(x, y))
+            if (x == to.x && y == to.y) break
+            val doubled = 2 * error
+            if (doubled >= dy) {
+                error += dy
+                x += sx
+            }
+            if (doubled <= dx) {
+                error += dx
+                y += sy
+            }
+        }
+        return points
+    }
+
+    private inline fun update(transform: TileMapEditorState.() -> TileMapEditorState) {
+        _state.value = _state.value.transform()
+    }
+
+    private companion object {
+        const val MAX_ZOOM = 64
+        const val MAX_MAP_SIZE = 4096
+        const val MAX_HISTORY = 20
+    }
+}
