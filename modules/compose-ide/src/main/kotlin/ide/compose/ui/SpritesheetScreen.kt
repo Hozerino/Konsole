@@ -194,7 +194,7 @@ private fun EditorTools(
 }
 
 @Composable
-private fun SpriteToolIcon(tool: SpriteTool, color: Color) {
+internal fun SpriteToolIcon(tool: SpriteTool, color: Color) {
     Canvas(Modifier.size(16.dp)) {
         val stroke = 1.8.dp.toPx()
         val start = Offset(size.width * 0.22f, size.height * 0.78f)

@@ -55,7 +55,7 @@ class TileMapEditorModelTest {
     }
 
     @Test
-    fun undoRedoAndEraserChangeCells() {
+    fun undoRedoAndEmptyTileChangeCells() {
         val root = Files.createTempDirectory("compose-tilemap-undo")
         try {
             val editor = TileMapEditorModel(root.resolve("tilemap.txt"), 4, 4)
@@ -71,9 +71,53 @@ class TileMapEditorModelTest {
             editor.redo()
             assertEquals(2, editor.tileAt(0, 0))
 
-            editor.selectTool(TileMapTool.ERASE)
+            editor.selectTile(konsole.TileMap.EMPTY)
             editor.beginStroke(xPoint(editor, 0), yPoint(editor, 0), VIEW, VIEW)
             editor.endStroke()
+            assertEquals(-1, editor.tileAt(0, 0))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun selectedTileRangePaintsAsABrush() {
+        val root = Files.createTempDirectory("compose-tilemap-brush")
+        try {
+            val editor = TileMapEditorModel(root.resolve("tilemap.txt"), 4, 4)
+            editor.selectTileRange(left = 1, top = 1, width = 2, height = 2, sheetColumns = 4)
+            editor.fit(VIEW, VIEW)
+            editor.beginStroke(xPoint(editor, 0), yPoint(editor, 0), VIEW, VIEW)
+            editor.endStroke()
+
+            assertEquals(5, editor.tileAt(0, 0))
+            assertEquals(6, editor.tileAt(1, 0))
+            assertEquals(9, editor.tileAt(0, 1))
+            assertEquals(10, editor.tileAt(1, 1))
+            assertEquals(2, editor.state.value.selectedTileWidth)
+            assertEquals(2, editor.state.value.selectedTileHeight)
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun selectToolAndDeleteClearsSelectedCells() {
+        val root = Files.createTempDirectory("compose-tilemap-selection")
+        try {
+            val editor = TileMapEditorModel(root.resolve("tilemap.txt"), 4, 4)
+            editor.selectTile(2)
+            editor.fit(VIEW, VIEW)
+            editor.beginStroke(xPoint(editor, 1), yPoint(editor, 1), VIEW, VIEW)
+            editor.endStroke()
+            editor.selectTool(TileMapTool.SELECT)
+            editor.beginStroke(xPoint(editor, 1), yPoint(editor, 1), VIEW, VIEW)
+            editor.dragTo(xPoint(editor, 2), yPoint(editor, 2), VIEW, VIEW)
+            editor.endStroke()
+            editor.deleteSelection()
+
+            assertEquals(-1, editor.tileAt(1, 1))
+            assertEquals(-1, editor.tileAt(2, 2))
             assertEquals(-1, editor.tileAt(0, 0))
         } finally {
             root.toFile().deleteRecursively()

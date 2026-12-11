@@ -15,12 +15,14 @@ import kotlinx.coroutines.flow.asStateFlow
 
 enum class TileMapTool(val label: String) {
     PENCIL("Pencil"),
-    RECT("Rect"),
     FILL("Fill"),
-    ERASE("Eraser"),
+    LINE("Line"),
+    CIRCLE("Circle"),
+    SELECT("Select"),
 }
 
 data class TileMapRect(val left: Int, val top: Int, val width: Int, val height: Int)
+data class TileMapCell(val x: Int, val y: Int)
 
 data class TileMapEditorState(
     val width: Int,
@@ -29,13 +31,17 @@ data class TileMapEditorState(
     val tileHeight: Int = 8,
     val tool: TileMapTool = TileMapTool.PENCIL,
     val selectedTile: Int = 0,
+    val selectedTiles: List<Int> = listOf(0),
+    val selectedTileWidth: Int = 1,
+    val selectedTileHeight: Int = 1,
     val zoom: Int = 1,
     val offsetX: Float = 0f,
     val offsetY: Float = 0f,
     val viewAdjusted: Boolean = false,
     val hoverX: Int? = null,
     val hoverY: Int? = null,
-    val preview: TileMapRect? = null,
+    val preview: List<TileMapCell> = emptyList(),
+    val selection: TileMapRect? = null,
     val revision: Int = 0,
     val flagNames: List<String> = emptyList(),
     val tileFlags: Map<Int, Set<String>> = emptyMap(),
@@ -84,19 +90,51 @@ class TileMapEditorModel(
     private var strokeBefore: IntArray? = null
     private var dragStart: Cell? = null
     private var lastCell: Cell? = null
-    private var rectStart: Cell? = null
 
     private data class Cell(val x: Int, val y: Int)
 
     @Synchronized
     fun selectTool(tool: TileMapTool) {
-        update { copy(tool = tool) }
+        update { copy(tool = tool, selection = if (this.tool == tool) selection else null) }
     }
 
     @Synchronized
     fun selectTile(tileIndex: Int) {
         if (tileIndex < TileMap.EMPTY) return
-        update { copy(selectedTile = tileIndex) }
+        update {
+            copy(
+                selectedTile = tileIndex,
+                selectedTiles = listOf(tileIndex),
+                selectedTileWidth = 1,
+                selectedTileHeight = 1,
+            )
+        }
+    }
+
+    @Synchronized
+    fun selectTileRange(
+        left: Int,
+        top: Int,
+        width: Int,
+        height: Int,
+        sheetColumns: Int,
+    ) {
+        require(left >= 0 && top >= 0 && width > 0 && height > 0 && sheetColumns > 0) {
+            "Tile selection must have positive dimensions and non-negative coordinates."
+        }
+        val selected = buildList {
+            for (y in top until top + height) {
+                for (x in left until left + width) add(y * sheetColumns + x)
+            }
+        }
+        update {
+            copy(
+                selectedTile = selected.first(),
+                selectedTiles = selected,
+                selectedTileWidth = width,
+                selectedTileHeight = height,
+            )
+        }
     }
 
     @Synchronized
@@ -291,15 +329,13 @@ class TileMapEditorModel(
         dragStart = cell
         lastCell = cell
         when (_state.value.tool) {
-            TileMapTool.PENCIL, TileMapTool.ERASE -> {
+            TileMapTool.PENCIL -> {
                 strokeBefore = map.tiles()
-                if (paint(cell, toolTile())) bumpChange()
+                if (paintBrush(cell)) bumpChange()
             }
-            TileMapTool.FILL -> floodFill(cell, _state.value.selectedTile)
-            TileMapTool.RECT -> {
-                rectStart = cell
-                updatePreview(cell)
-            }
+            TileMapTool.FILL -> floodFill(cell)
+            TileMapTool.LINE, TileMapTool.CIRCLE -> updatePreview(cell)
+            TileMapTool.SELECT -> updateSelection(cell)
         }
         return true
     }
@@ -312,36 +348,48 @@ class TileMapEditorModel(
             ?: cellAtClamped(x, y, viewWidth, viewHeight)
             ?: return
         when (_state.value.tool) {
-            TileMapTool.PENCIL, TileMapTool.ERASE -> {
+            TileMapTool.PENCIL -> {
                 val previous = lastCell
-                if (previous != null && paintLine(previous, cell, toolTile())) bumpChange()
+                if (previous != null && paintBrushLine(previous, cell)) bumpChange()
                 lastCell = cell
             }
-            TileMapTool.RECT -> if (rectStart != null) updatePreview(cell)
+            TileMapTool.LINE, TileMapTool.CIRCLE -> updatePreview(cell)
+            TileMapTool.SELECT -> updateSelection(cell)
             TileMapTool.FILL -> Unit
         }
-        if (start == cell && _state.value.tool == TileMapTool.RECT) updatePreview(start)
+        if (start == cell && _state.value.tool == TileMapTool.SELECT) updateSelection(start)
     }
 
     @Synchronized
     fun endStroke() {
         when (_state.value.tool) {
-            TileMapTool.PENCIL, TileMapTool.ERASE -> strokeBefore?.let(::recordHistory)
-            TileMapTool.RECT -> {
-                val rect = _state.value.preview
-                if (rect != null) {
-                    val before = map.tiles()
-                    fillRect(rect, _state.value.selectedTile)
-                    recordHistory(before)
+            TileMapTool.PENCIL -> strokeBefore?.let(::recordHistory)
+            TileMapTool.LINE, TileMapTool.CIRCLE -> {
+                val before = map.tiles()
+                val start = dragStart
+                if (start != null) {
+                    _state.value.preview.forEach { cell -> paintBrush(Cell(cell.x, cell.y)) }
+                    if (recordHistory(before)) bumpChange()
                 }
             }
-            TileMapTool.FILL -> Unit
+            TileMapTool.FILL, TileMapTool.SELECT -> Unit
         }
         strokeBefore = null
         dragStart = null
         lastCell = null
-        rectStart = null
-        update { copy(preview = null, revision = revision + 1) }
+        update { copy(preview = emptyList(), revision = revision + 1) }
+    }
+
+    @Synchronized
+    fun deleteSelection() {
+        val selection = _state.value.selection ?: return
+        val before = map.tiles()
+        for (y in selection.top until selection.top + selection.height) {
+            for (x in selection.left until selection.left + selection.width) {
+                paint(Cell(x, y), TileMap.EMPTY)
+            }
+        }
+        if (recordHistory(before)) bumpChange()
     }
 
     @Synchronized
@@ -471,49 +519,83 @@ class TileMapEditorModel(
         return true
     }
 
-    private fun paintLine(from: Cell, to: Cell, tile: Int): Boolean {
+    private fun paintBrushLine(from: Cell, to: Cell): Boolean {
         var changed = false
         linePoints(from, to).forEach { cell ->
-            if (paint(cell, tile)) changed = true
+            if (paintBrush(cell)) changed = true
         }
         return changed
     }
 
-    private fun floodFill(start: Cell, tile: Int) {
+    private fun paintBrush(origin: Cell): Boolean {
+        var changed = false
+        val selected = _state.value
+        for (y in 0 until selected.selectedTileHeight) {
+            for (x in 0 until selected.selectedTileWidth) {
+                val target = Cell(origin.x + x, origin.y + y)
+                if (target.x !in 0 until map.width || target.y !in 0 until map.height) continue
+                if (paint(
+                        target,
+                        selected.selectedTiles[y * selected.selectedTileWidth + x],
+                    )
+                ) {
+                    changed = true
+                }
+            }
+        }
+        return changed
+    }
+
+    private fun floodFill(start: Cell) {
         val target = map[start.x, start.y]
-        if (target == tile) return
         val before = map.tiles()
+        val fillCells = ArrayList<Cell>()
+        val visited = BooleanArray(map.width * map.height)
         val queue = ArrayDeque<Cell>()
         queue.addLast(start)
         while (queue.isNotEmpty()) {
             val cell = queue.removeFirst()
-            if (map[cell.x, cell.y] != target) continue
-            map[cell.x, cell.y] = tile
+            val index = cell.y * map.width + cell.x
+            if (visited[index] || map[cell.x, cell.y] != target) continue
+            visited[index] = true
+            fillCells += cell
             if (cell.x > 0) queue.addLast(Cell(cell.x - 1, cell.y))
             if (cell.x < map.width - 1) queue.addLast(Cell(cell.x + 1, cell.y))
             if (cell.y > 0) queue.addLast(Cell(cell.x, cell.y - 1))
             if (cell.y < map.height - 1) queue.addLast(Cell(cell.x, cell.y + 1))
         }
+        fillCells.forEach(::paintBrush)
         if (recordHistory(before)) bumpChange()
     }
 
-    private fun fillRect(rect: TileMapRect, tile: Int) {
-        for (y in rect.top until rect.top + rect.height) {
-            for (x in rect.left until rect.left + rect.width) {
-                paint(Cell(x, y), tile)
-            }
+    private fun updatePreview(end: Cell) {
+        val start = dragStart ?: return
+        val points = when (_state.value.tool) {
+            TileMapTool.LINE -> linePoints(start, end)
+            TileMapTool.CIRCLE -> circlePoints(
+                start,
+                abs(start.x - end.x).coerceAtLeast(abs(start.y - end.y)),
+            )
+            else -> emptyList()
         }
+        val visible = points
+            .filter { it.x in 0 until map.width && it.y in 0 until map.height }
+            .map { TileMapCell(it.x, it.y) }
+        update { copy(preview = visible, revision = revision + 1) }
     }
 
-    private fun updatePreview(end: Cell) {
-        val start = rectStart ?: return
+    private fun updateSelection(end: Cell) {
+        val start = dragStart ?: return
         val left = min(start.x, end.x)
         val top = min(start.y, end.y)
-        val width = abs(start.x - end.x) + 1
-        val height = abs(start.y - end.y) + 1
         update {
             copy(
-                preview = TileMapRect(left, top, width, height),
+                selection = TileMapRect(
+                    left,
+                    top,
+                    abs(start.x - end.x) + 1,
+                    abs(start.y - end.y) + 1,
+                ),
                 revision = revision + 1,
             )
         }
@@ -540,9 +622,6 @@ class TileMapEditorModel(
             revision = _state.value.revision + 1,
         )
     }
-
-    private fun toolTile(): Int =
-        if (_state.value.tool == TileMapTool.ERASE) TileMap.EMPTY else _state.value.selectedTile
 
     private fun bumpChange() {
         update { copy(isDirty = true, revision = revision + 1) }
@@ -594,6 +673,31 @@ class TileMapEditorModel(
             }
         }
         return points
+    }
+
+    private fun circlePoints(center: Cell, radius: Int): List<Cell> {
+        if (radius == 0) return listOf(center)
+        val points = linkedSetOf<Cell>()
+        var x = radius
+        var y = 0
+        var error = 0
+        while (x >= y) {
+            points += Cell(center.x + x, center.y + y)
+            points += Cell(center.x + y, center.y + x)
+            points += Cell(center.x - y, center.y + x)
+            points += Cell(center.x - x, center.y + y)
+            points += Cell(center.x - x, center.y - y)
+            points += Cell(center.x - y, center.y - x)
+            points += Cell(center.x + y, center.y - x)
+            points += Cell(center.x + x, center.y - y)
+            y++
+            if (error <= 0) error += 2 * y + 1
+            if (error > 0) {
+                x--
+                error -= 2 * x + 1
+            }
+        }
+        return points.toList()
     }
 
     private inline fun update(transform: TileMapEditorState.() -> TileMapEditorState) {

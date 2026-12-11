@@ -6,6 +6,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -60,8 +64,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import ide.compose.application.SpriteEditorState
 import ide.compose.application.SpriteSheetEditorModel
+import ide.compose.application.SpriteTool
 import ide.compose.application.TileMapEditorModel
 import ide.compose.application.TileMapEditorState
 import ide.compose.application.TileMapTool
@@ -159,21 +167,43 @@ private fun MapTools(
     Row(
         modifier.background(StudioTheme.Panel)
             .border(1.dp, StudioTheme.Border)
+            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 6.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TileMapTool.entries.forEach { tool ->
-            StudioButton(
-                tool.label,
-                onClick = { editor.selectTool(tool) },
-                compact = true,
-                variant = if (state.tool == tool) {
-                    StudioButtonVariant.Primary
-                } else {
-                    StudioButtonVariant.Secondary
-                },
-            )
+            val spriteTool = when (tool) {
+                TileMapTool.PENCIL -> SpriteTool.PENCIL
+                TileMapTool.FILL -> SpriteTool.FILL
+                TileMapTool.LINE -> SpriteTool.LINE
+                TileMapTool.CIRCLE -> SpriteTool.CIRCLE
+                TileMapTool.SELECT -> SpriteTool.SELECT
+            }
+            val interaction = remember(tool) { MutableInteractionSource() }
+            val hovered by interaction.collectIsHoveredAsState()
+            Box(Modifier.hoverable(interaction)) {
+                StudioIconButton(
+                    onClick = { editor.selectTool(tool) },
+                    selected = state.tool == tool,
+                    size = 30.dp,
+                ) { color -> SpriteToolIcon(spriteTool, color) }
+                if (hovered) {
+                    Popup(
+                        alignment = Alignment.TopCenter,
+                        offset = with(LocalDensity.current) { IntOffset(0, 32.dp.roundToPx()) },
+                        properties = PopupProperties(focusable = false),
+                    ) {
+                        Box(
+                            Modifier.background(StudioTheme.PanelRaised)
+                                .border(1.dp, StudioTheme.BorderStrong)
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                        ) {
+                            Text(tool.label, color = StudioTheme.TextBright, fontSize = 10.sp)
+                        }
+                    }
+                }
+            }
         }
         Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(16.dp).background(StudioTheme.Border))
         StudioButton("Undo", onClick = editor::undo, enabled = editor.canUndo(), compact = true)
@@ -198,7 +228,11 @@ private fun MapTools(
         )
         Box(Modifier.weight(1f))
         Text(
-            if (state.selectedTile == TileMap.EMPTY) "EMPTY CELL" else "PAINT TILE ${state.selectedTile}",
+            if (state.selectedTile == TileMap.EMPTY) {
+                "EMPTY CELL"
+            } else {
+                "TILE ${state.selectedTile} · BRUSH ${state.selectedTileWidth}×${state.selectedTileHeight}"
+            },
             color = StudioTheme.Accent,
             fontFamily = FontFamily.Monospace,
             fontSize = 9.sp,
@@ -264,6 +298,11 @@ private fun MapCanvas(
                         Key.Y -> { editor.redo(); true }
                         else -> false
                     }
+                } else if (event.type == KeyEventType.KeyDown &&
+                    (event.key == Key.Delete || event.key == Key.Backspace)
+                ) {
+                    editor.deleteSelection()
+                    true
                 } else {
                     false
                 }
@@ -413,17 +452,25 @@ private fun MapCanvas(
             }
         }
 
-        state.preview?.let { rect ->
+        state.preview.forEach { cell ->
             drawRect(
-                StudioTheme.Accent.copy(alpha = 0.22f),
-                Offset(left + rect.left * zoom, top + rect.top * zoom),
-                Size(rect.width * zoom, rect.height * zoom),
+                StudioTheme.Accent.copy(alpha = 0.32f),
+                Offset(left + cell.x * zoom, top + cell.y * zoom),
+                Size(zoom, zoom),
+            )
+        }
+
+        state.selection?.let { selection ->
+            drawRect(
+                StudioTheme.Accent.copy(alpha = 0.18f),
+                Offset(left + selection.left * zoom, top + selection.top * zoom),
+                Size(selection.width * zoom, selection.height * zoom),
             )
             drawRect(
                 StudioTheme.Accent,
-                Offset(left + rect.left * zoom, top + rect.top * zoom),
-                Size(rect.width * zoom, rect.height * zoom),
-                style = Stroke(width = 1.5.dp.toPx()),
+                Offset(left + selection.left * zoom, top + selection.top * zoom),
+                Size(selection.width * zoom, selection.height * zoom),
+                style = Stroke(width = max(1f, 1.5.dp.toPx())),
             )
         }
 
@@ -515,7 +562,11 @@ private fun TileMapSidePanel(
                     spriteEditor = spriteEditor,
                     spriteState = spriteState,
                     selectedTile = state.selectedTile,
-                    onSelect = { editor.selectTile(it) },
+                    selectedTileWidth = state.selectedTileWidth,
+                    selectedTileHeight = state.selectedTileHeight,
+                    onSelectRange = { left, top, width, height ->
+                        editor.selectTileRange(left, top, width, height, spriteEditor.tileColumns)
+                    },
                 )
                 Row(
                     Modifier.fillMaxWidth(),
@@ -567,7 +618,7 @@ private fun TileMapSidePanel(
                 lineHeight = 13.sp,
             )
             Text(
-                "Left drag: paint\nMiddle/Space drag: pan\nWheel: zoom\nCtrl+Z/Y: undo/redo",
+                "Left drag: paint/select\nMiddle/Space drag: pan\nWheel: zoom\nCtrl+Z/Y: undo/redo\nDelete: clear selection",
                 color = StudioTheme.TextFaint,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 8.sp,
@@ -600,7 +651,9 @@ private fun TilePicker(
     spriteEditor: SpriteSheetEditorModel,
     spriteState: SpriteEditorState,
     selectedTile: Int,
-    onSelect: (Int) -> Unit,
+    selectedTileWidth: Int,
+    selectedTileHeight: Int,
+    onSelectRange: (Int, Int, Int, Int) -> Unit,
 ) {
     val bitmap = remember(spriteEditor, spriteState.pixelRevision) { spriteEditor.imageBitmap() }
     val columns = spriteEditor.tileColumns
@@ -610,21 +663,35 @@ private fun TilePicker(
             .background(StudioTheme.Window)
             .border(1.dp, StudioTheme.Border)
             .pointerInput(spriteEditor, spriteState.pixelRevision) {
-                awaitPointerEventScope {
+                awaitEachGesture {
+                    var event = awaitPointerEvent()
+                    if (event.type != PointerEventType.Press) return@awaitEachGesture
+                    val first = event.changes.firstOrNull() ?: return@awaitEachGesture
+                    val anchorX = (first.position.x / size.width * spriteEditor.width).toInt() / 8
+                    val anchorY = (first.position.y / size.height * spriteEditor.height).toInt() / 8
+                    if (anchorX !in 0 until spriteEditor.tileColumns ||
+                        anchorY !in 0 until spriteEditor.tileRows
+                    ) return@awaitEachGesture
+                    var change = first
                     while (true) {
-                        val event = awaitPointerEvent()
-                        if (event.type != PointerEventType.Press) continue
-                        val change = event.changes.firstOrNull() ?: continue
-                        val px = (change.position.x / size.width * spriteEditor.width).toInt()
-                        val py = (change.position.y / size.height * spriteEditor.height).toInt()
-                        val tileX = px / 8
-                        val tileY = py / 8
+                        val tileX = (change.position.x / size.width * spriteEditor.width).toInt() / 8
+                        val tileY = (change.position.y / size.height * spriteEditor.height).toInt() / 8
                         if (tileX in 0 until spriteEditor.tileColumns &&
                             tileY in 0 until spriteEditor.tileRows
                         ) {
-                            onSelect(tileY * columns + tileX)
+                            val left = minOf(anchorX, tileX)
+                            val top = minOf(anchorY, tileY)
+                            onSelectRange(
+                                left,
+                                top,
+                                kotlin.math.abs(tileX - anchorX) + 1,
+                                kotlin.math.abs(tileY - anchorY) + 1,
+                            )
                         }
                         change.consume()
+                        if (!change.pressed) break
+                        event = awaitPointerEvent()
+                        change = event.changes.firstOrNull() ?: break
                     }
                 }
             },
@@ -644,8 +711,8 @@ private fun TilePicker(
                     (selectedTile % columns) * cellWidth,
                     (selectedTile / columns) * cellHeight,
                 ),
-                Size(cellWidth, cellHeight),
-                style = Stroke(width = 1.5.dp.toPx()),
+                Size(cellWidth * selectedTileWidth, cellHeight * selectedTileHeight),
+                style = Stroke(width = 2.dp.toPx()),
             )
         }
         val line = Color.White.copy(alpha = 0.12f)

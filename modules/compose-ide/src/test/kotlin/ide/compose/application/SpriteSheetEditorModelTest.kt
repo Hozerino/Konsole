@@ -75,6 +75,7 @@ class SpriteSheetEditorModelTest {
             editor.endStroke()
             editor.selectTool(SpriteTool.SELECT)
             editor.beginStroke(point(0, editor.zoom), point(0, editor.zoom), 100f, 100f)
+            editor.dragTo(point(1, editor.zoom), point(1, editor.zoom), 100f, 100f)
             editor.endStroke()
             editor.copySelection()
             editor.hoverAt(point(2, editor.zoom), point(2, editor.zoom), 100f, 100f)
@@ -85,9 +86,51 @@ class SpriteSheetEditorModelTest {
 
             editor.selectTool(SpriteTool.SELECT)
             editor.beginStroke(point(0, editor.zoom), point(0, editor.zoom), 100f, 100f)
+            editor.dragTo(point(1, editor.zoom), point(0, editor.zoom), 100f, 100f)
             editor.endStroke()
             editor.deleteSelection()
             assertEquals(1, editor.pixelCount(RED))
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun singlePixelSelectionClearsExistingSelection() {
+        val fixture = fixture()
+        try {
+            val editor = fixture.editor
+            editor.fit(100f, 100f)
+            editor.selectTool(SpriteTool.SELECT)
+            editor.beginStroke(point(0, editor.zoom), point(0, editor.zoom), 100f, 100f)
+            editor.dragTo(point(2, editor.zoom), point(2, editor.zoom), 100f, 100f)
+            editor.endStroke()
+            assertEquals(SpriteSelection(0, 0, 3, 3), editor.state.value.selection)
+
+            editor.beginStroke(point(1, editor.zoom), point(1, editor.zoom), 100f, 100f)
+            editor.endStroke()
+
+            assertEquals(null, editor.state.value.selection)
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun switchingToolsClearsExistingSelection() {
+        val fixture = fixture()
+        try {
+            val editor = fixture.editor
+            editor.fit(100f, 100f)
+            editor.selectTool(SpriteTool.SELECT)
+            editor.beginStroke(point(0, editor.zoom), point(0, editor.zoom), 100f, 100f)
+            editor.dragTo(point(2, editor.zoom), point(2, editor.zoom), 100f, 100f)
+            editor.endStroke()
+            assertEquals(SpriteSelection(0, 0, 3, 3), editor.state.value.selection)
+
+            editor.selectTool(SpriteTool.PENCIL)
+
+            assertEquals(null, editor.state.value.selection)
         } finally {
             fixture.close()
         }

@@ -106,6 +106,11 @@ class SpriteSheetEditorModel(
 
     @Synchronized
     fun selectTool(tool: SpriteTool) {
+        if (_state.value.tool != tool) {
+            selectionStart = null
+            selectionEnd = null
+            updateSelection()
+        }
         update { copy(tool = tool) }
     }
 
@@ -626,7 +631,10 @@ class SpriteSheetEditorModel(
         val end = selectionEnd ?: return null
         val left = minOf(start.x, end.x)
         val top = minOf(start.y, end.y)
-        return SpriteSelection(left, top, abs(start.x - end.x) + 1, abs(start.y - end.y) + 1)
+        val selectionWidth = abs(start.x - end.x) + 1
+        val selectionHeight = abs(start.y - end.y) + 1
+        if (selectionWidth == 1 && selectionHeight == 1) return null
+        return SpriteSelection(left, top, selectionWidth, selectionHeight)
     }
 
     private fun pasteSelection() {
