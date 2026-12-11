@@ -48,6 +48,8 @@ class ProjectRepositoryTest {
                     PaletteEntry("BLACK", 0x000000FF),
                     PaletteEntry("SPARK", 0xFF8040FF.toInt()),
                 ),
+                mapWidth = 48,
+                mapHeight = 36,
             )
 
             assertEquals(projects.resolve("Pixel Quest"), repository.root)
@@ -71,17 +73,73 @@ class ProjectRepositoryTest {
             }
             assertEquals("320", configuration.getProperty("screen.width"))
             assertEquals("180", configuration.getProperty("screen.height"))
-            assertEquals("120", configuration.getProperty("map.width"))
-            assertEquals("69", configuration.getProperty("map.height"))
+            assertEquals("48", configuration.getProperty("map.width"))
+            assertEquals("36", configuration.getProperty("map.height"))
             val map = TileMapFormat.parse(Files.readString(repository.tileMapPath))
-            assertEquals(120, map.width)
-            assertEquals(69, map.height)
+            assertEquals(48, map.width)
+            assertEquals(36, map.height)
             assertTrue(map.tiles().all { it == TileMap.EMPTY })
             assertTrue(TileFlagsFormat.parse(Files.readString(repository.tileFlagsPath)).names.isEmpty())
             assertTrue(Files.isRegularFile(repository.sourcePath))
         } finally {
             projects.toFile().deleteRecursively()
             template.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun resizingAnExistingMapPreservesCellsAndAddsEmptySpace() {
+        val root = Files.createTempDirectory("konsole-project-map-resize")
+        try {
+            Files.writeString(root.resolve("build.gradle"), "")
+            Files.writeString(root.resolve("settings.gradle"), "")
+            Files.writeString(root.resolve("gradlew.bat"), "")
+            Files.createDirectories(root.resolve("src/main/kotlin/game"))
+            Files.createDirectories(root.resolve("assets/game"))
+            Files.createDirectories(root.resolve("libs"))
+            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("assets/game/sprites.png"), "png")
+            Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
+            Files.writeString(
+                root.resolve("assets/game/konsole.properties"),
+                "screen.width=64\nscreen.height=64\nmap.width=2\nmap.height=2\n",
+            )
+            Files.writeString(
+                root.resolve("assets/game/tilemap.txt"),
+                TileMapFormat.format(
+                    TileMap(2, 2, intArrayOf(3, 4, 5, 6)),
+                ),
+            )
+            val engineLibrary = root.resolve("current-engine.jar")
+            Files.writeString(engineLibrary, "current engine")
+            val repository = ProjectRepository.openProject(
+                root,
+                migrateLegacy = true,
+                bundledEngineLibrary = engineLibrary,
+            )
+
+            repository.resizeMap(
+                ide.compose.domain.ProjectSettings(
+                    screenWidth = 64,
+                    screenHeight = 64,
+                    mapWidth = 3,
+                    mapHeight = 4,
+                ),
+            )
+
+            val resized = TileMapFormat.parse(Files.readString(repository.tileMapPath))
+            assertEquals(3, resized.width)
+            assertEquals(4, resized.height)
+            assertEquals(3, resized[0, 0])
+            assertEquals(4, resized[1, 0])
+            assertEquals(5, resized[0, 1])
+            assertEquals(6, resized[1, 1])
+            assertEquals(TileMap.EMPTY, resized[2, 0])
+            assertEquals(TileMap.EMPTY, resized[2, 3])
+            assertEquals(3, repository.readSettings().mapWidth)
+            assertEquals(4, repository.readSettings().mapHeight)
+        } finally {
+            root.toFile().deleteRecursively()
         }
     }
 
@@ -106,7 +164,7 @@ class ProjectRepositoryTest {
     }
 
     @Test
-    fun opensBundledProjectsWithoutAMarkerFile() {
+    fun asksForMigrationBeforeOpeningProjectsWithoutAMarkerFile() {
         val root = Files.createTempDirectory("konsole-bundled-project")
         try {
             Files.writeString(root.resolve("build.gradle"), "")
@@ -119,8 +177,100 @@ class ProjectRepositoryTest {
             Files.writeString(root.resolve("assets/game/sprites.png"), "png")
             Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
 
-            val repository = ProjectRepository.openProject(root)
+            assertTrue(ProjectRepository.requiresMigration(root))
+            assertFailsWith<IllegalArgumentException> {
+                ProjectRepository.openProject(root)
+            }
+            assertFalse(Files.exists(root.resolve(".konsole-project")))
+
+            val engineLibrary = root.resolve("current-engine.jar")
+            Files.writeString(engineLibrary, "current engine")
+            val repository = ProjectRepository.openProject(
+                root,
+                migrateLegacy = true,
+                bundledEngineLibrary = engineLibrary,
+            )
             assertEquals(root, repository.root)
+            assertEquals(
+                "project.format.version=2\n",
+                Files.readString(root.resolve(".konsole-project")),
+            )
+            assertEquals("current engine", Files.readString(root.resolve("libs/konsole_runner.jar")))
+            assertTrue(Files.isRegularFile(repository.palettePath))
+            assertTrue(Files.isRegularFile(repository.tileMapPath))
+            assertTrue(Files.isRegularFile(repository.tileFlagsPath))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun migratesLegacyProjectsWithoutReplacingExistingAssets() {
+        val root = Files.createTempDirectory("konsole-legacy-project")
+        try {
+            Files.writeString(root.resolve("build.gradle"), "")
+            Files.writeString(root.resolve("settings.gradle"), "")
+            Files.writeString(root.resolve("gradlew.bat"), "")
+            Files.createDirectories(root.resolve("src/main/kotlin/game"))
+            Files.createDirectories(root.resolve("assets/game"))
+            Files.createDirectories(root.resolve("libs"))
+            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("assets/game/sprites.png"), "png")
+            Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
+            Files.writeString(root.resolve("assets/game/konsole.properties"), "screen.width=80\ncustom=value\n")
+            Files.writeString(root.resolve("assets/game/palette.txt"), "CUSTOM=123456FF\n")
+            Files.writeString(root.resolve(".konsole-project"), "project.format.version=1\n")
+
+            assertFailsWith<IllegalArgumentException> {
+                ProjectRepository.openProject(root)
+            }
+            val engineLibrary = root.resolve("current-engine.jar")
+            Files.writeString(engineLibrary, "current engine")
+            val repository = ProjectRepository.openProject(
+                root,
+                migrateLegacy = true,
+                bundledEngineLibrary = engineLibrary,
+            )
+
+            val properties = Properties().apply {
+                Files.newInputStream(repository.propertiesPath).use(::load)
+            }
+            assertEquals("80", properties.getProperty("screen.width"))
+            assertEquals("value", properties.getProperty("custom"))
+            assertEquals("30", properties.getProperty("map.width"))
+            assertEquals("24", properties.getProperty("map.height"))
+            assertEquals("CUSTOM=123456FF\n", Files.readString(repository.palettePath))
+            assertTrue(TileMapFormat.parse(Files.readString(repository.tileMapPath)).tiles().all {
+                it == TileMap.EMPTY
+            })
+            assertTrue(TileFlagsFormat.parse(Files.readString(repository.tileFlagsPath)).names.isEmpty())
+            assertEquals("project.format.version=2\n", Files.readString(root.resolve(".konsole-project")))
+            assertEquals("current engine", Files.readString(root.resolve("libs/konsole_runner.jar")))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun refusesToOpenProjectsFromANewerFormatVersion() {
+        val root = Files.createTempDirectory("konsole-newer-project")
+        try {
+            Files.writeString(root.resolve("build.gradle"), "")
+            Files.writeString(root.resolve("settings.gradle"), "")
+            Files.writeString(root.resolve("gradlew.bat"), "")
+            Files.createDirectories(root.resolve("src/main/kotlin/game"))
+            Files.createDirectories(root.resolve("assets/game"))
+            Files.createDirectories(root.resolve("libs"))
+            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("assets/game/sprites.png"), "png")
+            Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
+            Files.writeString(root.resolve(".konsole-project"), "project.format.version=3\n")
+
+            val error = assertFailsWith<IllegalArgumentException> {
+                ProjectRepository.openProject(root)
+            }
+
+            assertTrue(error.message.orEmpty().contains("newer than this IDE supports"))
         } finally {
             root.toFile().deleteRecursively()
         }
@@ -196,7 +346,16 @@ class ProjectRepositoryTest {
             Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
 
             assertNull(ProjectRepository.validateProjectRoot(root))
-            assertEquals(root, ProjectRepository.openProject(root).root)
+            val engineLibrary = root.resolve("current-engine.jar")
+            Files.writeString(engineLibrary, "current engine")
+            assertEquals(
+                root,
+                ProjectRepository.openProject(
+                    root,
+                    migrateLegacy = true,
+                    bundledEngineLibrary = engineLibrary,
+                ).root,
+            )
 
             Files.delete(root.resolve("assets/game/sprites.png"))
             assertEquals(

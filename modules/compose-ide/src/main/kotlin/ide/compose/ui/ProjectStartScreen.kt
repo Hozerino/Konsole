@@ -47,13 +47,18 @@ private class NewProjectDraft(projectsDirectory: String) {
     var projectsPath by mutableStateOf(projectsDirectory)
     var screenWidth by mutableStateOf("64")
     var screenHeight by mutableStateOf("64")
+    var mapWidth by mutableStateOf("24")
+    var mapHeight by mutableStateOf("24")
     var sheetWidth by mutableStateOf("128")
     var sheetHeight by mutableStateOf("128")
     var paletteEntries by mutableStateOf(PaletteFormat.DEFAULT.toList())
     var selectedPaletteIndex by mutableStateOf(0)
     var errorMessage by mutableStateOf<String?>(null)
+    var openErrorMessage by mutableStateOf<String?>(null)
     var pendingOpenPath by mutableStateOf<String?>(null)
     var showOpenDialog by mutableStateOf(false)
+    var showMigrationDialog by mutableStateOf(false)
+    var showMapSizeDialog by mutableStateOf(false)
 }
 
 @Composable
@@ -64,10 +69,28 @@ fun ProjectStartScreen(
 ) {
     val draft = remember(projectsDirectory) { NewProjectDraft(projectsDirectory) }
 
-    fun openProject(path: Path) {
-        runCatching { ProjectRepository.openProject(path) }
-            .onSuccess(onProjectReady)
-            .onFailure { draft.errorMessage = it.message ?: "Could not open this project." }
+    fun openProject(path: Path, migrateLegacy: Boolean = false) {
+        runCatching {
+            if (!migrateLegacy && ProjectRepository.requiresMigration(path)) {
+                draft.pendingOpenPath = path.toString()
+                draft.showMigrationDialog = true
+                return
+            }
+            ProjectRepository.openProject(
+                projectPath = path,
+                migrateLegacy = migrateLegacy,
+                bundledEngineLibrary = Paths.get(templateDirectory).resolve("libs/konsole_runner.jar"),
+            )
+        }
+            .onSuccess { project ->
+                val (mapWidth, mapHeight) = project.readMapSize()
+                draft.mapWidth = mapWidth.toString()
+                draft.mapHeight = mapHeight.toString()
+                draft.pendingOpenPath = path.toString()
+                draft.openErrorMessage = null
+                draft.showMapSizeDialog = true
+            }
+            .onFailure { draft.openErrorMessage = it.message ?: "Could not open this project." }
     }
 
     MaterialTheme(
@@ -160,6 +183,134 @@ fun ProjectStartScreen(
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                 )
+            }
+        }
+
+        if (draft.showMigrationDialog) {
+            StudioDialog(
+                title = "Update older project?",
+                onDismissRequest = {
+                    draft.showMigrationDialog = false
+                    draft.pendingOpenPath = null
+                },
+                actions = {
+                    StudioButton(
+                        "Not now",
+                        onClick = {
+                            draft.showMigrationDialog = false
+                            draft.pendingOpenPath = null
+                        },
+                        variant = StudioButtonVariant.Ghost,
+                    )
+                    StudioButton(
+                        "Update and open",
+                        onClick = {
+                            val path = draft.pendingOpenPath?.let { Paths.get(it) }
+                            draft.showMigrationDialog = false
+                            draft.pendingOpenPath = null
+                            if (path != null) openProject(path, migrateLegacy = true)
+                        },
+                        variant = StudioButtonVariant.Primary,
+                    )
+                },
+            ) {
+                Text(
+                    "This project uses an older format. The IDE will add missing project files " +
+                        "and settings while keeping existing code, assets, and configuration. Continue?",
+                    color = StudioTheme.Text,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+            }
+        }
+
+        if (draft.showMapSizeDialog) {
+            val width = draft.mapWidth.toIntOrNull()
+            val height = draft.mapHeight.toIntOrNull()
+            val sizeError = when {
+                width == null || height == null -> "Enter whole numbers."
+                width !in 1..4096 || height !in 1..4096 ->
+                    "Map dimensions must be between 1 and 4096 tiles."
+                else -> null
+            }
+            StudioDialog(
+                title = "Map size",
+                onDismissRequest = {
+                    draft.showMapSizeDialog = false
+                    draft.pendingOpenPath = null
+                    draft.openErrorMessage = null
+                },
+                actions = {
+                    StudioButton(
+                        "Cancel",
+                        onClick = {
+                            draft.showMapSizeDialog = false
+                            draft.pendingOpenPath = null
+                            draft.openErrorMessage = null
+                        },
+                        variant = StudioButtonVariant.Ghost,
+                    )
+                    StudioButton(
+                        "Open project",
+                        onClick = {
+                            runCatching {
+                                val path = Paths.get(requireNotNull(draft.pendingOpenPath))
+                                val project = ProjectRepository.openProject(path)
+                                val current = project.readSettings()
+                                val currentMapSize = project.readMapSize()
+                                val updated = current.copy(
+                                    mapWidth = requireNotNull(width),
+                                    mapHeight = requireNotNull(height),
+                                )
+                                if (updated.mapWidth != currentMapSize.first ||
+                                    updated.mapHeight != currentMapSize.second
+                                ) {
+                                    project.resizeMap(updated)
+                                }
+                                project
+                            }.onSuccess {
+                                draft.showMapSizeDialog = false
+                                draft.pendingOpenPath = null
+                                draft.openErrorMessage = null
+                                onProjectReady(it)
+                            }.onFailure {
+                                draft.openErrorMessage = it.message ?: "Could not open this project."
+                            }
+                        },
+                        enabled = sizeError == null,
+                        variant = StudioButtonVariant.Primary,
+                    )
+                },
+            ) {
+                Text(
+                    "Choose the map dimensions for this project. Existing cells are kept where they fit; " +
+                        "new cells are empty and cells outside a smaller map are removed.",
+                    color = StudioTheme.Text,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    NumericField(
+                        label = "Width (tiles)",
+                        value = draft.mapWidth,
+                        onValueChange = { draft.mapWidth = it },
+                        modifier = Modifier.weight(1f),
+                        maxDigits = 4,
+                        maxValue = 4096,
+                    )
+                    NumericField(
+                        label = "Height (tiles)",
+                        value = draft.mapHeight,
+                        onValueChange = { draft.mapHeight = it },
+                        modifier = Modifier.weight(1f),
+                        maxDigits = 4,
+                        maxValue = 4096,
+                    )
+                }
+                draft.openErrorMessage?.let {
+                    Text(it, color = StudioTheme.Error, fontSize = 10.sp, lineHeight = 14.sp)
+                }
+                sizeError?.let { Text(it, color = StudioTheme.Error, fontSize = 10.sp) }
             }
         }
     }
@@ -289,6 +440,8 @@ private fun CreateProjectForm(
         projectNameError(draft.name),
         dimensionError("Width", draft.screenWidth),
         dimensionError("Height", draft.screenHeight),
+        dimensionError("Map width", draft.mapWidth, maxValue = 4096),
+        dimensionError("Map height", draft.mapHeight, maxValue = 4096),
         dimensionError("Spritesheet width", draft.sheetWidth, multipleOfEight = true),
         dimensionError("Spritesheet height", draft.sheetHeight, multipleOfEight = true),
     ).firstOrNull()
@@ -308,7 +461,7 @@ private fun CreateProjectForm(
                 letterSpacing = (-0.2).sp,
             )
             Text(
-                "Set the console size, sprite sheet, and starter palette.",
+                "Set the console, map, spritesheet, and starter palette.",
                 color = StudioTheme.TextMuted,
                 fontSize = 11.sp,
                 lineHeight = 16.sp,
@@ -351,19 +504,68 @@ private fun CreateProjectForm(
                 NumericField(
                     label = "Width (px)",
                     value = draft.screenWidth,
-                    onValueChange = { draft.screenWidth = it; draft.errorMessage = null },
+                    onValueChange = {
+                        val oldDefault = draft.screenWidth.toIntOrNull()
+                            ?.let { ide.compose.domain.ProjectSettings.defaultMapTiles(it) }
+                        val nextWidth = it.toIntOrNull()
+                        if (oldDefault != null && draft.mapWidth.toIntOrNull() == oldDefault &&
+                            nextWidth != null
+                        ) {
+                            draft.mapWidth = ide.compose.domain.ProjectSettings.defaultMapTiles(nextWidth).toString()
+                        }
+                        draft.screenWidth = it
+                        draft.errorMessage = null
+                    },
                     modifier = Modifier.weight(1f),
                 )
                 NumericField(
                     label = "Height (px)",
                     value = draft.screenHeight,
-                    onValueChange = { draft.screenHeight = it; draft.errorMessage = null },
+                    onValueChange = {
+                        val oldDefault = draft.screenHeight.toIntOrNull()
+                            ?.let { ide.compose.domain.ProjectSettings.defaultMapTiles(it) }
+                        val nextHeight = it.toIntOrNull()
+                        if (oldDefault != null && draft.mapHeight.toIntOrNull() == oldDefault &&
+                            nextHeight != null
+                        ) {
+                            draft.mapHeight = ide.compose.domain.ProjectSettings.defaultMapTiles(nextHeight).toString()
+                        }
+                        draft.screenHeight = it
+                        draft.errorMessage = null
+                    },
                     modifier = Modifier.weight(1f),
                 )
             }
         }
 
-        FormSection("03", "Spritesheet") {
+        FormSection("03", "Tile map") {
+            Text(
+                "Map dimensions are measured in 8 × 8 tiles.",
+                color = StudioTheme.TextMuted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NumericField(
+                    label = "Width (tiles)",
+                    value = draft.mapWidth,
+                    onValueChange = { draft.mapWidth = it; draft.errorMessage = null },
+                    modifier = Modifier.weight(1f),
+                    maxDigits = 4,
+                    maxValue = 4096,
+                )
+                NumericField(
+                    label = "Height (tiles)",
+                    value = draft.mapHeight,
+                    onValueChange = { draft.mapHeight = it; draft.errorMessage = null },
+                    modifier = Modifier.weight(1f),
+                    maxDigits = 4,
+                    maxValue = 4096,
+                )
+            }
+        }
+
+        FormSection("04", "Spritesheet") {
             Text(
                 "Each dimension must be a multiple of 8 pixels. Tiles are 8 × 8.",
                 color = StudioTheme.TextMuted,
@@ -388,7 +590,7 @@ private fun CreateProjectForm(
             }
         }
 
-        FormSection("04", "Starter palette") {
+        FormSection("05", "Starter palette") {
             val paletteItems = draft.paletteEntries.mapIndexed { index, entry ->
                 PaletteEditorItem(
                     key = "entry:$index",
@@ -501,6 +703,8 @@ private fun CreateProjectForm(
                                 sheetWidth = draft.sheetWidth.toInt(),
                                 sheetHeight = draft.sheetHeight.toInt(),
                                 palette = draft.paletteEntries,
+                                mapWidth = draft.mapWidth.toInt(),
+                                mapHeight = draft.mapHeight.toInt(),
                             )
                         }.onSuccess(onProjectReady)
                             .onFailure {
@@ -559,15 +763,18 @@ private fun NumericField(
     onValueChange: (String) -> Unit,
     modifier: Modifier,
     multipleOfEight: Boolean = false,
+    maxDigits: Int = 4,
+    maxValue: Int = Int.MAX_VALUE,
 ) {
     val error = dimensionError(
         label.substringBefore(' '),
         value,
         multipleOfEight = multipleOfEight,
+        maxValue = maxValue,
     )
     StudioTextField(
         value = value,
-        onValueChange = { input -> onValueChange(input.filter(Char::isDigit)) },
+        onValueChange = { input -> onValueChange(input.filter(Char::isDigit).take(maxDigits)) },
         modifier = modifier,
         label = label,
         monospace = true,
@@ -608,9 +815,15 @@ private fun projectNameError(name: String): String? {
     return null
 }
 
-private fun dimensionError(label: String, value: String, multipleOfEight: Boolean = false): String? {
+private fun dimensionError(
+    label: String,
+    value: String,
+    multipleOfEight: Boolean = false,
+    maxValue: Int = Int.MAX_VALUE,
+): String? {
     val number = value.toIntOrNull() ?: return "$label must be a number."
     if (number <= 0) return "$label must be greater than zero."
+    if (number > maxValue) return "$label must be no greater than $maxValue."
     if (multipleOfEight && number % 8 != 0) return "$label must be a multiple of 8."
     return null
 }

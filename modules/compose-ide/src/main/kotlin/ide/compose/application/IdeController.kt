@@ -152,32 +152,6 @@ class IdeController(private var project: ProjectRepository) {
         }
     }
 
-    fun saveMapSize(width: Int, height: Int): Boolean {
-        val mapEditor = tileMapEditor ?: return false
-        return try {
-            require(width in 1..4096 && height in 1..4096) {
-                "Map dimensions must be between 1 and 4096 tiles."
-            }
-            val settings = _state.value.projectSettings.copy(mapWidth = width, mapHeight = height)
-            project.saveSettings(settings)
-            mapEditor.resize(width, height)
-            _state.value = _state.value.copy(
-                projectSettings = settings,
-                status = "Updated map size to ${width}x$height tiles",
-            )
-            true
-        } catch (error: IOException) {
-            reportFailure("Could not save map size", error)
-            false
-        } catch (error: SecurityException) {
-            reportFailure("Could not save map size", error)
-            false
-        } catch (error: IllegalArgumentException) {
-            reportFailure("Could not save map size", error)
-            false
-        }
-    }
-
     fun switchProject(projectPath: String): Boolean {
         val current = _state.value
         if (current.isBuilding) {

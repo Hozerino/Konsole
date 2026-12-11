@@ -122,7 +122,6 @@ fun IdeWindow(
                                 spriteEditor = spriteEditor,
                                 spriteState = spriteState,
                                 error = state.tileMapError,
-                                onApplyMapSize = controller::saveMapSize,
                             )
                             IdeScreen.API -> ApiScreen(
                                 selectedEntry = state.selectedApiEntry,

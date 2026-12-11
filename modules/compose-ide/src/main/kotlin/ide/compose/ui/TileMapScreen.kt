@@ -85,7 +85,6 @@ fun TileMapScreen(
     spriteEditor: SpriteSheetEditorModel?,
     spriteState: SpriteEditorState?,
     error: String?,
-    onApplyMapSize: (Int, Int) -> Boolean,
 ) {
     if (mapEditor == null) {
         Box(
@@ -126,7 +125,6 @@ fun TileMapScreen(
                         spriteEditor,
                         spriteState,
                         Modifier.width(220.dp).fillMaxHeight(),
-                        onApplyMapSize,
                     )
                 }
             }
@@ -148,7 +146,6 @@ fun TileMapScreen(
                         spriteEditor,
                         spriteState,
                         Modifier.width(300.dp).fillMaxHeight(),
-                        onApplyMapSize,
                     )
                 }
             }
@@ -492,18 +489,7 @@ private fun TileMapSidePanel(
     spriteEditor: SpriteSheetEditorModel?,
     spriteState: SpriteEditorState?,
     modifier: Modifier,
-    onApplyMapSize: (Int, Int) -> Boolean,
 ) {
-    var widthText by remember(editor, state.width) { mutableStateOf(state.width.toString()) }
-    var heightText by remember(editor, state.height) { mutableStateOf(state.height.toString()) }
-    val width = widthText.trim().toIntOrNull()
-    val height = heightText.trim().toIntOrNull()
-    val sizeError = when {
-        width == null || height == null -> "Enter whole numbers."
-        width !in 1..4096 || height !in 1..4096 -> "Map size must be between 1 and 4096 tiles."
-        else -> null
-    }
-    val canApply = sizeError == null
     val scrollState = rememberScrollState()
 
     Box(
@@ -516,46 +502,6 @@ private fun TileMapSidePanel(
                 .verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            StudioSectionLabel("MAP SIZE")
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                StudioTextField(
-                    value = widthText,
-                    onValueChange = { widthText = it.filter(Char::isDigit).take(4) },
-                    modifier = Modifier.weight(1f),
-                    label = "Width",
-                    monospace = true,
-                    isError = sizeError != null,
-                    minHeight = StudioMetric.ControlSmall,
-                )
-                StudioTextField(
-                    value = heightText,
-                    onValueChange = { heightText = it.filter(Char::isDigit).take(4) },
-                    modifier = Modifier.weight(1f),
-                    label = "Height",
-                    monospace = true,
-                    isError = sizeError != null,
-                    minHeight = StudioMetric.ControlSmall,
-                )
-            }
-            StudioButton(
-                "Apply size",
-                onClick = { if (canApply) onApplyMapSize(width!!, height!!) },
-                enabled = canApply && (width != state.width || height != state.height),
-                compact = true,
-                variant = StudioButtonVariant.Secondary,
-            )
-            Text(
-                sizeError ?: "Stored in konsole.properties. Resizing keeps overlapping cells.",
-                color = if (sizeError != null) StudioTheme.Error else StudioTheme.TextMuted,
-                fontSize = 9.sp,
-                lineHeight = 13.sp,
-            )
-
-            StudioDivider()
-
             StudioSectionLabel("TILES")
             if (spriteEditor != null && spriteState != null) {
                 TilePicker(

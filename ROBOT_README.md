@@ -308,9 +308,12 @@ index; `-1` means empty, while `0` is tile zero. The map stores no pixel data:
 spritesheet, and `mget`/`mset` read and write the same cell array.
 
 Map size lives in `assets/game/konsole.properties` as `map.width` and
-`map.height`. Existing projects without those keys fall back to three times the
-screen size in tiles. The Map screen can edit the size; resizing keeps the
-overlapping top-left region and fills new cells with `-1`.
+`map.height`. New projects configure it on the startup screen; when opening an
+existing project, the startup screen offers its current size and lets you
+resize before opening. Existing projects without those keys fall back to three
+times the screen size in tiles. Resizing keeps cells in the overlapping
+top-left region and fills added cells with `-1`; shrinking removes cells outside
+the new bounds.
 
 Flags are user-defined names attached to whole spritesheet tiles. They are not
 limited to eight PICO-8 bits and can be created, renamed, and deleted in the Map
@@ -445,12 +448,13 @@ and each swatch reports how many pixels currently use that color. Colors read
 from a sheet are added to the palette immediately and can be named in place;
 **Save** or **Compile & Run** persists the names for the runtime.
 
-The Map screen edits the single project map. Pencil and eraser drag a line of
-cells, rectangle and fill tools cover larger areas, the mouse wheel zooms, and
-space or the middle button pans. The side panel chooses the paint tile from the
-spritesheet, including an **Empty** cell option, and edits `map.width` and
-`map.height`; resizing keeps the overlapping top-left cells and fills new cells
-with `-1`. Empty cells are stored as `-1`, while tile `0` is a normal tile.
+The Map screen edits the single project map. Pencil, fill, line, circle, and
+selection tools work on logical cells; the mouse wheel zooms, and space or the
+middle button pans. The side panel chooses one or more paint tiles from the
+spritesheet, including an **Empty** cell option. Map dimensions are configured
+on the startup screen. Resizing an existing map keeps the overlapping top-left
+cells, fills added cells with `-1`, and removes cells outside smaller bounds.
+Empty cells are stored as `-1`, while tile `0` is a normal tile.
 
 The same side panel owns tile flags. Selecting a tile in the picker shows its
 flags; flagged map cells display colored corner dots. **New flag** asks for a

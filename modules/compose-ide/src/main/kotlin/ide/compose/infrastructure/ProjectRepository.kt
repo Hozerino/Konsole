@@ -11,6 +11,7 @@ import java.nio.file.attribute.BasicFileAttributes
 import java.awt.image.BufferedImage
 import java.io.IOException
 import java.util.Properties
+import kotlin.math.min
 import javax.imageio.ImageIO
 import konsole.PaletteEntry
 import konsole.PaletteFormat
@@ -188,6 +189,57 @@ class ProjectRepository private constructor(val root: Path) {
         }
     }
 
+    fun readMapSize(): Pair<Int, Int> {
+        require(!hasSymlinkFromRoot(tileMapPath)) {
+            "The tile map cannot be a symbolic link."
+        }
+        if (!Files.isRegularFile(tileMapPath, LinkOption.NOFOLLOW_LINKS)) {
+            val settings = readSettings()
+            return settings.mapWidth to settings.mapHeight
+        }
+        val map = TileMapFormat.parse(Files.readString(tileMapPath))
+        return map.width to map.height
+    }
+
+    fun resizeMap(settings: ide.compose.domain.ProjectSettings) {
+        require(settings.screenWidth in 16..2048 && settings.screenHeight in 16..2048) {
+            "Game resolution dimensions must be between 16 and 2048 pixels."
+        }
+        require(settings.mapWidth in 1..4096 && settings.mapHeight in 1..4096) {
+            "Map dimensions must be between 1 and 4096 tiles."
+        }
+        require(!hasSymlinkFromRoot(tileMapPath)) {
+            "The tile map cannot be a symbolic link."
+        }
+        require(!hasSymlinkFromRoot(propertiesPath)) {
+            "The project configuration cannot be a symbolic link."
+        }
+        val current = if (Files.isRegularFile(tileMapPath, LinkOption.NOFOLLOW_LINKS)) {
+            TileMapFormat.parse(Files.readString(tileMapPath))
+        } else {
+            TileMap(
+                settings.mapWidth,
+                settings.mapHeight,
+                IntArray(settings.mapWidth * settings.mapHeight) { TileMap.EMPTY },
+            )
+        }
+        val resized = TileMap(
+            settings.mapWidth,
+            settings.mapHeight,
+            IntArray(settings.mapWidth * settings.mapHeight) { TileMap.EMPTY },
+            current.tileWidth,
+            current.tileHeight,
+        )
+        for (y in 0 until minOf(current.height, resized.height)) {
+            for (x in 0 until minOf(current.width, resized.width)) {
+                resized[x, y] = current[x, y]
+            }
+        }
+        Files.createDirectories(tileMapPath.parent)
+        Files.writeString(tileMapPath, TileMapFormat.format(resized))
+        saveSettings(settings)
+    }
+
     private fun resolveSourcePath(projectRelativePath: String): Path {
         val candidate = root.resolve(projectRelativePath).normalize()
         require(candidate.startsWith(sourceDirectory) && candidate.fileName.toString().endsWith(".kt")) {
@@ -330,6 +382,9 @@ class ProjectRepository private constructor(val root: Path) {
 
     companion object {
         private const val ENGINE_LIBRARY = "konsole_runner.jar"
+        private const val PROJECT_METADATA_FILE = ".konsole-project"
+        private const val PROJECT_FORMAT_VERSION_KEY = "project.format.version"
+        private const val CURRENT_PROJECT_FORMAT_VERSION = 2
 
         fun createProject(
             projectsDirectory: Path,
@@ -340,6 +395,8 @@ class ProjectRepository private constructor(val root: Path) {
             sheetWidth: Int,
             sheetHeight: Int,
             palette: List<PaletteEntry>,
+            mapWidth: Int = ide.compose.domain.ProjectSettings.defaultMapTiles(screenWidth),
+            mapHeight: Int = ide.compose.domain.ProjectSettings.defaultMapTiles(screenHeight),
         ): ProjectRepository {
             require(projectName.matches(Regex("[A-Za-z0-9][A-Za-z0-9 _-]{0,63}")) &&
                 !projectName.endsWith('.') && !projectName.endsWith(' ')
@@ -353,6 +410,9 @@ class ProjectRepository private constructor(val root: Path) {
                 sheetWidth % 8 == 0 && sheetHeight % 8 == 0
             ) {
                 "Spritesheet dimensions must be multiples of 8 between 8 and 1024 pixels."
+            }
+            require(mapWidth in 1..4096 && mapHeight in 1..4096) {
+                "Map dimensions must be between 1 and 4096 tiles."
             }
             require(palette.isNotEmpty() && palette.size <= 256 && palette.all { it.color and 0xff != 0 }) {
                 "The initial palette must contain 1–256 opaque colors."
@@ -393,8 +453,6 @@ class ProjectRepository private constructor(val root: Path) {
 
                 val palettePath = target.resolve("assets/game/palette.txt")
                 Files.writeString(palettePath, PaletteFormat.format(palette))
-                val mapWidth = ide.compose.domain.ProjectSettings.defaultMapTiles(screenWidth)
-                val mapHeight = ide.compose.domain.ProjectSettings.defaultMapTiles(screenHeight)
                 Files.writeString(
                     target.resolve("assets/game/tileflags.txt"),
                     TileFlagsFormat.format(TileFlagData(emptyList())),
@@ -419,6 +477,10 @@ class ProjectRepository private constructor(val root: Path) {
                 Files.newOutputStream(target.resolve("assets/game/konsole.properties")).use {
                     configuration.store(it, "Konsole game configuration")
                 }
+                Files.writeString(
+                    target.resolve(PROJECT_METADATA_FILE),
+                    "$PROJECT_FORMAT_VERSION_KEY=$CURRENT_PROJECT_FORMAT_VERSION\n",
+                )
                 return openProject(target)
             } catch (error: Exception) {
                 target.toFile().deleteRecursively()
@@ -445,11 +507,182 @@ class ProjectRepository private constructor(val root: Path) {
             }
         }
 
-        fun openProject(projectPath: Path): ProjectRepository {
+        fun openProject(
+            projectPath: Path,
+            migrateLegacy: Boolean = false,
+            bundledEngineLibrary: Path? = null,
+        ): ProjectRepository {
             val root = projectPath.toAbsolutePath().normalize()
             val validationError = validateProjectRoot(root)
             if (validationError != null) throw IllegalArgumentException(validationError)
+            if (requiresMigration(root)) {
+                require(migrateLegacy) {
+                    "This is an older project. Confirm migration before opening it."
+                }
+                migrateProject(root, bundledEngineLibrary)
+            }
             return ProjectRepository(root)
+        }
+
+        fun requiresMigration(projectPath: Path): Boolean {
+            val root = projectPath.toAbsolutePath().normalize()
+            val validationError = validateProjectRoot(root)
+            if (validationError != null) throw IllegalArgumentException(validationError)
+            val metadataPath = root.resolve(PROJECT_METADATA_FILE)
+            if (!Files.exists(metadataPath, LinkOption.NOFOLLOW_LINKS)) return true
+            require(Files.isRegularFile(metadataPath, LinkOption.NOFOLLOW_LINKS)) {
+                "Project metadata must be a regular file: $PROJECT_METADATA_FILE"
+            }
+            val metadata = Properties()
+            Files.newInputStream(metadataPath).use(metadata::load)
+            val version = metadata.getProperty(PROJECT_FORMAT_VERSION_KEY)?.toIntOrNull()
+                ?: throw IllegalArgumentException(
+                    "Project metadata is missing a valid $PROJECT_FORMAT_VERSION_KEY.",
+                )
+            require(version <= CURRENT_PROJECT_FORMAT_VERSION) {
+                "This project uses format version $version, newer than this IDE supports " +
+                    "($CURRENT_PROJECT_FORMAT_VERSION). Update the IDE before opening it."
+            }
+            return version < CURRENT_PROJECT_FORMAT_VERSION
+        }
+
+        private fun migrateProject(root: Path, bundledEngineLibrary: Path?) {
+            val metadataPath = root.resolve(PROJECT_METADATA_FILE)
+            val version = if (!Files.exists(metadataPath, LinkOption.NOFOLLOW_LINKS)) {
+                0
+            } else {
+                val metadata = Properties()
+                Files.newInputStream(metadataPath).use(metadata::load)
+                metadata.getProperty(PROJECT_FORMAT_VERSION_KEY)?.toIntOrNull() ?: 0
+            }
+            if (version == CURRENT_PROJECT_FORMAT_VERSION) return
+            require(
+                bundledEngineLibrary != null &&
+                    Files.isRegularFile(bundledEngineLibrary, LinkOption.NOFOLLOW_LINKS) &&
+                    !Files.isSymbolicLink(bundledEngineLibrary),
+            ) {
+                "The current Konsole engine library is unavailable; cannot update this project."
+            }
+
+            val assets = root.resolve("assets")
+            val gameAssets = assets.resolve("game")
+            require(!Files.isSymbolicLink(assets) && !Files.isSymbolicLink(gameAssets)) {
+                "Cannot migrate project assets through a symbolic link."
+            }
+            Files.createDirectories(gameAssets)
+
+            val propertiesPath = gameAssets.resolve("konsole.properties")
+            val gameProperties = Properties()
+            if (Files.isRegularFile(propertiesPath, LinkOption.NOFOLLOW_LINKS)) {
+                Files.newInputStream(propertiesPath).use(gameProperties::load)
+            }
+            val screenWidth = gameProperties.getProperty("screen.width")?.toIntOrNull()
+                ?.takeIf { it in 16..2048 } ?: 64
+            val screenHeight = gameProperties.getProperty("screen.height")?.toIntOrNull()
+                ?.takeIf { it in 16..2048 } ?: 64
+            val settings = ide.compose.domain.ProjectSettings(
+                screenWidth = screenWidth,
+                screenHeight = screenHeight,
+                mapWidth = gameProperties.getProperty("map.width")?.toIntOrNull()
+                    ?.takeIf { it in 1..4096 }
+                    ?: ide.compose.domain.ProjectSettings.defaultMapTiles(screenWidth),
+                mapHeight = gameProperties.getProperty("map.height")?.toIntOrNull()
+                    ?.takeIf { it in 1..4096 }
+                    ?: ide.compose.domain.ProjectSettings.defaultMapTiles(screenHeight),
+            )
+            gameProperties.setProperty("screen.width", settings.screenWidth.toString())
+            gameProperties.setProperty("screen.height", settings.screenHeight.toString())
+            gameProperties.setProperty("map.width", settings.mapWidth.toString())
+            gameProperties.setProperty("map.height", settings.mapHeight.toString())
+            if (!gameProperties.containsKey("version")) gameProperties.setProperty("version", "1.0.0")
+            writeIfMissing(gameAssets.resolve("palette.txt"), PaletteFormat.format(PaletteFormat.DEFAULT))
+            writeIfMissing(
+                gameAssets.resolve("tilemap.txt"),
+                TileMapFormat.format(
+                    TileMap(
+                        settings.mapWidth,
+                        settings.mapHeight,
+                        IntArray(settings.mapWidth * settings.mapHeight) { TileMap.EMPTY },
+                    ),
+                ),
+            )
+            writeIfMissing(
+                gameAssets.resolve("tileflags.txt"),
+                TileFlagsFormat.format(TileFlagData(emptyList())),
+            )
+            writeProperties(propertiesPath, gameProperties)
+            replaceEngineLibrary(
+                requireNotNull(bundledEngineLibrary),
+                root.resolve("libs").resolve(ENGINE_LIBRARY),
+            )
+            writeProjectVersion(metadataPath)
+        }
+
+        private fun writeProjectVersion(path: Path) {
+            val temporary = Files.createTempFile(path.parent, ".konsole-project-", ".tmp")
+            try {
+                Files.writeString(temporary, "$PROJECT_FORMAT_VERSION_KEY=$CURRENT_PROJECT_FORMAT_VERSION\n")
+                try {
+                    Files.move(
+                        temporary,
+                        path,
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE,
+                    )
+                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                    Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING)
+                }
+            } finally {
+                Files.deleteIfExists(temporary)
+            }
+        }
+
+        private fun writeIfMissing(path: Path, content: String) {
+            if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+                require(Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+                    "Cannot migrate project: ${path.fileName} is not a regular file."
+                }
+                return
+            }
+            Files.writeString(path, content, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
+        }
+
+        private fun replaceEngineLibrary(source: Path, target: Path) {
+            require(!Files.isSymbolicLink(target)) {
+                "The project engine library cannot be a symbolic link."
+            }
+            val parent = target.parent
+            Files.createDirectories(parent)
+            val temporary = Files.createTempFile(parent, ".konsole-runner-", ".tmp")
+            try {
+                Files.copy(source, temporary, StandardCopyOption.REPLACE_EXISTING)
+                try {
+                    Files.move(
+                        temporary,
+                        target,
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE,
+                    )
+                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                    Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING)
+                }
+            } finally {
+                Files.deleteIfExists(temporary)
+            }
+        }
+
+        private fun writeProperties(path: Path, properties: Properties) {
+            if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+                require(Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+                    "Cannot migrate project: ${path.fileName} is not a regular file."
+                }
+            }
+            Files.newOutputStream(
+                path,
+                StandardOpenOption.CREATE,
+                StandardOpenOption.TRUNCATE_EXISTING,
+                StandardOpenOption.WRITE,
+            ).use { properties.store(it, "Konsole game configuration") }
         }
 
         fun validateProjectRoot(root: Path): String? {
