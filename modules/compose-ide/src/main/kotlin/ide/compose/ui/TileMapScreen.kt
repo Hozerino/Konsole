@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.horizontalScroll
@@ -14,12 +15,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollbarAdapter
@@ -48,11 +51,13 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.areAnyPressed
+import androidx.compose.ui.input.pointer.isAltPressed
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
@@ -60,6 +65,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -74,6 +81,7 @@ import ide.compose.application.TileMapEditorModel
 import ide.compose.application.TileMapEditorState
 import ide.compose.application.TileMapTool
 import konsole.TileMap
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -165,6 +173,48 @@ private fun MapTools(
                 }
             }
         }
+        val screenInteraction = remember { MutableInteractionSource() }
+        val screenHovered by screenInteraction.collectIsHoveredAsState()
+        Box(Modifier.hoverable(screenInteraction)) {
+            StudioIconButton(
+                onClick = { editor.setScreenOverlayVisible(!state.screenOverlayVisible) },
+                selected = state.screenOverlayVisible,
+                size = 30.dp,
+            ) { color -> StudioGlyph(StudioGlyphKind.Screen, color, Modifier.size(14.dp)) }
+            if (screenHovered) {
+                Popup(
+                    alignment = Alignment.TopCenter,
+                    offset = with(LocalDensity.current) { IntOffset(0, 32.dp.roundToPx()) },
+                    properties = PopupProperties(focusable = false),
+                ) {
+                    Box(
+                        Modifier.background(StudioTheme.PanelRaised)
+                            .border(1.dp, StudioTheme.BorderStrong)
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                    ) {
+                        Text(
+                            if (state.screenOverlayVisible) {
+                                "Hide screen frame"
+                            } else {
+                                "Show screen frame"
+                            },
+                            color = StudioTheme.TextBright,
+                            fontSize = 10.sp,
+                        )
+                    }
+                }
+            }
+        }
+        if (state.screenOverlayVisible) {
+            Text(
+                "SCREEN ${state.screenWidth}×${state.screenHeight}  " +
+                    "AT ${state.overlayX}, ${state.overlayY}",
+                color = StudioTheme.Info,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+                maxLines = 1,
+            )
+        }
         EditorHistoryControls(
             canUndo = editor.canUndo(),
             onUndo = editor::undo,
@@ -225,6 +275,8 @@ private fun MapCanvas(
     var canvasSize by remember(editor) { mutableStateOf(IntSize.Zero) }
     var spacePressed by remember(editor) { mutableStateOf(false) }
     val isSpacePressed by rememberUpdatedState(spacePressed)
+    val currentState by rememberUpdatedState(state)
+    val overlayGrabDistance = with(LocalDensity.current) { 8.dp.toPx() }
     val bitmap = if (spriteEditor != null && spriteState != null) {
         remember(spriteEditor, spriteState.pixelRevision) { spriteEditor.imageBitmap() }
     } else {
@@ -261,6 +313,36 @@ private fun MapCanvas(
                         Key.Y -> { editor.redo(); true }
                         else -> false
                     }
+                } else if (
+                    event.type == KeyEventType.KeyDown &&
+                    state.screenOverlayVisible &&
+                    event.key in setOf(
+                        Key.DirectionLeft,
+                        Key.DirectionRight,
+                        Key.DirectionUp,
+                        Key.DirectionDown,
+                    )
+                ) {
+                    val step = if (event.isShiftPressed) 4 else 1
+                    when (event.key) {
+                        Key.DirectionLeft -> editor.moveScreenOverlay(
+                            state.overlayX - step,
+                            state.overlayY,
+                        )
+                        Key.DirectionRight -> editor.moveScreenOverlay(
+                            state.overlayX + step,
+                            state.overlayY,
+                        )
+                        Key.DirectionUp -> editor.moveScreenOverlay(
+                            state.overlayX,
+                            state.overlayY - step,
+                        )
+                        Key.DirectionDown -> editor.moveScreenOverlay(
+                            state.overlayX,
+                            state.overlayY + step,
+                        )
+                    }
+                    true
                 } else if (event.type == KeyEventType.KeyDown &&
                     (event.key == Key.Delete || event.key == Key.Backspace)
                 ) {
@@ -285,12 +367,42 @@ private fun MapCanvas(
                     val primary = downEvent.buttons.isPrimaryPressed
                     if (!panning && !primary) return@awaitEachGesture
 
-                    if (!panning) {
+                    val viewWidth = canvasSize.width.toFloat()
+                    val viewHeight = canvasSize.height.toFloat()
+                    val pressState = currentState
+                    val pressZoom = pressState.zoom.toFloat()
+                    val originLeft =
+                        (viewWidth - pressState.width * pressZoom) / 2f + pressState.offsetX
+                    val originTop =
+                        (viewHeight - pressState.height * pressZoom) / 2f + pressState.offsetY
+                    val frameLeft = originLeft + pressState.overlayX * pressZoom
+                    val frameTop = originTop + pressState.overlayY * pressZoom
+                    val frameRight = frameLeft + pressState.overlayWidth * pressZoom
+                    val frameBottom = frameTop + pressState.overlayHeight * pressZoom
+                    val insideFrame = down.position.x in frameLeft..frameRight &&
+                        down.position.y in frameTop..frameBottom
+                    val grabBand = minOf(overlayGrabDistance, pressZoom * 0.4f)
+                    val nearFrameBorder = insideFrame && minOf(
+                        abs(down.position.x - frameLeft),
+                        abs(down.position.x - frameRight),
+                        abs(down.position.y - frameTop),
+                        abs(down.position.y - frameBottom),
+                    ) <= grabBand
+                    val movingFrame = pressState.screenOverlayVisible &&
+                        !panning &&
+                        (nearFrameBorder ||
+                            (downEvent.keyboardModifiers.isAltPressed && insideFrame))
+                    val frameStartX = pressState.overlayX
+                    val frameStartY = pressState.overlayY
+                    val frameGrabCellX = floor((down.position.x - originLeft) / pressZoom).toInt()
+                    val frameGrabCellY = floor((down.position.y - originTop) / pressZoom).toInt()
+
+                    if (!panning && !movingFrame) {
                         editor.beginStroke(
                             down.position.x,
                             down.position.y,
-                            canvasSize.width.toFloat(),
-                            canvasSize.height.toFloat(),
+                            viewWidth,
+                            viewHeight,
                         )
                     }
 
@@ -301,19 +413,34 @@ private fun MapCanvas(
                         if (panning) {
                             val delta = change.position - previous
                             if (delta != Offset.Zero) editor.panBy(delta.x, delta.y)
+                        } else if (movingFrame) {
+                            val dragState = currentState
+                            val dragZoom = dragState.zoom.toFloat()
+                            val dragLeft =
+                                (viewWidth - dragState.width * dragZoom) / 2f + dragState.offsetX
+                            val dragTop =
+                                (viewHeight - dragState.height * dragZoom) / 2f + dragState.offsetY
+                            val cellX =
+                                floor((change.position.x - dragLeft) / dragZoom).toInt()
+                            val cellY =
+                                floor((change.position.y - dragTop) / dragZoom).toInt()
+                            editor.moveScreenOverlay(
+                                frameStartX + cellX - frameGrabCellX,
+                                frameStartY + cellY - frameGrabCellY,
+                            )
                         } else if (change.position != previous) {
                             editor.dragTo(
                                 change.position.x,
                                 change.position.y,
-                                canvasSize.width.toFloat(),
-                                canvasSize.height.toFloat(),
+                                viewWidth,
+                                viewHeight,
                             )
                         }
                         previous = change.position
                         change.consume()
                         if (!event.buttons.areAnyPressed) break
                     }
-                    if (!panning) editor.endStroke()
+                    if (!panning && !movingFrame) editor.endStroke()
                 }
             }
             .pointerInput(editor, canvasSize) {
@@ -447,7 +574,69 @@ private fun MapCanvas(
                 style = Stroke(width = max(1f, zoom / 8f)),
             )
         }
+
+        if (state.screenOverlayVisible) {
+            val frameLeft = left + state.overlayX * zoom
+            val frameTop = top + state.overlayY * zoom
+            val frameRight = frameLeft + state.overlayWidth * zoom
+            val frameBottom = frameTop + state.overlayHeight * zoom
+            val dimLeft = frameLeft.coerceIn(0f, viewWidth)
+            val dimTop = frameTop.coerceIn(0f, viewHeight)
+            val dimRight = frameRight.coerceIn(0f, viewWidth)
+            val dimBottom = frameBottom.coerceIn(0f, viewHeight)
+            val scrim = Color.Black.copy(alpha = 0.42f)
+            if (dimTop > 0f) {
+                drawRect(scrim, Offset.Zero, Size(viewWidth, dimTop))
+            }
+            if (dimBottom < viewHeight) {
+                drawRect(
+                    scrim,
+                    Offset(0f, dimBottom),
+                    Size(viewWidth, viewHeight - dimBottom),
+                )
+            }
+            if (dimLeft > 0f && dimBottom > dimTop) {
+                drawRect(
+                    scrim,
+                    Offset(0f, dimTop),
+                    Size(dimLeft, dimBottom - dimTop),
+                )
+            }
+            if (dimRight < viewWidth && dimBottom > dimTop) {
+                drawRect(
+                    scrim,
+                    Offset(dimRight, dimTop),
+                    Size(viewWidth - dimRight, dimBottom - dimTop),
+                )
+            }
+
+            val frameColor = StudioTheme.Info
+            drawRect(
+                frameColor,
+                Offset(frameLeft, frameTop),
+                Size(state.overlayWidth * zoom, state.overlayHeight * zoom),
+                style = Stroke(width = max(1.5f, 1.5.dp.toPx())),
+            )
+            val handle = max(3f, 4.dp.toPx())
+            listOf(
+                Offset(frameLeft, frameTop),
+                Offset(frameRight, frameTop),
+                Offset(frameLeft, frameBottom),
+                Offset(frameRight, frameBottom),
+            ).forEach { corner ->
+                drawRect(
+                    frameColor,
+                    Offset(corner.x - handle / 2f, corner.y - handle / 2f),
+                    Size(handle, handle),
+                )
+            }
+        }
     }
+}
+
+private enum class MapSidePanelTab(val label: String) {
+    TILES("Tiles"),
+    FLAGS("Flags"),
 }
 
 @Composable
@@ -459,84 +648,152 @@ private fun TileMapSidePanel(
     modifier: Modifier,
 ) {
     val scrollState = rememberScrollState()
+    var tab by remember(editor) { mutableStateOf(MapSidePanelTab.TILES) }
+    LaunchedEffect(tab) { scrollState.scrollTo(0) }
+    val selectedFlags = if (state.selectedTile >= 0) {
+        state.tileFlags[state.selectedTile].orEmpty()
+    } else {
+        emptySet()
+    }
 
     Box(
         modifier.background(StudioTheme.EditorBackground)
             .border(1.dp, StudioTheme.Border),
     ) {
         Column(
-            Modifier.fillMaxSize()
-                .padding(9.dp)
-                .verticalScroll(scrollState),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxSize().padding(9.dp),
         ) {
-            StudioSectionLabel("TILES")
-            if (spriteEditor != null && spriteState != null) {
-                TilePicker(
-                    spriteEditor = spriteEditor,
-                    spriteState = spriteState,
-                    selectedTile = state.selectedTile,
-                    selectedTileWidth = state.selectedTileWidth,
-                    selectedTileHeight = state.selectedTileHeight,
-                    onSelectRange = { left, top, width, height ->
-                        editor.selectTileRange(left, top, width, height, spriteEditor.tileColumns)
-                    },
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StudioSegmentedControl(
+                    labels = MapSidePanelTab.entries.map { it.label },
+                    selectedIndex = tab.ordinal,
+                    onSelect = { tab = MapSidePanelTab.entries[it] },
+                    modifier = Modifier.weight(1f),
                 )
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        if (state.selectedTile == TileMap.EMPTY) {
-                            "Empty cell"
-                        } else {
-                            "Tile ${state.selectedTile} · " +
-                                "column ${state.selectedTile % spriteEditor.tileColumns}, " +
-                                "row ${state.selectedTile / spriteEditor.tileColumns}"
-                        },
-                        Modifier.weight(1f),
-                        color = StudioTheme.TextFaint,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 9.sp,
-                    )
-                    StudioButton(
-                        "Empty",
-                        onClick = { editor.selectTile(TileMap.EMPTY) },
-                        compact = true,
-                        variant = StudioButtonVariant.Ghost,
-                    )
-                }
-
-                StudioDivider()
-
-                TileFlagsContent(
-                    editor = editor,
-                    state = state,
-                    tileIndex = state.selectedTile,
-                )
-            } else {
-                Text(
-                    "Load a spritesheet to choose paint tiles.",
-                    color = StudioTheme.TextMuted,
-                    fontSize = 10.sp,
+                StudioHelpPopover(
+                    title = "Map shortcuts",
+                    shortcuts = listOf(
+                        "Left drag" to "Paint or select",
+                        "Middle / Space" to "Pan",
+                        "Wheel" to "Zoom",
+                        "Ctrl+Z / Y" to "Undo / redo",
+                        "Delete" to "Clear selection",
+                        "Screen button" to "Show/hide screen frame",
+                        "Drag frame edge" to "Move frame (Alt+drag inside)",
+                        "Arrow keys" to "Nudge frame (Shift: 4 cells)",
+                    ),
                 )
             }
 
-            StudioDivider()
+            Column(
+                Modifier.weight(1f)
+                    .fillMaxWidth()
+                    .padding(top = 9.dp)
+                    .verticalScroll(scrollState),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                when (tab) {
+                    MapSidePanelTab.TILES -> {
+                        if (spriteEditor != null && spriteState != null) {
+                            TilePicker(
+                                spriteEditor = spriteEditor,
+                                spriteState = spriteState,
+                                selectedTile = state.selectedTile,
+                                selectedTileWidth = state.selectedTileWidth,
+                                selectedTileHeight = state.selectedTileHeight,
+                                onSelectRange = { left, top, width, height ->
+                                    editor.selectTileRange(left, top, width, height, spriteEditor.tileColumns)
+                                },
+                            )
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    if (state.selectedTile == TileMap.EMPTY) {
+                                        "Empty cell"
+                                    } else {
+                                        "Tile ${state.selectedTile} · " +
+                                            "column ${state.selectedTile % spriteEditor.tileColumns}, " +
+                                            "row ${state.selectedTile / spriteEditor.tileColumns}"
+                                    },
+                                    Modifier.weight(1f),
+                                    color = StudioTheme.TextFaint,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 9.sp,
+                                )
+                                StudioButton(
+                                    "Empty",
+                                    onClick = { editor.selectTile(TileMap.EMPTY) },
+                                    compact = true,
+                                    variant = StudioButtonVariant.Ghost,
+                                )
+                            }
+                            if (state.selectedTile >= 0) {
+                                val manageInteraction = remember { MutableInteractionSource() }
+                                val manageHovered by manageInteraction.collectIsHoveredAsState()
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .background(if (manageHovered) StudioTheme.Hover else Color.Transparent)
+                                        .hoverable(manageInteraction)
+                                        .clickable { tab = MapSidePanelTab.FLAGS }
+                                        .padding(horizontal = 2.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        if (selectedFlags.isEmpty()) {
+                                            "No flags on this tile"
+                                        } else {
+                                            "${selectedFlags.size} flags on this tile"
+                                        },
+                                        Modifier.weight(1f),
+                                        color = StudioTheme.TextMuted,
+                                        fontSize = 9.sp,
+                                    )
+                                    Text("Manage", color = StudioTheme.Accent, fontSize = 9.sp)
+                                    Spacer(Modifier.width(3.dp))
+                                    StudioGlyph(
+                                        StudioGlyphKind.ChevronRight,
+                                        StudioTheme.Accent,
+                                        Modifier.size(10.dp),
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(
+                                "Load a spritesheet to choose paint tiles.",
+                                color = StudioTheme.TextMuted,
+                                fontSize = 10.sp,
+                            )
+                        }
+                    }
+                    MapSidePanelTab.FLAGS -> {
+                        SelectedTileSummary(
+                            state = state,
+                            spriteEditor = spriteEditor,
+                            spriteState = spriteState,
+                            onChooseTile = { tab = MapSidePanelTab.TILES },
+                        )
+                        TileFlagsContent(
+                            editor = editor,
+                            state = state,
+                            tileIndex = state.selectedTile,
+                        )
+                    }
+                }
+            }
 
+            Spacer(Modifier.height(8.dp))
             Text(
                 if (state.status.isBlank()) statusLine(state) else state.status,
                 color = if (state.hasUnsavedChanges) StudioTheme.Warning else StudioTheme.TextMuted,
                 fontSize = 9.sp,
                 lineHeight = 13.sp,
-            )
-            Text(
-                "Left drag: paint/select\nMiddle/Space drag: pan\nWheel: zoom\nCtrl+Z/Y: undo/redo\nDelete: clear selection",
-                color = StudioTheme.TextFaint,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 8.sp,
-                lineHeight = 12.sp,
             )
         }
         VerticalScrollbar(
@@ -552,6 +809,95 @@ private fun TileMapSidePanel(
                 hoverColor = StudioTheme.Accent.copy(alpha = 0.8f),
             ),
         )
+    }
+}
+
+@Composable
+private fun SelectedTileSummary(
+    state: TileMapEditorState,
+    spriteEditor: SpriteSheetEditorModel?,
+    spriteState: SpriteEditorState?,
+    onChooseTile: () -> Unit,
+) {
+    val tile = state.selectedTile
+    val columns = spriteEditor?.tileColumns ?: 1
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SelectedTilePreview(
+            tile = tile,
+            spriteEditor = spriteEditor,
+            spriteState = spriteState,
+            side = 32.dp,
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                if (tile == TileMap.EMPTY) "No tile selected" else "Tile $tile",
+                color = StudioTheme.TextBright,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                if (tile == TileMap.EMPTY) {
+                    "Flags attach to sprite tiles."
+                } else {
+                    "Column ${tile % columns} · Row ${tile / columns}"
+                },
+                color = StudioTheme.TextFaint,
+                fontSize = 9.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        StudioButton(
+            if (tile == TileMap.EMPTY) "Choose" else "Change",
+            onClick = onChooseTile,
+            compact = true,
+            variant = StudioButtonVariant.Ghost,
+        )
+    }
+}
+
+@Composable
+private fun SelectedTilePreview(
+    tile: Int,
+    spriteEditor: SpriteSheetEditorModel?,
+    spriteState: SpriteEditorState?,
+    side: Dp,
+) {
+    val bitmap = if (spriteEditor != null && spriteState != null) {
+        remember(spriteEditor, spriteState.pixelRevision) { spriteEditor.imageBitmap() }
+    } else {
+        null
+    }
+    Canvas(
+        Modifier.size(side)
+            .background(StudioTheme.Window)
+            .border(1.dp, StudioTheme.Border),
+    ) {
+        val columns = spriteEditor?.tileColumns ?: 0
+        val tileCount = spriteEditor?.let { it.tileColumns * it.tileRows } ?: 0
+        if (bitmap != null && columns > 0 && tile in 0 until tileCount) {
+            drawImage(
+                image = bitmap,
+                srcOffset = IntOffset((tile % columns) * 8, (tile / columns) * 8),
+                srcSize = IntSize(8, 8),
+                dstOffset = IntOffset.Zero,
+                dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                filterQuality = FilterQuality.None,
+            )
+        } else {
+            drawLine(
+                StudioTheme.BorderStrong,
+                Offset(size.width * 0.22f, size.height * 0.78f),
+                Offset(size.width * 0.78f, size.height * 0.22f),
+                strokeWidth = 1.dp.toPx(),
+            )
+        }
     }
 }
 

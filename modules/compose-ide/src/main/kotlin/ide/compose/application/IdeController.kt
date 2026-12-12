@@ -72,6 +72,8 @@ class IdeController(
                 settings.mapWidth,
                 settings.mapHeight,
                 tileFlagsPath = project.tileFlagsPath,
+                screenWidth = settings.screenWidth,
+                screenHeight = settings.screenHeight,
             )
         } catch (error: IOException) {
             reportTileMapLoadFailure(error)
@@ -183,6 +185,8 @@ class IdeController(
                 newSettings.mapWidth,
                 newSettings.mapHeight,
                 tileFlagsPath = newProject.tileFlagsPath,
+                screenWidth = newSettings.screenWidth,
+                screenHeight = newSettings.screenHeight,
             )
             val sourceFiles = newProject.sourceFiles()
             val initialPath = newProject.root.relativize(newProject.sourcePath)
@@ -882,23 +886,31 @@ class IdeController(
         val currentMapState = currentMapEditor?.state?.value
         if (currentMapState?.hasUnsavedChanges == true) currentMapEditor.save()
         val settings = project.saveProjectProperties(content)
-        val resized = currentMapState == null ||
+        val mapResized = currentMapState == null ||
             currentMapState.width != settings.mapWidth ||
             currentMapState.height != settings.mapHeight
-        if (resized) {
+        val screenResized = currentMapState != null &&
+            (currentMapState.screenWidth != settings.screenWidth ||
+                currentMapState.screenHeight != settings.screenHeight)
+        if (mapResized || screenResized) {
             tileMapEditor = TileMapEditorModel(
                 project.tileMapPath,
                 settings.mapWidth,
                 settings.mapHeight,
                 tileFlagsPath = project.tileFlagsPath,
+                screenWidth = settings.screenWidth,
+                screenHeight = settings.screenHeight,
             )
         }
         _state.value = _state.value.copy(
             projectSettings = settings,
-            status = if (resized) {
-                "Updated map size to ${settings.mapWidth}x${settings.mapHeight} tiles"
-            } else {
-                "Saved project properties"
+            status = when {
+                mapResized ->
+                    "Updated map size to ${settings.mapWidth}x${settings.mapHeight} tiles"
+                screenResized ->
+                    "Updated the game screen to ${settings.screenWidth}x" +
+                        "${settings.screenHeight} pixels"
+                else -> "Saved project properties"
             },
         )
     }

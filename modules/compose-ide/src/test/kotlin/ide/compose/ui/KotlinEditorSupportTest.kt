@@ -8,6 +8,48 @@ import kotlin.test.assertTrue
 
 class KotlinEditorSupportTest {
     @Test
+    fun acceptingAnApiFunctionCompletionAddsParenthesesAndPlacesTheCaretInside() {
+        val source = "graphics."
+        val method = kotlinCompletionItems(source, source.length).first { it.label == "cls" }
+
+        val insertion = completionInsertion(source, source.length, source.length, method)
+
+        assertEquals("graphics.cls()", insertion.text)
+        assertEquals("graphics.cls(".length, insertion.cursor)
+    }
+
+    @Test
+    fun acceptingAnApiFunctionCompletionReusesExistingParentheses() {
+        val source = "graphics.()"
+        val cursor = "graphics.".length
+        val method = kotlinCompletionItems("graphics.", cursor).first { it.label == "cls" }
+
+        val insertion = completionInsertion(source, cursor, cursor, method)
+
+        assertEquals("graphics.cls()", insertion.text)
+        assertEquals("graphics.cls(".length, insertion.cursor)
+    }
+
+    @Test
+    fun nonApiFunctionCompletionsKeepTheirExistingInsertionBehavior() {
+        val completion = KotlinCompletion(
+            label = "update",
+            kind = CompletionKind.FUNCTION,
+            origin = CompletionOrigin.FILE,
+        )
+
+        val insertion = completionInsertion("up", 0, 2, completion)
+
+        assertEquals("update", insertion.text)
+        assertEquals("update".length, insertion.cursor)
+    }
+
+    @Test
+    fun parameterInfoWaitsHalfASecond() {
+        assertEquals(500L, PARAMETER_INFO_DELAY_MS)
+    }
+
+    @Test
     fun doesNotSuggestIdentifierAlreadyPresentAroundCursor() {
         val source = "input.isPressed"
         val cursor = source.indexOf("isPress") + "isPress".length

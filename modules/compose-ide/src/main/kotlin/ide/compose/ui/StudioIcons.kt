@@ -27,6 +27,9 @@ internal enum class StudioGlyphKind {
     Check,
     Copy,
     Trash,
+    Pencil,
+    Help,
+    Screen,
 }
 
 @Composable
@@ -263,6 +266,60 @@ internal fun StudioGlyph(
                     topLeft = Offset(w * 0.28f, h * 0.34f),
                     size = Size(w * 0.44f, h * 0.5f),
                     style = line,
+                )
+            }
+            StudioGlyphKind.Pencil -> {
+                drawLine(
+                    color,
+                    Offset(w * 0.24f, h * 0.76f),
+                    Offset(w * 0.76f, h * 0.24f),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color,
+                    Offset(w * 0.2f, h * 0.82f),
+                    Offset(w * 0.32f, h * 0.72f),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round,
+                )
+            }
+            StudioGlyphKind.Help -> {
+                drawCircle(
+                    color,
+                    radius = w * 0.31f,
+                    center = Offset(w * 0.5f, h * 0.5f),
+                    style = line,
+                )
+                drawLine(
+                    color,
+                    Offset(w * 0.5f, h * 0.38f),
+                    Offset(w * 0.5f, h * 0.52f),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round,
+                )
+                drawCircle(color, radius = stroke * 0.7f, center = Offset(w * 0.5f, h * 0.68f))
+            }
+            StudioGlyphKind.Screen -> {
+                drawRect(
+                    color,
+                    topLeft = Offset(w * 0.14f, h * 0.2f),
+                    size = Size(w * 0.72f, h * 0.48f),
+                    style = line,
+                )
+                drawLine(
+                    color,
+                    Offset(w * 0.5f, h * 0.68f),
+                    Offset(w * 0.5f, h * 0.82f),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color,
+                    Offset(w * 0.32f, h * 0.84f),
+                    Offset(w * 0.68f, h * 0.84f),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round,
                 )
             }
         }

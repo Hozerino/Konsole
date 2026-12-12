@@ -16,6 +16,13 @@ tasks.named('jar') {
     archiveFileName = 'core_api.jar'
 }
 
+tasks.register('benchmarkTileMapPerformance', JavaExec) {
+    group = 'verification'
+    description = 'Benchmarks 512x512 tile-map rendering and named-flag lookups.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'konsole.TileMapPerformanceBenchmarkKt'
+}
+
 java {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11

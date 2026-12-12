@@ -38,6 +38,13 @@ data class TileMapEditorState(
     val offsetX: Float = 0f,
     val offsetY: Float = 0f,
     val viewAdjusted: Boolean = false,
+    val screenWidth: Int = 64,
+    val screenHeight: Int = 64,
+    val screenOverlayVisible: Boolean = false,
+    val overlayX: Int = 0,
+    val overlayY: Int = 0,
+    val overlayWidth: Int = 8,
+    val overlayHeight: Int = 8,
     val hoverX: Int? = null,
     val hoverY: Int? = null,
     val preview: List<TileMapCell> = emptyList(),
@@ -68,8 +75,16 @@ class TileMapEditorModel(
     tileWidth: Int = 8,
     tileHeight: Int = 8,
     private val tileFlagsPath: Path? = null,
+    screenWidth: Int = 64,
+    screenHeight: Int = 64,
 ) {
     private var flagsStatus = ""
+    private val screenPixelWidth = screenWidth.coerceAtLeast(1)
+    private val screenPixelHeight = screenHeight.coerceAtLeast(1)
+    private val overlayTileWidth = ceilDiv(screenPixelWidth, tileWidth.coerceAtLeast(1))
+    private val overlayTileHeight = ceilDiv(screenPixelHeight, tileHeight.coerceAtLeast(1))
+
+    private fun ceilDiv(value: Int, divisor: Int): Int = (value + divisor - 1) / divisor
     private var map: TileMap = loadOrCreate(defaultWidth, defaultHeight, tileWidth, tileHeight)
     private val initialFlags: TileFlagData = loadOrCreateFlags()
     private val _state = MutableStateFlow(
@@ -78,6 +93,10 @@ class TileMapEditorModel(
             height = map.height,
             tileWidth = map.tileWidth,
             tileHeight = map.tileHeight,
+            screenWidth = screenPixelWidth,
+            screenHeight = screenPixelHeight,
+            overlayWidth = overlayTileWidth,
+            overlayHeight = overlayTileHeight,
             flagNames = initialFlags.names,
             tileFlags = initialFlags.tiles,
             status = flagsStatus,
@@ -140,6 +159,29 @@ class TileMapEditorModel(
     @Synchronized
     fun showStatus(message: String) {
         update { copy(status = message) }
+    }
+
+    /** Shows or hides the movable frame that marks one game-screen of cells. */
+    @Synchronized
+    fun setScreenOverlayVisible(visible: Boolean) {
+        update {
+            copy(
+                screenOverlayVisible = visible,
+                overlayX = overlayX.coerceIn(0, max(0, width - overlayWidth)),
+                overlayY = overlayY.coerceIn(0, max(0, height - overlayHeight)),
+            )
+        }
+    }
+
+    /** Moves the screen frame to a map cell, keeping it inside the map. */
+    @Synchronized
+    fun moveScreenOverlay(x: Int, y: Int) {
+        update {
+            copy(
+                overlayX = x.coerceIn(0, max(0, width - overlayWidth)),
+                overlayY = y.coerceIn(0, max(0, height - overlayHeight)),
+            )
+        }
     }
 
     /** Creates a project flag and immediately enables it on [tileIndex]. */

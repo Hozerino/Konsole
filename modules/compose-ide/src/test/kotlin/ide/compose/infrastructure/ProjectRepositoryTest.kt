@@ -295,8 +295,8 @@ class ProjectRepositoryTest {
             }
             assertEquals("80", properties.getProperty("screen.width"))
             assertEquals("value", properties.getProperty("custom"))
-            assertEquals("30", properties.getProperty("map.width"))
-            assertEquals("24", properties.getProperty("map.height"))
+            assertEquals("10", properties.getProperty("map.width"))
+            assertEquals("8", properties.getProperty("map.height"))
             assertEquals("CUSTOM=123456FF\n", Files.readString(repository.palettePath))
             assertTrue(TileMapFormat.parse(Files.readString(repository.tileMapPath)).tiles().all {
                 it == TileMap.EMPTY
@@ -636,8 +636,8 @@ class ProjectRepositoryTest {
                 ide.compose.domain.ProjectSettings(
                     screenWidth = 320,
                     screenHeight = 180,
-                    mapWidth = 120,
-                    mapHeight = 69,
+                    mapWidth = 40,
+                    mapHeight = 23,
                 ),
                 repository.readSettings(),
             )
@@ -649,8 +649,8 @@ class ProjectRepositoryTest {
             Files.newInputStream(gameAssets.resolve("konsole.properties")).use(properties::load)
             assertEquals("160", properties.getProperty("screen.width"))
             assertEquals("144", properties.getProperty("screen.height"))
-            assertEquals("60", properties.getProperty("map.width"))
-            assertEquals("54", properties.getProperty("map.height"))
+            assertEquals("20", properties.getProperty("map.width"))
+            assertEquals("18", properties.getProperty("map.height"))
             assertEquals("1.0.0", properties.getProperty("version"))
         } finally {
             root.toFile().deleteRecursively()

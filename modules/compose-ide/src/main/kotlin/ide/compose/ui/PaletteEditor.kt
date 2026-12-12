@@ -107,6 +107,7 @@ internal fun PaletteEditor(
     onRemove: ((String) -> Unit)? = null,
     status: String? = null,
     compact: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val selected = items.firstOrNull { it.key == selectedKey }
     val tileWidth: Dp = if (compact) 84.dp else 104.dp
@@ -135,14 +136,20 @@ internal fun PaletteEditor(
                     fontSize = 9.sp,
                 )
             }
-            StudioButton(
-                "+ $addLabel",
-                onClick = {
-                    pickRgbaColor(selected?.color ?: OPAQUE_WHITE)?.let(onAddColor)
-                },
-                compact = true,
-                variant = StudioButtonVariant.Secondary,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                StudioButton(
+                    "+ $addLabel",
+                    onClick = {
+                        pickRgbaColor(selected?.color ?: OPAQUE_WHITE)?.let(onAddColor)
+                    },
+                    compact = true,
+                    variant = StudioButtonVariant.Secondary,
+                )
+                trailing?.invoke()
+            }
         }
 
         Text(subtitle, color = style.muted, fontSize = 10.sp, lineHeight = 15.sp)

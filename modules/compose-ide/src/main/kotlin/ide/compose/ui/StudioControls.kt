@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -30,8 +31,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
@@ -40,11 +44,13 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -237,6 +243,8 @@ internal fun StudioTextField(
     supportingColor: Color = StudioTheme.TextMuted,
     minHeight: Dp = StudioMetric.Control,
     onDone: (() -> Unit)? = null,
+    onCancel: (() -> Unit)? = null,
+    focusRequester: FocusRequester? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -263,13 +271,23 @@ internal fun StudioTextField(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = minHeight)
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
                 .onPreviewKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyDown && event.key == Key.Enter && onDone != null) {
-                        onDone()
-                        true
-                    } else {
+                    if (event.type != KeyEventType.KeyDown) {
                         false
+                    } else {
+                        when {
+                            event.key == Key.Enter && onDone != null -> {
+                                onDone()
+                                true
+                            }
+                            event.key == Key.Escape && onCancel != null -> {
+                                onCancel()
+                                true
+                            }
+                            else -> false
+                        }
                     }
                 },
             decorationBox = { inner ->
@@ -367,6 +385,133 @@ internal fun StudioSectionLabel(
     }
 }
 
+/** Two-or-more quiet tabs used inside inspectors and side panels. */
+@Composable
+internal fun StudioSegmentedControl(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier.fillMaxWidth()
+            .height(StudioMetric.ControlSmall)
+            .background(StudioTheme.InputBackground)
+            .border(1.dp, StudioTheme.Border)
+            .padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        labels.forEachIndexed { index, label ->
+            val selected = index == selectedIndex
+            val interaction = remember(label) { MutableInteractionSource() }
+            val hovered by interaction.collectIsHoveredAsState()
+            Box(
+                Modifier.weight(1f)
+                    .fillMaxHeight()
+                    .background(
+                        when {
+                            selected -> StudioTheme.Selection
+                            hovered -> StudioTheme.Hover
+                            else -> Color.Transparent
+                        },
+                    )
+                    .border(1.dp, if (selected) StudioTheme.SelectionBorder else Color.Transparent)
+                    .hoverable(interaction)
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        onClick = { onSelect(index) },
+                    )
+                    .drawBehind {
+                        if (selected) {
+                            val stroke = 2.dp.toPx()
+                            drawRect(
+                                StudioTheme.Accent,
+                                topLeft = Offset(0f, size.height - stroke),
+                                size = Size(size.width, stroke),
+                            )
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label.uppercase(),
+                    color = if (selected) StudioTheme.TextBright else StudioTheme.TextMuted,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.8.sp,
+                )
+            }
+        }
+    }
+}
+
+/** Small keyboard-shortcut popover so inspectors stay free of cheat sheets. */
+@Composable
+internal fun StudioHelpPopover(
+    title: String,
+    shortcuts: List<Pair<String, String>>,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier) {
+        StudioIconButton(
+            onClick = { expanded = !expanded },
+            selected = expanded,
+            size = 22.dp,
+        ) { color ->
+            StudioGlyph(StudioGlyphKind.Help, color, Modifier.size(12.dp))
+        }
+        if (expanded) {
+            Popup(
+                alignment = Alignment.TopEnd,
+                offset = with(LocalDensity.current) { IntOffset(0, 26.dp.roundToPx()) },
+                onDismissRequest = { expanded = false },
+                properties = PopupProperties(focusable = true),
+            ) {
+                Column(
+                    Modifier.width(236.dp)
+                        .background(StudioTheme.PanelRaised)
+                        .border(1.dp, StudioTheme.BorderStrong)
+                        .padding(10.dp)
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                                expanded = false
+                                true
+                            } else {
+                                false
+                            }
+                        },
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Text(
+                        title.uppercase(),
+                        color = StudioTheme.TextMuted,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.8.sp,
+                    )
+                    shortcuts.forEach { (keys, action) ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                keys,
+                                Modifier.width(100.dp),
+                                color = StudioTheme.Text,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 9.sp,
+                            )
+                            Text(action, color = StudioTheme.TextMuted, fontSize = 9.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun StudioDivider(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(1.dp).background(StudioTheme.Border))
@@ -385,12 +530,11 @@ internal fun StudioContextMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
     items: List<StudioMenuItem>,
+    popupAlignment: Alignment? = null,
+    popupOffset: IntOffset = IntOffset.Zero,
 ) {
     if (!expanded) return
-    Popup(
-        onDismissRequest = onDismissRequest,
-        properties = PopupProperties(focusable = true),
-    ) {
+    val menuContent: @Composable () -> Unit = {
         Column(
             Modifier
                 .width(172.dp)
@@ -441,6 +585,21 @@ internal fun StudioContextMenu(
                 }
             }
         }
+    }
+    if (popupAlignment == null) {
+        Popup(
+            onDismissRequest = onDismissRequest,
+            properties = PopupProperties(focusable = true),
+            content = menuContent,
+        )
+    } else {
+        Popup(
+            alignment = popupAlignment,
+            offset = popupOffset,
+            onDismissRequest = onDismissRequest,
+            properties = PopupProperties(focusable = true),
+            content = menuContent,
+        )
     }
 }
 

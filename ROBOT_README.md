@@ -288,13 +288,13 @@ releases/template/assets/game/tileflags.txt  # flag registry + per-tile flags
 ```
 
 `tilemap.txt` is a small header followed by cells. Empty cells are `-1`; `0` is
-a real tile. The default map covers the screen three times in each direction,
-measured in 8×8 tiles. For a 64×64 screen that is 24×24 cells.
+a real tile. The default map covers one full screen in each direction, measured
+in 8×8 tiles. For a 64×64 screen that is 8×8 cells.
 
 ```text
 version=1
-width=24
-height=24
+width=8
+height=8
 tile.width=8
 tile.height=8
 tiles:
@@ -317,8 +317,8 @@ the new bounds.
 
 Flags are user-defined names attached to whole spritesheet tiles. They are not
 limited to eight PICO-8 bits and can be created, renamed, and deleted in the Map
-screen's **Tile flags** panel, next to the tile picker. The Spritesheet screen is
-only responsible for pixels; the Map screen owns the logical tile setup.
+screen's **Flags** tab, beside the tile picker. The Spritesheet screen is only
+responsible for pixels; the Map screen owns the logical tile setup.
 `tileflags.txt` declares the registry in display order and stores sparse tile
 assignments:
 
@@ -330,10 +330,11 @@ flags=SOLID,HAZARD,WATER
 ```
 
 Create a flag with **New flag**; it is enabled on the tile currently selected in
-the Map screen's tile picker and can then be reused on other tiles. Renaming or
-deleting a flag does not edit game code. Saving in the Map screen writes the
-grid to `tilemap.txt` and flag definitions/assignments separately to
-`tileflags.txt`.
+the Map screen's tile picker and can then be reused on other tiles. The pencil
+button on a flag row opens its rename field and usage count. Deleting a flag
+asks for confirmation because game code is not rewritten. Saving in the Map
+screen writes the grid to `tilemap.txt` and flag definitions/assignments
+separately to `tileflags.txt`.
 **Compile & Run** writes the palette and flag files, stages the live map through
 a temporary file, and passes that file to Gradle.
 
@@ -341,6 +342,8 @@ Runtime API:
 
 ```kotlin
 graphics.map(0, 0) // draw the whole map at screen top-left
+graphics.map(0, 0, 4, 1) // start at map cell (4, 1), draw to the map edges
+graphics.map(0, 0, 4, 1, 8, 8) // start at (4, 1) and draw an 8x8-cell region
 val tile = graphics.mget(4, 6)
 graphics.mset(4, 6, 12)
 if (graphics.fget(12, "SOLID")) {
@@ -357,8 +360,12 @@ graphics.fset(12, "SOLID", true)
 
 `map(x, y)` treats `(x, y)` as the top-left of map row 0, exactly like the
 destination of `spr` and `sprTile`; later rows extend downward. Use
-`graphics.map(0, 0)` to place it at the screen's top-left. Screen coordinates
-use `(0, 0)` at the top-left, with x increasing right and y increasing down.
+`graphics.map(0, 0)` to place it at the screen's top-left. The optional source
+arguments are `map(x, y, tileX, tileY)`, where `tileX` and `tileY` choose the
+first map cell; by default the region continues to the map's right and bottom
+edges. Add `widthTiles` and `heightTiles` to draw a smaller region, such as one
+screen-sized window that follows a camera. Screen coordinates use `(0, 0)` at
+the top-left, with x increasing right and y increasing down.
 `graphics.screenWidth` and `graphics.screenHeight` are read-only pixel
 dimensions; use them to find the screen bounds.
 
@@ -456,11 +463,21 @@ on the startup screen. Resizing an existing map keeps the overlapping top-left
 cells, fills added cells with `-1`, and removes cells outside smaller bounds.
 Empty cells are stored as `-1`, while tile `0` is a normal tile.
 
-The same side panel owns tile flags. Selecting a tile in the picker shows its
-flags; flagged map cells display colored corner dots. **New flag** asks for a
-name and enables it on the selected tile, and every map cell using that tile
-shares the flag. **Edit** opens rename and delete actions plus a usage count.
-Renaming or deleting a flag never rewrites game code.
+The toolbar's **screen frame** button overlays the project's game-screen size on
+the map, using the width and height from the project settings. The frame dims
+everything outside it so you can judge what players will see. Drag the frame's
+edge (or hold Alt and drag inside it) to move it around the map; once the canvas
+has focus, the arrow keys nudge it by one cell and Shift+arrow moves it four
+cells. Hiding the frame leaves the map unchanged.
+
+The same side panel owns tile flags through **Tiles** and **Flags** tabs. The
+**Tiles** tab picks the paint brush and links to the selected tile's flags; the
+**Flags** tab shows the tile context, its enabled flags, and the flag registry.
+Flagged map cells display colored corner dots. **New flag** names a flag inline
+and enables it on the selected tile, the pencil opens rename and usage controls,
+and every map cell using that tile shares the flag. Deleting asks for
+confirmation, and renaming or deleting never rewrites game code. The side
+panel's **?** button lists the canvas shortcuts.
 
 The Code screen has tabs for open source and text files and a restricted project tree
 showing game sources, game assets, bundled libraries, and project configuration.
@@ -475,7 +492,7 @@ source tree open in read-only editor tabs; opening one leaves other documents'
 tabs intact.
 Click `palette.txt`, `tilemap.txt`, or `tileflags.txt` to inspect its contents
 in a read-only editor tab without leaving the Code screen. Change palette colors
-in the Spritesheet palette panel, flags in the Map screen's tile flags panel, and
+in the Spritesheet palette panel, flags in the Map screen's **Flags** tab, and
 map cells on the Map screen. Click `konsole.properties` to edit the configuration
 as text; save it with **Save** or before **Compile & Run**.
 Drag the divider above **Build Output** to resize it and give the code or

@@ -3,6 +3,8 @@ package ide.compose.ui
 import ide.compose.domain.ApiDocumentation
 import ide.compose.domain.ApiMemberKind
 
+internal const val PARAMETER_INFO_DELAY_MS = 500L
+
 /** One parameter in a call signature, formatted for the editor tooltip. */
 internal data class ParameterHint(
     val name: String,

@@ -388,7 +388,8 @@ private fun CreateProjectForm(
                 letterSpacing = (-0.2).sp,
             )
             Text(
-                "Set the console, spritesheet, and starter palette. Map dimensions can be changed in the editor.",
+                "Set the console, spritesheet, and starter palette. The map starts at " +
+                    "one full screen of 8×8 tiles and can be resized in the editor.",
                 color = StudioTheme.TextMuted,
                 fontSize = 11.sp,
                 lineHeight = 16.sp,

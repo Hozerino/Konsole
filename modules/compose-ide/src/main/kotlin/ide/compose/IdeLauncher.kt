@@ -132,6 +132,7 @@ private fun launchIde() = application {
                 } else {
                     IdeWindow(
                         controller = activeController,
+                        releaseVersion = paths.releaseVersion,
                         onStartAnotherProject = {
                             activeController.dispose()
                             controller = null

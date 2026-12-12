@@ -83,8 +83,8 @@ data class ProjectSettings(
     val mapHeight: Int = defaultMapTiles(screenHeight),
 ) {
     companion object {
-        /** The default map covers the screen three times per axis, rounded up to whole 8x8 tiles. */
+        /** The default map covers one full screen per axis, rounded up to whole 8x8 tiles. */
         fun defaultMapTiles(screenPixels: Int): Int =
-            ((screenPixels.coerceAtLeast(1) + 7) / 8) * 3
+            (screenPixels.coerceAtLeast(1) + 7) / 8
     }
 }

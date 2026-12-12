@@ -503,13 +503,19 @@ private fun PalettePanel(
                 },
                 onRemove = { key -> parsePaletteKey(key)?.let(editor::removePaletteColor) },
                 status = state.status.ifBlank { null },
-            )
-            Text(
-                "Wheel: zoom\nSpace/middle drag: pan\nCtrl+Z/Y: undo/redo\nCtrl+X/C/V: cut/copy/paste\nDelete: clear selection\nEsc: cancel paste",
-                color = StudioTheme.TextFaint,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 8.sp,
-                lineHeight = 12.sp,
+                trailing = {
+                    StudioHelpPopover(
+                        title = "Canvas shortcuts",
+                        shortcuts = listOf(
+                            "Wheel" to "Zoom",
+                            "Space / middle" to "Pan",
+                            "Ctrl+Z / Y" to "Undo / redo",
+                            "Ctrl+X / C / V" to "Cut / copy / paste",
+                            "Delete" to "Clear selection",
+                            "Esc" to "Cancel paste",
+                        ),
+                    )
+                },
             )
         }
         VerticalScrollbar(

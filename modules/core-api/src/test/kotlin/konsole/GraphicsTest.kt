@@ -155,6 +155,42 @@ class GraphicsTest {
     }
 
     @Test
+    fun `map source offset defaults to the rest of the map`() {
+        val sheet = SpriteSheet(
+            width = 16,
+            height = 8,
+            pixels = IntArray(16 * 8) { index ->
+                if (index % 16 < 8) TestColors.RED else TestColors.GREEN
+            },
+        )
+        val map = TileMap(
+            width = 3,
+            height = 2,
+            tiles = intArrayOf(0, 1, 0, 1, 0, 1),
+        )
+        val framebuffer = Framebuffer(16, 8)
+        val graphics = Graphics(framebuffer, sheet, map)
+
+        graphics.map(x = 0, y = 0, tileX = 1, tileY = 1)
+
+        assertEquals(TestColors.RED, framebuffer.getPixel(0, 0))
+        assertEquals(TestColors.GREEN, framebuffer.getPixel(8, 0))
+    }
+
+    @Test
+    fun `map reports the requested region when it is outside the map`() {
+        val sheet = SpriteSheet(8, 8, IntArray(64) { TestColors.RED })
+        val map = TileMap(2, 2, intArrayOf(0, 0, 0, 0))
+        val graphics = Graphics(Framebuffer(16, 16), sheet, map)
+
+        val error = assertFailsWith<IllegalArgumentException> {
+            graphics.map(0, 0, tileX = 1, tileY = 0, widthTiles = 2, heightTiles = 1)
+        }
+        assertTrue(error.message.orEmpty().contains("(1, 0) 2x1"))
+        assertTrue(error.message.orEmpty().contains("2x2"))
+    }
+
+    @Test
     fun `map skips empty cells`() {
         val sheet = SpriteSheet(8, 8, IntArray(64) { TestColors.RED })
         val map = TileMap(2, 1, intArrayOf(-1, 0))
@@ -165,6 +201,34 @@ class GraphicsTest {
 
         assertEquals(Colors.TRANSPARENT, framebuffer.getPixel(0, 0))
         assertEquals(TestColors.RED, framebuffer.getPixel(8, 0))
+    }
+
+    @Test
+    fun `map clips offscreen cells while drawing partially visible tiles`() {
+        val sheet = SpriteSheet(8, 8, IntArray(64) { TestColors.RED })
+        val map = TileMap(3, 2, IntArray(6))
+        val framebuffer = Framebuffer(16, 16)
+        val graphics = Graphics(framebuffer, sheet, map)
+
+        graphics.map(x = -4, y = -3)
+
+        assertEquals(TestColors.RED, framebuffer.getPixel(0, 0))
+        assertEquals(TestColors.RED, framebuffer.getPixel(3, 4))
+        assertEquals(TestColors.RED, framebuffer.getPixel(4, 0))
+        assertEquals(TestColors.RED, framebuffer.getPixel(15, 12))
+        assertEquals(Colors.TRANSPARENT, framebuffer.getPixel(0, 13))
+    }
+
+    @Test
+    fun `map keeps a tile visible when sprite dimensions exceed map spacing`() {
+        val sheet = SpriteSheet(8, 8, IntArray(64) { TestColors.RED })
+        val map = TileMap(2, 1, intArrayOf(0, TileMap.EMPTY), tileWidth = 4, tileHeight = 4)
+        val framebuffer = Framebuffer(4, 4)
+        val graphics = Graphics(framebuffer, sheet, map)
+
+        graphics.map(x = -7, y = 0)
+
+        assertEquals(TestColors.RED, framebuffer.getPixel(0, 0))
     }
 
     @Test

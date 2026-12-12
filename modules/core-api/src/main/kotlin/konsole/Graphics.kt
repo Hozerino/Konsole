@@ -96,32 +96,48 @@ class Graphics(
      * To place the map at the top-left of the screen, use `map(0, 0)`.
      *
      * [tileX] and [tileY] select the first map cell to draw. By default the
-     * whole map is drawn. Cells containing [TileMap.EMPTY] are skipped.
+     * region runs from that cell to the map's right and bottom edges, so
+     * `map(0, 0)` draws the whole map. Pass [widthTiles] and [heightTiles] to
+     * draw a smaller region. Cells containing [TileMap.EMPTY] or outside the
+     * framebuffer are skipped.
      */
     @ApiDoc(
-        description = "Draws the tile map. The destination is the top-left of the first map cell, like spr. Row 0 is drawn at y and later rows extend downward.",
-        example = "graphics.map(0, 0)",
+        description = "Draws the tile map, skipping cells outside the framebuffer. The destination is the top-left of the first map cell, like spr. Row 0 is drawn at y and later rows extend downward. By default the region runs from the source cell to the map edges.",
+        example = "graphics.map(0, 0, 4, 1)",
     )
     fun map(
         x: Int,
         y: Int,
         tileX: Int = 0,
         tileY: Int = 0,
-        widthTiles: Int = requireTileMap().width,
-        heightTiles: Int = requireTileMap().height,
+        widthTiles: Int = requireTileMap().width - tileX,
+        heightTiles: Int = requireTileMap().height - tileY,
     ) {
         val sheet = requireNotNull(spriteSheet) { "No sprite sheet was provided to Graphics" }
         val map = requireTileMap()
         require(tileX >= 0 && tileY >= 0) { "Map source coordinates must be non-negative." }
+        require(tileX < map.width && tileY < map.height) {
+            "Map source ($tileX, $tileY) is outside the ${map.width}x${map.height} tile map."
+        }
         require(widthTiles > 0 && heightTiles > 0) {
             "Map width and height must be positive."
         }
         require(tileX + widthTiles <= map.width && tileY + heightTiles <= map.height) {
-            "Map region extends beyond the tile map."
+            "Map region ($tileX, $tileY) ${widthTiles}x${heightTiles} extends beyond the " +
+                "${map.width}x${map.height} tile map."
         }
 
-        for (mapY in 0 until heightTiles) {
-            for (mapX in 0 until widthTiles) {
+        val startMapX = ceilDiv(1L - sheet.tileWidth - x, map.tileWidth.toLong())
+            .coerceIn(0L, widthTiles.toLong()).toInt()
+        val endMapX = ceilDiv(framebuffer.width.toLong() - x, map.tileWidth.toLong())
+            .coerceIn(0L, widthTiles.toLong()).toInt()
+        val startMapY = ceilDiv(1L - sheet.tileHeight - y, map.tileHeight.toLong())
+            .coerceIn(0L, heightTiles.toLong()).toInt()
+        val endMapY = ceilDiv(framebuffer.height.toLong() - y, map.tileHeight.toLong())
+            .coerceIn(0L, heightTiles.toLong()).toInt()
+
+        for (mapY in startMapY until endMapY) {
+            for (mapX in startMapX until endMapX) {
                 val tile = map[tileX + mapX, tileY + mapY]
                 if (tile == TileMap.EMPTY) continue
                 require(tile < sheet.tileCount) {
@@ -140,6 +156,9 @@ class Graphics(
             }
         }
     }
+
+    private fun ceilDiv(value: Long, divisor: Long): Long =
+        -Math.floorDiv(-value, divisor)
 
     /** Returns the tile at map coordinates `(x, y)`, or -1 for an empty or outside cell. */
     @ApiDoc(

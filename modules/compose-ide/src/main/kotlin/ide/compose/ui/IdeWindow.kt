@@ -44,10 +44,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ide.compose.application.IdeController
@@ -59,6 +61,7 @@ import java.awt.Cursor
 @Composable
 fun IdeWindow(
     controller: IdeController,
+    releaseVersion: String,
     onStartAnotherProject: () -> Unit = {},
     onOpenAnotherProject: () -> Unit = {},
     closePromptVisible: Boolean = false,
@@ -80,6 +83,7 @@ fun IdeWindow(
         .orEmpty()
     var pendingProjectAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var savingBeforeProjectSwitch by remember { mutableStateOf(false) }
+    var aboutDialogVisible by remember { mutableStateOf(false) }
     var caretLine by remember(state.activeSourceFile) { mutableStateOf(1) }
     var caretColumn by remember(state.activeSourceFile) { mutableStateOf(1) }
     val scope = rememberCoroutineScope()
@@ -115,6 +119,7 @@ fun IdeWindow(
                         onOpenAnotherProject = { requestProjectAction(onOpenAnotherProject) },
                         onExportCartridge = controller::exportCartridge,
                         onGenerateRelease = controller::generateRelease,
+                        onShowAbout = { aboutDialogVisible = true },
                     )
                     Toolbar(state, controller, hasUnsavedSprites)
                     ScreenTabs(state, controller)
@@ -200,6 +205,33 @@ fun IdeWindow(
                 )
             }
         }
+        if (aboutDialogVisible) {
+            StudioDialog(
+                title = "About FantasyKonsole",
+                onDismissRequest = { aboutDialogVisible = false },
+                width = 360.dp,
+                actions = {
+                    StudioButton(
+                        "Close",
+                        onClick = { aboutDialogVisible = false },
+                        variant = StudioButtonVariant.Primary,
+                    )
+                },
+            ) {
+                Text(
+                    "FantasyKonsole IDE",
+                    color = StudioTheme.TextBright,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Current release: $releaseVersion",
+                    color = StudioTheme.Text,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                )
+            }
+        }
         pendingProjectAction?.let { action ->
             StudioDialog(
                 title = "Unsaved project changes",
@@ -261,6 +293,7 @@ private fun TitleBar(
     onOpenAnotherProject: () -> Unit,
     onExportCartridge: () -> Unit,
     onGenerateRelease: () -> Unit,
+    onShowAbout: () -> Unit,
 ) {
     val projectName = remember(state.projectPath) {
         state.projectPath.trimEnd('\\', '/')
@@ -316,6 +349,13 @@ private fun TitleBar(
                 StudioMenuItem("Standalone", onGenerateRelease, enabled = state.sourceLoaded && !state.isBuilding),
             ),
         )
+        Text(
+            "About",
+            Modifier.clickable(onClick = onShowAbout).padding(horizontal = 8.dp, vertical = 5.dp),
+            color = StudioTheme.TextMuted,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+        )
         Spacer(Modifier.weight(1f))
         Text(
             if (hasChanges) "UNSAVED" else if (state.isBuilding) "WORKING" else "READY",
@@ -337,6 +377,7 @@ private fun TopBarMenu(
     items: List<StudioMenuItem>,
 ) {
     var expanded by remember(label) { mutableStateOf(false) }
+    var anchorHeight by remember(label) { mutableStateOf(0) }
     val interaction = remember(label) { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     Box {
@@ -350,7 +391,8 @@ private fun TopBarMenu(
                     enabled = enabled,
                     onClick = { expanded = true },
                 )
-                .padding(horizontal = 8.dp, vertical = 5.dp),
+                .padding(horizontal = 8.dp, vertical = 5.dp)
+                .onSizeChanged { anchorHeight = it.height },
             color = when {
                 !enabled -> StudioTheme.TextFaint
                 hovered -> StudioTheme.TextBright
@@ -363,6 +405,8 @@ private fun TopBarMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             items = items,
+            popupAlignment = Alignment.TopStart,
+            popupOffset = IntOffset(0, anchorHeight),
         )
     }
 }

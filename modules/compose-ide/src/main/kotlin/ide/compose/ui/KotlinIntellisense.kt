@@ -31,6 +31,11 @@ internal data class KotlinCompletion(
     val priority: Int = 0,
 )
 
+internal data class CompletionInsertion(
+    val text: String,
+    val cursor: Int,
+)
+
 internal data class CompletionContext(
     val prefix: String,
     val tokenStart: Int,
@@ -38,6 +43,30 @@ internal data class CompletionContext(
     val receiverExpression: String?,
     val insideString: Boolean = false,
 )
+
+internal fun completionInsertion(
+    source: String,
+    tokenStart: Int,
+    cursor: Int,
+    completion: KotlinCompletion,
+): CompletionInsertion {
+    require(tokenStart in 0..cursor && cursor <= source.length) {
+        "Completion range is outside the source text."
+    }
+    val isApiFunction = completion.origin == CompletionOrigin.API &&
+        completion.kind == CompletionKind.FUNCTION
+    val hasOpeningParenthesis = isApiFunction && source.getOrNull(cursor) == '('
+    val suffix = when {
+        !isApiFunction || hasOpeningParenthesis -> completion.label
+        else -> "${completion.label}()"
+    }
+    val updated = source.replaceRange(tokenStart, cursor, suffix)
+    val cursorAfterName = tokenStart + completion.label.length
+    return CompletionInsertion(
+        text = updated,
+        cursor = cursorAfterName + if (isApiFunction) 1 else 0,
+    )
+}
 
 internal data class ReceiverTypeInfo(
     val typeName: String,
@@ -952,5 +981,4 @@ private val FunctionDeclaration = Regex(
 private val PropertyDeclaration = Regex(
     """\b(?:val|var)\s+([A-Za-z_]\w*)\s*(?::\s*([^=\n]+?))?\s*(?:=\s*([^\n]+))?""",
 )
-
 

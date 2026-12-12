@@ -2,23 +2,34 @@ package ide.compose.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ide.compose.application.TileMapEditorModel
@@ -29,8 +40,9 @@ import konsole.TileFlagsFormat
  * Flag inspector for the tile selected in the Map screen's tile picker.
  *
  * Flags belong to whole 8x8 spritesheet tiles, not to individual map cells, so
- * every map cell that uses a tile shares that tile's flags. The Spritesheet
- * screen stays focused on pixels; the Map screen owns the logical tile setup.
+ * every map cell that uses a tile shares that tile's flags. The panel keeps the
+ * tile context, the toggle list, and the rename form in one quiet surface; the
+ * global primary action stays reserved for running the game.
  */
 @Composable
 internal fun TileFlagsContent(
@@ -41,157 +53,135 @@ internal fun TileFlagsContent(
 ) {
     val validTile = tileIndex >= 0
     val enabled = if (validTile) state.tileFlags[tileIndex].orEmpty() else emptySet()
-    var selectedFlag by remember(editor) { mutableStateOf<String?>(null) }
-    var showCreateDialog by remember(editor) { mutableStateOf(false) }
+    var creating by remember(editor) { mutableStateOf(false) }
+    var editingFlag by remember(editor) { mutableStateOf<String?>(null) }
+    var deleteTarget by remember(editor) { mutableStateOf<String?>(null) }
 
-    Column(
-        modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(9.dp),
-    ) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    "TILE FLAGS",
-                    color = StudioTheme.TextMuted,
-                    fontSize = 9.sp,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                    letterSpacing = 0.9.sp,
-                )
-                Text(
-                    state.flagNames.size.toString().padStart(2, '0'),
-                    color = StudioTheme.Accent,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 9.sp,
+            Text(
+                "TILE FLAGS",
+                color = StudioTheme.TextMuted,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.9.sp,
+            )
+            Spacer(Modifier.width(7.dp))
+            Text(
+                state.flagNames.size.toString().padStart(2, '0'),
+                color = StudioTheme.Accent,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+            )
+            Spacer(Modifier.weight(1f))
+            if (!creating) {
+                StudioButton(
+                    "New flag",
+                    onClick = {
+                        creating = true
+                        editingFlag = null
+                    },
+                    enabled = validTile,
+                    compact = true,
+                    variant = StudioButtonVariant.Secondary,
+                    leading = { color -> StudioGlyph(StudioGlyphKind.Plus, color, Modifier.size(9.dp)) },
                 )
             }
-            StudioButton(
-                "+ New flag",
-                onClick = { showCreateDialog = true },
-                enabled = validTile,
-                compact = true,
-                variant = StudioButtonVariant.Primary,
+        }
+
+        when {
+            !validTile -> Text(
+                "Select a paint tile to toggle its flags.",
+                color = StudioTheme.TextFaint,
+                fontSize = 9.sp,
+            )
+            state.flagNames.isNotEmpty() -> Text(
+                "${enabled.size} of ${state.flagNames.size} enabled on this tile",
+                color = StudioTheme.TextFaint,
+                fontSize = 9.sp,
             )
         }
 
-        Column(
-            Modifier.fillMaxWidth()
-                .background(StudioTheme.Panel)
-                .border(1.dp, StudioTheme.Border)
-                .padding(9.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            if (validTile) {
-                Text(
-                    "TILE $tileIndex",
-                    color = StudioTheme.TextBright,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                )
-                Text(
-                    "${enabled.size} of ${state.flagNames.size} flags enabled",
-                    color = StudioTheme.TextMuted,
-                    fontSize = 9.sp,
-                )
-            } else {
-                Text(
-                    "NO TILE SELECTED",
-                    color = StudioTheme.TextBright,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                )
-                Text(
-                    "Choose a tile from the picker to edit its flags.",
-                    color = StudioTheme.TextMuted,
-                    fontSize = 9.sp,
-                )
-            }
+        if (creating && validTile) {
+            NewFlagEditor(
+                editor = editor,
+                tileIndex = tileIndex,
+                onCancel = { creating = false },
+                onCreated = { name ->
+                    creating = false
+                    editingFlag = name
+                },
+            )
         }
 
-        Text(
-            "Flags belong to a spritesheet tile. Every map cell using this tile shares them.",
-            color = StudioTheme.TextMuted,
-            fontSize = 10.sp,
-            lineHeight = 15.sp,
-        )
-
-        if (state.flagNames.isEmpty()) {
-            Box(
+        if (state.flagNames.isNotEmpty() || !creating) {
+            Column(
                 Modifier.fillMaxWidth()
                     .background(StudioTheme.Panel)
-                    .border(1.dp, StudioTheme.Border)
-                    .padding(horizontal = 12.dp, vertical = 18.dp),
-                contentAlignment = Alignment.Center,
+                    .border(1.dp, StudioTheme.Border),
             ) {
-                Text(
-                    "No flags yet. Create one to mark the selected tile.",
-                    color = StudioTheme.TextMuted,
-                    fontSize = 10.sp,
-                )
-            }
-        } else {
-            state.flagNames.forEach { name ->
-                FlagRow(
-                    name = name,
-                    checked = name in enabled,
-                    enabled = validTile,
-                    usage = state.tileFlags.values.count { name in it },
-                    selectedForEdit = selectedFlag == name,
-                    onCheckedChange = { checked -> editor.toggleFlag(name, checked, tileIndex) },
-                    onSelect = { selectedFlag = name },
-                )
+                if (state.flagNames.isEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("No flags yet", color = StudioTheme.TextMuted, fontSize = 10.sp)
+                        Spacer(Modifier.weight(1f))
+                        StudioButton(
+                            "Create one",
+                            onClick = { creating = true },
+                            enabled = validTile,
+                            compact = true,
+                            variant = StudioButtonVariant.Ghost,
+                        )
+                    }
+                } else {
+                    state.flagNames.forEachIndexed { index, name ->
+                        if (index > 0) StudioDivider()
+                        FlagRow(
+                            name = name,
+                            checked = name in enabled,
+                            enabled = validTile,
+                            usage = state.tileFlags.values.count { name in it },
+                            editing = editingFlag == name,
+                            onToggle = { checked -> editor.toggleFlag(name, checked, tileIndex) },
+                            onEdit = {
+                                creating = false
+                                editingFlag = if (editingFlag == name) null else name
+                            },
+                        )
+                        if (editingFlag == name) {
+                            FlagDetails(
+                                editor = editor,
+                                name = name,
+                                usage = state.tileFlags.values.count { name in it },
+                                onRenamed = { renamed -> editingFlag = renamed },
+                                onDeleteRequest = { deleteTarget = name },
+                                onClose = { editingFlag = null },
+                            )
+                        }
+                    }
+                }
             }
         }
-
-        selectedFlag?.let { name ->
-            if (name in state.flagNames) {
-                FlagDetails(
-                    editor = editor,
-                    name = name,
-                    usage = state.tileFlags.values.count { name in it },
-                    onRenamed = { renamed -> selectedFlag = renamed },
-                    onDeleted = { selectedFlag = null },
-                )
-            }
-        }
-
-        if (state.status.isNotBlank()) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Box(Modifier.padding(top = 5.dp).size(4.dp).background(StudioTheme.Accent))
-                Text(state.status, color = StudioTheme.TextMuted, fontSize = 9.sp, lineHeight = 13.sp)
-            }
-        }
-
-        Text(
-            "Renaming or deleting a flag does not change game code.\n" +
-                "Saved in tileflags.txt from the Map screen.",
-            color = StudioTheme.TextFaint,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 8.sp,
-            lineHeight = 12.sp,
-        )
     }
 
-    if (showCreateDialog && validTile) {
-        NewFlagDialog(
-            editor = editor,
-            tileIndex = tileIndex,
-            onDismiss = { showCreateDialog = false },
-            onCreated = { name ->
-                showCreateDialog = false
-                selectedFlag = name
-            },
-        )
+    deleteTarget?.let { name ->
+        if (name in state.flagNames) {
+            DeleteFlagDialog(
+                name = name,
+                usage = state.tileFlags.values.count { name in it },
+                onDismiss = { deleteTarget = null },
+                onConfirm = {
+                    editor.deleteFlag(name)
+                    deleteTarget = null
+                    if (editingFlag == name) editingFlag = null
+                },
+            )
+        }
     }
 }
 
@@ -201,38 +191,75 @@ private fun FlagRow(
     checked: Boolean,
     enabled: Boolean,
     usage: Int,
-    selectedForEdit: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    onSelect: () -> Unit,
+    editing: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onEdit: () -> Unit,
 ) {
+    val interaction = remember(name) { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
     Row(
         Modifier.fillMaxWidth()
-            .background(if (selectedForEdit) StudioTheme.Selection else Color.Transparent)
-            .border(1.dp, if (selectedForEdit) StudioTheme.SelectionBorder else Color.Transparent)
-            .padding(horizontal = 4.dp, vertical = 1.dp),
+            .height(StudioMetric.ControlSmall)
+            .background(
+                when {
+                    editing -> StudioTheme.Selection
+                    hovered -> StudioTheme.Hover
+                    else -> Color.Transparent
+                },
+            )
+            .hoverable(interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                onClick = { onToggle(!checked) },
+            )
+            .padding(start = 8.dp, end = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.size(4.dp).background(flagColor(name)))
-        StudioCheckbox(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            label = name,
-            enabled = enabled,
-            modifier = Modifier.weight(1f),
-        )
+        Box(Modifier.size(6.dp).background(flagColor(name)))
+        Box(
+            Modifier.size(13.dp)
+                .background(if (checked) StudioTheme.Accent else Color.Transparent)
+                .border(
+                    1.dp,
+                    when {
+                        checked -> StudioTheme.Accent
+                        hovered && enabled -> StudioTheme.BorderStrong
+                        else -> StudioTheme.Border
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) {
+                StudioGlyph(StudioGlyphKind.Check, StudioTheme.AccentText, Modifier.size(9.dp))
+            }
+        }
         Text(
-            if (usage == 1) "1 tile" else "$usage tiles",
-            color = StudioTheme.TextFaint,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 8.sp,
+            name,
+            Modifier.weight(1f),
+            color = if (enabled) StudioTheme.Text else StudioTheme.TextMuted,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
-        StudioButton(
-            "Edit",
-            onClick = onSelect,
-            compact = true,
-            variant = StudioButtonVariant.Ghost,
-        )
+        if (usage > 0) {
+            Text(
+                flagUsageLabel(usage),
+                color = StudioTheme.TextFaint,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 8.sp,
+                maxLines = 1,
+            )
+        }
+        StudioIconButton(
+            onClick = onEdit,
+            selected = editing,
+            size = 20.dp,
+        ) { color ->
+            StudioGlyph(StudioGlyphKind.Pencil, color, Modifier.size(10.dp))
+        }
     }
 }
 
@@ -242,43 +269,44 @@ private fun FlagDetails(
     name: String,
     usage: Int,
     onRenamed: (String) -> Unit,
-    onDeleted: () -> Unit,
+    onDeleteRequest: () -> Unit,
+    onClose: () -> Unit,
 ) {
     var draft by remember(name) { mutableStateOf(name) }
     val trimmed = draft.trim()
     val validationError = TileFlagsFormat.nameError(trimmed)
         ?: if (trimmed != name && trimmed in editor.state.value.flagNames) {
-            "Another flag already uses the name '$trimmed'."
+            "Another flag already uses '$trimmed'."
         } else {
             null
         }
     val canApply = validationError == null && trimmed != name
+    val focusRequester = remember { FocusRequester() }
 
     Column(
         Modifier.fillMaxWidth()
-            .background(StudioTheme.Panel)
-            .border(1.dp, StudioTheme.Border)
+            .background(StudioTheme.EditorBackground)
+            .topRule()
             .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(Modifier.size(10.dp).background(flagColor(name)))
             Text(
-                name,
+                "RENAME FLAG",
                 Modifier.weight(1f),
-                color = StudioTheme.TextBright,
-                fontSize = 12.sp,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                color = StudioTheme.TextMuted,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.7.sp,
             )
             Text(
-                if (usage == 1) "1 tile" else "$usage tiles",
+                flagUsageLabel(usage),
                 color = StudioTheme.TextFaint,
                 fontFamily = FontFamily.Monospace,
-                fontSize = 9.sp,
+                fontSize = 8.sp,
             )
         }
 
@@ -286,12 +314,13 @@ private fun FlagDetails(
             value = draft,
             onValueChange = { draft = it },
             modifier = Modifier.fillMaxWidth(),
-            label = "Flag name",
             placeholder = "SOLID",
             isError = validationError != null,
-            supportingText = validationError ?: "Use this name with graphics.fget(tile, name).",
-            supportingColor = if (validationError != null) StudioTheme.Error else StudioTheme.TextMuted,
+            supportingText = validationError ?: "Game code keeps the old name until you update it.",
+            supportingColor = if (validationError != null) StudioTheme.Error else StudioTheme.TextFaint,
             onDone = { if (canApply && editor.renameFlag(name, trimmed)) onRenamed(trimmed) },
+            onCancel = onClose,
+            focusRequester = focusRequester,
         )
 
         Row(
@@ -306,25 +335,25 @@ private fun FlagDetails(
                 variant = StudioButtonVariant.Primary,
                 compact = true,
             )
-            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
             StudioButton(
                 "Delete",
-                onClick = {
-                    editor.deleteFlag(name)
-                    onDeleted()
-                },
+                onClick = onDeleteRequest,
                 variant = StudioButtonVariant.Danger,
                 compact = true,
+                leading = { color -> StudioGlyph(StudioGlyphKind.Trash, color, Modifier.size(10.dp)) },
             )
         }
     }
+
+    LaunchedEffect(name) { focusRequester.requestFocus() }
 }
 
 @Composable
-private fun NewFlagDialog(
+private fun NewFlagEditor(
     editor: TileMapEditorModel,
     tileIndex: Int,
-    onDismiss: () -> Unit,
+    onCancel: () -> Unit,
     onCreated: (String) -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
@@ -332,43 +361,102 @@ private fun NewFlagDialog(
     val validationError = TileFlagsFormat.nameError(trimmed)
         ?: if (trimmed in editor.state.value.flagNames) "A flag with this name already exists." else null
     val canCreate = validationError == null
+    val focusRequester = remember { FocusRequester() }
 
-    StudioDialog(
-        title = "New tile flag",
-        onDismissRequest = onDismiss,
-        actions = {
-            StudioButton("Cancel", onClick = onDismiss, variant = StudioButtonVariant.Ghost, compact = true)
-            StudioButton(
-                "Create",
-                onClick = {
-                    if (editor.createFlag(trimmed, tileIndex)) onCreated(trimmed)
-                },
-                enabled = canCreate,
-                variant = StudioButtonVariant.Primary,
-                compact = true,
-            )
-        },
+    Column(
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(
-            "Name the flag, then enable it on tile $tileIndex. The same flag can be " +
-                "reused on any other spritesheet tile.",
-            color = StudioTheme.Text,
-            fontSize = 12.sp,
-            lineHeight = 18.sp,
-        )
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "NEW FLAG",
+                Modifier.weight(1f),
+                color = StudioTheme.TextMuted,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.7.sp,
+            )
+            Text(
+                "TILE $tileIndex",
+                color = StudioTheme.Accent,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 8.sp,
+            )
+        }
         StudioTextField(
             value = name,
             onValueChange = { name = it },
             modifier = Modifier.fillMaxWidth(),
-            label = "Flag name",
             placeholder = "SOLID",
             isError = validationError != null,
             supportingText = validationError ?: "Letters, numbers, and underscores.",
-            supportingColor = if (validationError != null) StudioTheme.Error else StudioTheme.TextMuted,
+            supportingColor = if (validationError != null) StudioTheme.Error else StudioTheme.TextFaint,
             onDone = { if (canCreate && editor.createFlag(trimmed, tileIndex)) onCreated(trimmed) },
+            onCancel = onCancel,
+            focusRequester = focusRequester,
+        )
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StudioButton(
+                "Create",
+                onClick = { if (editor.createFlag(trimmed, tileIndex)) onCreated(trimmed) },
+                enabled = canCreate,
+                variant = StudioButtonVariant.Primary,
+                compact = true,
+            )
+            StudioButton(
+                "Cancel",
+                onClick = onCancel,
+                variant = StudioButtonVariant.Ghost,
+                compact = true,
+            )
+        }
+    }
+
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+}
+
+@Composable
+private fun DeleteFlagDialog(
+    name: String,
+    usage: Int,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    StudioDialog(
+        title = "Delete '$name'?",
+        onDismissRequest = onDismiss,
+        actions = {
+            StudioButton("Cancel", onClick = onDismiss, variant = StudioButtonVariant.Ghost, compact = true)
+            StudioButton("Delete flag", onClick = onConfirm, variant = StudioButtonVariant.Danger, compact = true)
+        },
+    ) {
+        Text(
+            if (usage == 0) {
+                "No tiles use this flag."
+            } else {
+                "This flag is enabled on ${flagUsageLabel(usage)}."
+            },
+            color = StudioTheme.Text,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+        )
+        Text(
+            "Game code that reads '$name' will fail until it is updated.",
+            color = StudioTheme.TextMuted,
+            fontSize = 10.sp,
+            lineHeight = 15.sp,
         )
     }
 }
+
+internal fun flagUsageLabel(usage: Int): String = if (usage == 1) "1 tile" else "$usage tiles"
 
 /** Stable color used to mark a flag in the tile corners and inspector. */
 internal fun flagColor(name: String): Color {

@@ -909,7 +909,7 @@ private fun SourceEditor(
         parameterInfo = null
         if (!editorValue.selection.collapsed || findVisible) return@LaunchedEffect
         val info = analyzeParameterInfo(editorValue.text, cursor) ?: return@LaunchedEffect
-        delay(1000)
+        delay(PARAMETER_INFO_DELAY_MS)
         parameterInfo = info
     }
     val findMatches = if (findVisible && findQuery.text.isNotEmpty()) {
@@ -952,14 +952,18 @@ private fun SourceEditor(
     }
 
     fun acceptCompletion(completion: KotlinCompletion) {
-        val tokenStart = completionContext.tokenStart
-        val updated = editorValue.text.replaceRange(tokenStart, cursor, completion.label)
+        val insertion = completionInsertion(
+            source = editorValue.text,
+            tokenStart = completionContext.tokenStart,
+            cursor = cursor,
+            completion = completion,
+        )
         editorValue = TextFieldValue(
-            updated,
-            selection = TextRange(tokenStart + completion.label.length),
+            insertion.text,
+            selection = TextRange(insertion.cursor),
         )
         completionCursor = null
-        onSourceChange(updated)
+        onSourceChange(insertion.text)
     }
 
     fun insertIndent() {

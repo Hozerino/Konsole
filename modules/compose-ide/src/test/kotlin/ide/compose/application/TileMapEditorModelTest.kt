@@ -183,6 +183,39 @@ class TileMapEditorModelTest {
         }
     }
 
+    @Test
+    fun screenOverlayMatchesTheGameScreenAndStaysInsideTheMap() {
+        val root = Files.createTempDirectory("compose-tilemap-screen-frame")
+        try {
+            val editor = TileMapEditorModel(
+                mapPath = root.resolve("tilemap.txt"),
+                defaultWidth = 20,
+                defaultHeight = 20,
+                screenWidth = 64,
+                screenHeight = 96,
+            )
+
+            val initial = editor.state.value
+            assertEquals(64, initial.screenWidth)
+            assertEquals(96, initial.screenHeight)
+            assertEquals(8, initial.overlayWidth)
+            assertEquals(12, initial.overlayHeight)
+            assertFalse(initial.screenOverlayVisible)
+
+            editor.setScreenOverlayVisible(true)
+            editor.moveScreenOverlay(-5, -5)
+            assertTrue(editor.state.value.screenOverlayVisible)
+            assertEquals(0, editor.state.value.overlayX)
+            assertEquals(0, editor.state.value.overlayY)
+
+            editor.moveScreenOverlay(999, 999)
+            assertEquals(12, editor.state.value.overlayX)
+            assertEquals(8, editor.state.value.overlayY)
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
     private fun xPoint(editor: TileMapEditorModel, cell: Int): Float {
         val state = editor.state.value
         val left = (VIEW - state.width * state.zoom) / 2f + state.offsetX
