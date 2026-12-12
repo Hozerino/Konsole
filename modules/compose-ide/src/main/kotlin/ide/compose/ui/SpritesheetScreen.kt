@@ -11,7 +11,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -89,40 +88,17 @@ fun SpritesheetScreen(editor: SpriteSheetEditorModel?, error: String?) {
 
     val state by editor.state.collectAsState()
     var canvasSize by remember(editor) { mutableStateOf(IntSize.Zero) }
-    BoxWithConstraints(
-        Modifier.fillMaxSize()
-            .background(StudioTheme.EditorBackground)
-            .padding(8.dp),
-    ) {
-        val narrow = maxWidth < 720.dp
-        if (narrow) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                EditorTools(editor, state, Modifier.fillMaxWidth()) {
-                    editor.fit(canvasSize.width.toFloat(), canvasSize.height.toFloat())
-                }
-                Row(
-                    Modifier.weight(1f).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    SpriteCanvas(editor, state, Modifier.weight(1f).fillMaxHeight()) { canvasSize = it }
-                    PalettePanel(editor, state, Modifier.width(240.dp).fillMaxHeight())
-                }
+    ArtworkEditorLayout(
+        toolbar = { modifier ->
+            EditorTools(editor, state, modifier) {
+                editor.fit(canvasSize.width.toFloat(), canvasSize.height.toFloat())
             }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                EditorTools(editor, state, Modifier.fillMaxWidth()) {
-                    editor.fit(canvasSize.width.toFloat(), canvasSize.height.toFloat())
-                }
-                Row(
-                    Modifier.weight(1f).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    SpriteCanvas(editor, state, Modifier.weight(1f).fillMaxHeight()) { canvasSize = it }
-                    PalettePanel(editor, state, Modifier.width(300.dp).fillMaxHeight())
-                }
-            }
-        }
-    }
+        },
+        canvas = { modifier ->
+            SpriteCanvas(editor, state, modifier) { canvasSize = it }
+        },
+        sidePanel = { modifier -> PalettePanel(editor, state, modifier) },
+    )
 }
 
 @Composable
@@ -171,8 +147,13 @@ private fun EditorTools(
                 }
             }
         }
-        Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(16.dp).background(StudioTheme.Border))
-        StudioButton("Fit", onClick = onFit, compact = true)
+        EditorHistoryControls(
+            canUndo = editor.canUndo(),
+            onUndo = editor::undo,
+            canRedo = editor.canRedo(),
+            onRedo = editor::redo,
+            onFit = onFit,
+        )
         Text(
             "ZOOM ${state.zoom}×",
             color = StudioTheme.TextMuted,

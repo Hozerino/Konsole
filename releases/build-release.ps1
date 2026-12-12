@@ -32,6 +32,13 @@ param(
 
 $ErrorActionPreference = "Stop"
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$versionFile = Join-Path $PSScriptRoot "build-release.version"
+$releaseVersion = (Get-Content -Path $versionFile -Raw).Trim()
+if ($releaseVersion -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') {
+    throw "Invalid release version in $versionFile. Expected major.minor.patch."
+}
+$versionParts = $releaseVersion.Split('.')
+$nextReleaseVersion = "$($versionParts[0]).$($versionParts[1]).$([int]$versionParts[2] + 1)"
 if ([string]::IsNullOrWhiteSpace($JdkPath)) {
     throw "Set JAVA_HOME to an extracted 64-bit JDK 21, or pass -JdkPath <path>."
 }
@@ -54,6 +61,7 @@ $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 Write-Host "FantasyKonsole release build"
 Write-Host "  Repository : $repositoryRoot"
 Write-Host "  JDK        : $jdkRoot"
+Write-Host "  Version    : $releaseVersion (next: $nextReleaseVersion)"
 Write-Host "  Output     : $installDirectory"
 Write-Host "  Mode       : $mode"
 Write-Host "  Gradle logs each step below; the first build can take several minutes."
@@ -66,6 +74,7 @@ try {
     }
     $arguments = @(
         "packageReleaseArchive",
+        "-PreleaseVersion=$releaseVersion",
         "-PreleaseJdkPath=$jdkRoot",
         "-PreleaseOutputDirectory=$OutputDirectory",
         "-PreleaseForce=$($Force.ToString().ToLowerInvariant())",
@@ -99,32 +108,36 @@ try {
     if (-not (Test-Path $launcherPath)) {
         throw "Gradle reported success but the release launcher was not found at $launcherPath."
     }
+    if ((Get-Content -Path (Join-Path $installDirectory "release.version") -Raw).Trim() -ne $releaseVersion) {
+        throw "Gradle reported success but the packaged release version is incorrect."
+    }
     if (-not (Test-Path $runnerLauncherPath) -or -not (Test-Path $runnerJarPath)) {
         throw "Gradle reported success but the standalone runner is incomplete at $runnerDirectory."
     }
     if (-not (Test-Path (Join-Path $runnerDirectory "runtime\jdk\bin\java.exe"))) {
         throw "Gradle reported success but the standalone runner JDK is missing from $runnerDirectory."
     }
-    $archive = Get-ChildItem -Path $OutputDirectory -Filter "FantasyKonsole-*-windows-x64.zip" |
-        Sort-Object LastWriteTime -Descending |
-        Select-Object -First 1
-    $runnerArchive = Get-ChildItem -Path $OutputDirectory -Filter "FantasyKonsoleRunner-*-windows-x64.zip" |
-        Sort-Object LastWriteTime -Descending |
-        Select-Object -First 1
-    if (-not $runnerArchive) {
-        throw "Gradle reported success but the standalone runner ZIP was not found in $OutputDirectory."
+    $archive = Join-Path $OutputDirectory "FantasyKonsole-$releaseVersion-windows-x64.zip"
+    $runnerArchive = Join-Path $OutputDirectory "FantasyKonsoleRunner-$releaseVersion-windows-x64.zip"
+    if (-not (Test-Path $archive)) {
+        throw "Gradle reported success but the IDE release ZIP was not found at $archive."
     }
+    if (-not (Test-Path $runnerArchive)) {
+        throw "Gradle reported success but the standalone runner ZIP was not found at $runnerArchive."
+    }
+    Set-Content -Path $versionFile -Value $nextReleaseVersion -NoNewline
     Write-Host ""
     Write-Host ("Release built in {0:N1} min." -f $stopwatch.Elapsed.TotalMinutes)
     Write-Host ("  Folder  : {0}" -f (Get-Item $installDirectory).FullName)
     Write-Host ("  Launcher: {0}" -f (Get-Item $launcherPath).FullName)
     if ($archive) {
-        Write-Host ("  Archive : {0} ({1:N1} MB)" -f $archive.FullName, ($archive.Length / 1MB))
+        Write-Host ("  Archive : {0} ({1:N1} MB)" -f $archive, ((Get-Item $archive).Length / 1MB))
     }
     Write-Host ("  Runner  : {0}" -f (Get-Item $runnerLauncherPath).FullName)
     if ($runnerArchive) {
-        Write-Host ("  Runner ZIP: {0} ({1:N1} MB)" -f $runnerArchive.FullName, ($runnerArchive.Length / 1MB))
+        Write-Host ("  Runner ZIP: {0} ({1:N1} MB)" -f $runnerArchive, ((Get-Item $runnerArchive).Length / 1MB))
     }
+    Write-Host ("  Next version: {0}" -f $nextReleaseVersion)
 } finally {
     Pop-Location
 }

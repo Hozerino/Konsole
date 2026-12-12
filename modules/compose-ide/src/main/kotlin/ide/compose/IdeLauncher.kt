@@ -27,6 +27,7 @@ import ide.compose.infrastructure.IdePaths
 import ide.compose.infrastructure.ProjectRepository
 import ide.compose.ui.IdeWindow
 import ide.compose.ui.ProjectStartScreen
+import ide.compose.ui.ProjectStartMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -62,6 +63,7 @@ private fun launchIde() = application {
     var closePromptVisible by remember { mutableStateOf(false) }
     var savingBeforeClose by remember { mutableStateOf(false) }
     var uiZoom by remember { mutableStateOf(1f) }
+    var projectStartMode by remember { mutableStateOf(ProjectStartMode.CHOOSE) }
     val scope = rememberCoroutineScope()
 
     fun closeApplication() {
@@ -72,7 +74,7 @@ private fun launchIde() = application {
     Window(
         onCloseRequest = {
             val active = controller
-            if (active?.hasUnsavedSpritesheetChanges() == true) {
+            if (active?.hasUnsavedChanges() == true) {
                 closePromptVisible = true
             } else {
                 closeApplication()
@@ -120,20 +122,33 @@ private fun launchIde() = application {
                     ProjectStartScreen(
                         projectsDirectory = paths.projectsDirectory.toString(),
                         templateDirectory = paths.templateDirectory.toString(),
+                        currentReleaseVersion = paths.releaseVersion,
+                        initialMode = projectStartMode,
                         onProjectReady = { project ->
-                            controller = IdeController(project)
+                            controller = IdeController(project, paths.releaseVersion)
+                            projectStartMode = ProjectStartMode.CHOOSE
                         },
                     )
                 } else {
                     IdeWindow(
                         controller = activeController,
+                        onStartAnotherProject = {
+                            activeController.dispose()
+                            controller = null
+                            projectStartMode = ProjectStartMode.CREATE
+                        },
+                        onOpenAnotherProject = {
+                            activeController.dispose()
+                            controller = null
+                            projectStartMode = ProjectStartMode.OPEN
+                        },
                         closePromptVisible = closePromptVisible,
                         savingBeforeClose = savingBeforeClose,
                         onSaveAndClose = {
                             if (!savingBeforeClose) {
                                 savingBeforeClose = true
                                 scope.launch {
-                                    val saved = activeController.saveSpritesheetBeforeClosing()
+                                    val saved = activeController.saveProjectBeforeLeaving()
                                     savingBeforeClose = false
                                     if (saved) {
                                         closePromptVisible = false

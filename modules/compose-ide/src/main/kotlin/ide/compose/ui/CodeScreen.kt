@@ -111,6 +111,7 @@ fun CodeScreen(
     onApiSymbolClick: (String, Int) -> Unit,
     onAssetOpen: (ProjectAsset) -> Unit,
     paletteAliases: List<String> = emptyList(),
+    onCaretPositionChange: (Int, Int) -> Unit = { _, _ -> },
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
     var newFileName by remember { mutableStateOf("") }
@@ -166,6 +167,7 @@ fun CodeScreen(
                     onSourceFileClose = onSourceFileClose,
                     onApiSymbolClick = onApiSymbolClick,
                     paletteAliases = paletteAliases,
+                    onCaretPositionChange = onCaretPositionChange,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
                 else -> SelectionContainer {
@@ -509,6 +511,7 @@ private fun EditorWorkspace(
     onSourceFileClose: (String, Boolean) -> Unit,
     onApiSymbolClick: (String, Int) -> Unit,
     paletteAliases: List<String>,
+    onCaretPositionChange: (Int, Int) -> Unit,
     modifier: Modifier,
 ) {
     var closeTarget by remember { mutableStateOf<SourceDocument?>(null) }
@@ -641,6 +644,7 @@ private fun EditorWorkspace(
                 Modifier.weight(1f).fillMaxWidth(),
                 paletteAliases,
                 onApiSymbolClick,
+                onCaretPositionChange,
                 editable = state.activeSourceDocument?.isEditable != false,
             )
         }
@@ -780,8 +784,12 @@ private fun ProjectTreeItem(
                     Spacer(Modifier.width(5.dp))
                 } else {
                     Box(
-                        Modifier.size(3.dp).background(
-                            if (isOpenableFile) StudioTheme.TextMuted else StudioTheme.TextFaint,
+                        Modifier.size(if (isKotlinSource) 4.dp else 3.dp).background(
+                            when {
+                                isKotlinSource -> StudioTheme.Accent
+                                isOpenableFile -> StudioTheme.TextMuted
+                                else -> StudioTheme.TextFaint
+                            },
                         ),
                     )
                     Spacer(Modifier.width(7.dp))
@@ -790,9 +798,15 @@ private fun ProjectTreeItem(
                     node.name,
                     color = when {
                         selected -> StudioTheme.TextBright
+                        isKotlinSource -> StudioTheme.Accent
                         node.isDirectory -> StudioTheme.Text
                         isOpenableFile -> StudioTheme.Text
                         else -> StudioTheme.TextMuted
+                    },
+                    fontWeight = if (isKotlinSource) {
+                        androidx.compose.ui.text.font.FontWeight.SemiBold
+                    } else {
+                        androidx.compose.ui.text.font.FontWeight.Normal
                     },
                     fontSize = 10.sp,
                     maxLines = 1,
@@ -847,6 +861,7 @@ private fun SourceEditor(
     modifier: Modifier = Modifier,
     paletteAliases: List<String> = emptyList(),
     onApiSymbolClick: (String, Int) -> Unit,
+    onCaretPositionChange: (Int, Int) -> Unit,
     editable: Boolean = true,
 ) {
     var editorValue by remember {
@@ -883,6 +898,11 @@ private fun SourceEditor(
     val horizontalScroll = rememberScrollState()
     val lineCount = editorValue.text.count { it == '\n' } + 1
     val cursor = editorValue.selection.start.coerceIn(0, editorValue.text.length)
+    val cursorLine = editorValue.text.take(cursor).count { it == '\n' }
+    val cursorColumn = cursor - editorValue.text.lastIndexOf('\n', cursor - 1)
+    LaunchedEffect(cursorLine, cursorColumn) {
+        onCaretPositionChange(cursorLine + 1, cursorColumn)
+    }
     // Show parameter info only after the caret has rested inside a call for a
     // moment; every edit or move cancels the pending hint.
     LaunchedEffect(editorValue.text, cursor, editorValue.selection, findVisible) {
@@ -1109,7 +1129,6 @@ private fun SourceEditor(
                 .verticalScroll(verticalScroll)
                 .horizontalScroll(horizontalScroll),
         ) {
-            val cursorLine = editorValue.text.take(cursor).count { it == '\n' }
             Box {
             Row(Modifier.padding(top = 7.dp, bottom = 10.dp)) {
                 Column(

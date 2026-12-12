@@ -50,6 +50,7 @@ subprojects {
 }
 
 def releaseBuildDirectory = providers.provider { layout.projectDirectory.dir('releases/build') }
+def releaseVersion = providers.gradleProperty('releaseVersion').orElse('0.0.1').get()
 def releaseStagingDirectory = releaseBuildDirectory.map { it.dir('staging') }
 def releaseBundleDirectory = releaseBuildDirectory.map { it.dir('bundle') }
 def releaseTemplateGradleHome = releaseBuildDirectory.map { it.dir('template-gradle-home') }
@@ -68,9 +69,9 @@ def releaseRefreshTemplateHome = providers.gradleProperty('releaseRefreshTemplat
 def releaseTemplateDirectory = releaseStagingDirectory.map { it.dir('templates/project').asFile }
 def releaseInstallDirectory = releaseOutputDirectory.map { new File(it, 'FantasyKonsole') }
 def releaseRunnerDirectory = releaseOutputDirectory.map { new File(it, 'FantasyKonsoleRunner') }
-def releaseArchiveFileName = "FantasyKonsole-${projectVersion}-windows-x64.zip"
+def releaseArchiveFileName = "FantasyKonsole-${releaseVersion}-windows-x64.zip"
 def releaseArchiveFile = releaseOutputDirectory.map { new File(it, releaseArchiveFileName) }
-def releaseRunnerArchiveFileName = "FantasyKonsoleRunner-${projectVersion}-windows-x64.zip"
+def releaseRunnerArchiveFileName = "FantasyKonsoleRunner-${releaseVersion}-windows-x64.zip"
 def releaseRunnerArchiveFile = releaseOutputDirectory.map { new File(it, releaseRunnerArchiveFileName) }
 def formatMb = { File file -> String.format(Locale.ROOT, '%.1f MB', file.length() / (1024.0 * 1024.0)) }
 
@@ -104,9 +105,19 @@ tasks.register('stageReleaseContents', Sync) {
   from('releases/THIRD-PARTY-NOTICES.txt') {
     into 'licenses'
   }
+  from('releases/build-release.version') {
+    rename { 'release.version' }
+  }
 
   doFirst {
     logger.quiet('[release] Staging the IDE, launcher, project template, JDK, and licenses...')
+    if (!(releaseVersion ==~ /\d+\.\d+\.\d+/)) {
+      throw new GradleException("releaseVersion must use major.minor.patch format: ${releaseVersion}")
+    }
+    def versionFile = file('releases/build-release.version')
+    if (!versionFile.isFile() || versionFile.getText('UTF-8').trim() != releaseVersion) {
+      throw new GradleException('releaseVersion must match releases/build-release.version.')
+    }
     def jdkRoot = releaseJdkDirectory.get()
     def releaseMetadata = new File(jdkRoot, 'release')
     if (!new File(jdkRoot, 'bin/java.exe').isFile() || !releaseMetadata.isFile()) {

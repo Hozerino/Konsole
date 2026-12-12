@@ -26,7 +26,10 @@ import java.nio.file.Paths
 import java.util.Comparator
 import java.util.concurrent.ConcurrentHashMap
 
-class IdeController(private var project: ProjectRepository) {
+class IdeController(
+    private var project: ProjectRepository,
+    private val currentReleaseVersion: String = ProjectRepository.DEFAULT_RELEASE_VERSION,
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _state = MutableStateFlow(
         IdeUiState(
@@ -166,7 +169,10 @@ class IdeController(private var project: ProjectRepository) {
         }
 
         return try {
-            val newProject = ProjectRepository.openProject(Paths.get(projectPath))
+            val newProject = ProjectRepository.openProject(
+                Paths.get(projectPath),
+                currentReleaseVersion = currentReleaseVersion,
+            )
             val newSpriteEditor = SpriteSheetEditorModel(
                 newProject.spritesheetPath,
                 newProject.palettePath,
@@ -205,6 +211,7 @@ class IdeController(private var project: ProjectRepository) {
                 status = "Opened project ${newProject.root.fileName}",
                 output = "Project opened: ${newProject.root}\n",
                 isBuilding = false,
+                gameStatus = "Stopped",
             )
             prepareBuild()
             true
@@ -316,7 +323,7 @@ class IdeController(private var project: ProjectRepository) {
 
         scope.launch {
             try {
-                project.saveEditorDocument(path, document.content)
+                saveEditorDocument(path, document.content)
                 savedSources[path] = document.content
                 val latest = _state.value.openSourceFiles.firstOrNull { it.path == path }
                 if (latest?.content != document.content) {
@@ -331,6 +338,8 @@ class IdeController(private var project: ProjectRepository) {
             } catch (error: SecurityException) {
                 reportFailure("Could not save $path", error)
             } catch (error: IllegalArgumentException) {
+                reportFailure("Could not save $path", error)
+            } catch (error: IllegalStateException) {
                 reportFailure("Could not save $path", error)
             }
         }
@@ -543,6 +552,7 @@ class IdeController(private var project: ProjectRepository) {
             isBuilding = true,
             status = "Building and launching cartridge…",
             output = "",
+            gameStatus = "Starting",
         )
         stopRequested = false
         scope.launch {
@@ -553,11 +563,15 @@ class IdeController(private var project: ProjectRepository) {
                     _state.value = _state.value.copy(
                         isBuilding = false,
                         status = "Could not save game source",
+                        gameStatus = "Stopped",
                     )
                     return@launch
                 }
                 refreshSourceDirtyState()
-                if (!saveEditorAssetsForBuild()) return@launch
+                if (!saveEditorAssetsForBuild()) {
+                    _state.value = _state.value.copy(gameStatus = "Failed")
+                    return@launch
+                }
                 stagedSheet = spriteSheetEditor?.let {
                     Files.createTempFile("fantasykonsole-compose-sheet-", ".png").also(it::exportTo)
                 }
@@ -576,19 +590,23 @@ class IdeController(private var project: ProjectRepository) {
                         exitCode == 0 -> "Game closed"
                         else -> "Build/run failed (exit $exitCode)"
                     },
+                    gameStatus = if (exitCode == 0 || stopRequested) "Stopped" else "Failed",
                 )
                 stopRequested = false
             } catch (error: CancellationException) {
                 throw error
             } catch (error: IOException) {
                 process = null
+                _state.value = _state.value.copy(gameStatus = "Failed")
                 reportFailure("Could not build the game", error)
             } catch (error: InterruptedException) {
                 Thread.currentThread().interrupt()
                 process = null
+                _state.value = _state.value.copy(gameStatus = "Failed")
                 reportFailure("Build was interrupted", error)
             } catch (error: SecurityException) {
                 process = null
+                _state.value = _state.value.copy(gameStatus = "Failed")
                 reportFailure("The build could not access the project", error)
             } finally {
                 stagedSheet?.let { path ->
@@ -630,6 +648,7 @@ class IdeController(private var project: ProjectRepository) {
         configureGradleEnvironment(builder.environment())
         val launched = builder.start()
         process = launched
+        _state.value = _state.value.copy(gameStatus = "Running")
         if (stopRequested) terminate(launched)
         launched.inputStream.bufferedReader().useLines { lines ->
             lines.forEach { appendOutput("$it\n") }
@@ -641,7 +660,11 @@ class IdeController(private var project: ProjectRepository) {
 
     fun stop() {
         stopRequested = true
-        _state.value = _state.value.copy(status = "Stopping game…")
+        val current = _state.value
+        _state.value = current.copy(
+            status = "Stopping game…",
+            gameStatus = if (current.gameStatus == "Stopped") current.gameStatus else "Stopping",
+        )
         process?.let(::terminate)
     }
 
@@ -783,36 +806,32 @@ class IdeController(private var project: ProjectRepository) {
         }
     }
 
-    fun hasUnsavedSpritesheetChanges(): Boolean =
-        spriteSheetEditor?.state?.value?.hasUnsavedChanges == true ||
+    fun hasUnsavedChanges(): Boolean =
+        _state.value.sourceDirty ||
+            spriteSheetEditor?.state?.value?.hasUnsavedChanges == true ||
             tileMapEditor?.state?.value?.hasUnsavedChanges == true
 
     /**
-     * Saves the spritesheet, palette, tile flags, and tile map for the close
-     * prompt. This is a suspend function so the window can close only after the
-     * files are actually written.
+     * Saves all modified project files before the user leaves the project.
      */
-    suspend fun saveSpritesheetBeforeClosing(): Boolean {
+    suspend fun saveProjectBeforeLeaving(): Boolean {
         val editor = spriteSheetEditor
         val mapEditor = tileMapEditor
-        if (editor?.state?.value?.hasUnsavedChanges != true &&
-            mapEditor?.state?.value?.hasUnsavedChanges != true
-        ) {
-            return true
-        }
         return withContext(Dispatchers.IO) {
             try {
+                if (!saveSourceFiles(_state.value.openSourceFiles)) return@withContext false
                 if (editor?.state?.value?.hasUnsavedChanges == true) editor.saveAssets()
                 if (mapEditor?.state?.value?.hasUnsavedChanges == true) mapEditor.save()
+                refreshSourceDirtyState()
                 true
             } catch (error: IOException) {
-                reportFailure("Could not save spritesheet, palette, tile flags, or tile map", error)
+                reportFailure("Could not save project changes", error)
                 false
             } catch (error: SecurityException) {
-                reportFailure("Could not save spritesheet, palette, tile flags, or tile map", error)
+                reportFailure("Could not save project changes", error)
                 false
             } catch (error: IllegalStateException) {
-                reportFailure("Could not save spritesheet, palette, tile flags, or tile map", error)
+                reportFailure("Could not save project changes", error)
                 false
             }
         }
@@ -833,7 +852,7 @@ class IdeController(private var project: ProjectRepository) {
         var savedAll = true
         documents.filter { it.isDirty && it.isEditable }.forEach { document ->
             try {
-                project.saveEditorDocument(document.path, document.content)
+                saveEditorDocument(document.path, document.content)
                 savedSources[document.path] = document.content
             } catch (error: IOException) {
                 savedAll = false
@@ -844,9 +863,44 @@ class IdeController(private var project: ProjectRepository) {
             } catch (error: IllegalArgumentException) {
                 savedAll = false
                 reportFailure("Could not save ${document.path}", error)
+            } catch (error: IllegalStateException) {
+                savedAll = false
+                reportFailure("Could not save ${document.path}", error)
             }
         }
         return savedAll
+    }
+
+    private fun saveEditorDocument(path: String, content: String) {
+        val propertiesPath = project.textAssetPath(ide.compose.domain.ProjectAssetKind.PROPERTIES)
+        if (path != propertiesPath) {
+            project.saveEditorDocument(path, content)
+            return
+        }
+
+        val currentMapEditor = tileMapEditor
+        val currentMapState = currentMapEditor?.state?.value
+        if (currentMapState?.hasUnsavedChanges == true) currentMapEditor.save()
+        val settings = project.saveProjectProperties(content)
+        val resized = currentMapState == null ||
+            currentMapState.width != settings.mapWidth ||
+            currentMapState.height != settings.mapHeight
+        if (resized) {
+            tileMapEditor = TileMapEditorModel(
+                project.tileMapPath,
+                settings.mapWidth,
+                settings.mapHeight,
+                tileFlagsPath = project.tileFlagsPath,
+            )
+        }
+        _state.value = _state.value.copy(
+            projectSettings = settings,
+            status = if (resized) {
+                "Updated map size to ${settings.mapWidth}x${settings.mapHeight} tiles"
+            } else {
+                "Saved project properties"
+            },
+        )
     }
 
     private fun refreshSourceDirtyState(status: String? = null) {

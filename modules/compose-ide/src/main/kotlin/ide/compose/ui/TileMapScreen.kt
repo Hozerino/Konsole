@@ -12,7 +12,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -45,6 +44,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -101,56 +101,19 @@ fun TileMapScreen(
 
     val state by mapEditor.state.collectAsState()
     var canvasSize by remember(mapEditor) { mutableStateOf(IntSize.Zero) }
-    BoxWithConstraints(
-        Modifier.fillMaxSize()
-            .background(StudioTheme.EditorBackground)
-            .padding(8.dp),
-    ) {
-        val narrow = maxWidth < 820.dp
-        if (narrow) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                MapTools(mapEditor, state, spriteEditor, Modifier.fillMaxWidth()) {
-                    mapEditor.fit(canvasSize.width.toFloat(), canvasSize.height.toFloat())
-                }
-                Row(
-                    Modifier.weight(1f).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    MapCanvas(mapEditor, spriteEditor, spriteState, state, Modifier.weight(1f).fillMaxHeight()) {
-                        canvasSize = it
-                    }
-                    TileMapSidePanel(
-                        mapEditor,
-                        state,
-                        spriteEditor,
-                        spriteState,
-                        Modifier.width(220.dp).fillMaxHeight(),
-                    )
-                }
+    ArtworkEditorLayout(
+        toolbar = { modifier ->
+            MapTools(mapEditor, state, spriteEditor, modifier) {
+                mapEditor.fit(canvasSize.width.toFloat(), canvasSize.height.toFloat())
             }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                MapTools(mapEditor, state, spriteEditor, Modifier.fillMaxWidth()) {
-                    mapEditor.fit(canvasSize.width.toFloat(), canvasSize.height.toFloat())
-                }
-                Row(
-                    Modifier.weight(1f).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    MapCanvas(mapEditor, spriteEditor, spriteState, state, Modifier.weight(1f).fillMaxHeight()) {
-                        canvasSize = it
-                    }
-                    TileMapSidePanel(
-                        mapEditor,
-                        state,
-                        spriteEditor,
-                        spriteState,
-                        Modifier.width(300.dp).fillMaxHeight(),
-                    )
-                }
-            }
-        }
-    }
+        },
+        canvas = { modifier ->
+            MapCanvas(mapEditor, spriteEditor, spriteState, state, modifier) { canvasSize = it }
+        },
+        sidePanel = { modifier ->
+            TileMapSidePanel(mapEditor, state, spriteEditor, spriteState, modifier)
+        },
+    )
 }
 
 @Composable
@@ -202,10 +165,13 @@ private fun MapTools(
                 }
             }
         }
-        Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(16.dp).background(StudioTheme.Border))
-        StudioButton("Undo", onClick = editor::undo, enabled = editor.canUndo(), compact = true)
-        StudioButton("Redo", onClick = editor::redo, enabled = editor.canRedo(), compact = true)
-        StudioButton("Fit", onClick = onFit, compact = true)
+        EditorHistoryControls(
+            canUndo = editor.canUndo(),
+            onUndo = editor::undo,
+            canRedo = editor.canRedo(),
+            onRedo = editor::redo,
+            onFit = onFit,
+        )
         Text(
             "ZOOM ${state.zoom}×",
             color = StudioTheme.TextMuted,
@@ -439,13 +405,15 @@ private fun MapCanvas(
 
         if (zoom >= 5f) {
             val line = Color.White.copy(alpha = 0.12f)
-            for (x in startX..endX) {
-                val gridX = left + x * zoom
-                drawLine(line, Offset(gridX, 0f), Offset(gridX, viewHeight))
-            }
-            for (y in startY..endY) {
-                val gridY = top + y * zoom
-                drawLine(line, Offset(0f, gridY), Offset(viewWidth, gridY))
+            clipRect(left, top, left + state.width * zoom, top + state.height * zoom) {
+                for (x in startX..endX) {
+                    val gridX = left + x * zoom
+                    drawLine(line, Offset(gridX, top), Offset(gridX, top + state.height * zoom))
+                }
+                for (y in startY..endY) {
+                    val gridY = top + y * zoom
+                    drawLine(line, Offset(left, gridY), Offset(left + state.width * zoom, gridY))
+                }
             }
         }
 

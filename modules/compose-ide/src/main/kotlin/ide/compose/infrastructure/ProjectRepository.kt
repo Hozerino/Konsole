@@ -10,6 +10,7 @@ import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.BasicFileAttributes
 import java.awt.image.BufferedImage
 import java.io.IOException
+import java.io.StringReader
 import java.util.Properties
 import kotlin.math.min
 import javax.imageio.ImageIO
@@ -189,6 +190,40 @@ class ProjectRepository private constructor(val root: Path) {
         }
     }
 
+    fun saveProjectProperties(content: String): ide.compose.domain.ProjectSettings {
+        val properties = Properties()
+        properties.load(StringReader(content))
+        val defaults = ide.compose.domain.ProjectSettings()
+        val screenWidth = readConfiguredDimension(properties, "screen.width", 16..2048, defaults.screenWidth)
+        val screenHeight = readConfiguredDimension(properties, "screen.height", 16..2048, defaults.screenHeight)
+        val settings = ide.compose.domain.ProjectSettings(
+            screenWidth = screenWidth,
+            screenHeight = screenHeight,
+            mapWidth = readConfiguredDimension(
+                properties,
+                "map.width",
+                1..4096,
+                ide.compose.domain.ProjectSettings.defaultMapTiles(screenWidth),
+            ),
+            mapHeight = readConfiguredDimension(
+                properties,
+                "map.height",
+                1..4096,
+                ide.compose.domain.ProjectSettings.defaultMapTiles(screenHeight),
+            ),
+        )
+        require(!hasSymlinkFromRoot(propertiesPath)) {
+            "The project configuration cannot be a symbolic link."
+        }
+        val currentMapSize = readMapSize()
+        if (settings.mapWidth != currentMapSize.first || settings.mapHeight != currentMapSize.second) {
+            writeResizedMap(settings)
+        }
+        Files.createDirectories(propertiesPath.parent)
+        Files.writeString(propertiesPath, content)
+        return settings
+    }
+
     fun readMapSize(): Pair<Int, Int> {
         require(!hasSymlinkFromRoot(tileMapPath)) {
             "The tile map cannot be a symbolic link."
@@ -214,6 +249,11 @@ class ProjectRepository private constructor(val root: Path) {
         require(!hasSymlinkFromRoot(propertiesPath)) {
             "The project configuration cannot be a symbolic link."
         }
+        writeResizedMap(settings)
+        saveSettings(settings)
+    }
+
+    private fun writeResizedMap(settings: ide.compose.domain.ProjectSettings) {
         val current = if (Files.isRegularFile(tileMapPath, LinkOption.NOFOLLOW_LINKS)) {
             TileMapFormat.parse(Files.readString(tileMapPath))
         } else {
@@ -237,7 +277,20 @@ class ProjectRepository private constructor(val root: Path) {
         }
         Files.createDirectories(tileMapPath.parent)
         Files.writeString(tileMapPath, TileMapFormat.format(resized))
-        saveSettings(settings)
+    }
+
+    private fun readConfiguredDimension(
+        properties: Properties,
+        key: String,
+        range: IntRange,
+        default: Int,
+    ): Int {
+        val value = properties.getProperty(key) ?: return default
+        val dimension = value.toIntOrNull()
+        require(dimension != null && dimension in range) {
+            "$key must be a whole number between ${range.first} and ${range.last}."
+        }
+        return dimension
     }
 
     private fun resolveSourcePath(projectRelativePath: String): Path {
@@ -382,9 +435,12 @@ class ProjectRepository private constructor(val root: Path) {
 
     companion object {
         private const val ENGINE_LIBRARY = "konsole_runner.jar"
-        private const val PROJECT_METADATA_FILE = ".konsole-project"
+        private const val PROJECT_METADATA_FILE = ".kproject"
+        private const val LEGACY_PROJECT_METADATA_FILE = ".konsole-project"
         private const val PROJECT_FORMAT_VERSION_KEY = "project.format.version"
+        private const val PROJECT_RELEASE_VERSION_KEY = "project.release.version"
         private const val CURRENT_PROJECT_FORMAT_VERSION = 2
+        const val DEFAULT_RELEASE_VERSION = "0.0.1"
 
         fun createProject(
             projectsDirectory: Path,
@@ -397,7 +453,11 @@ class ProjectRepository private constructor(val root: Path) {
             palette: List<PaletteEntry>,
             mapWidth: Int = ide.compose.domain.ProjectSettings.defaultMapTiles(screenWidth),
             mapHeight: Int = ide.compose.domain.ProjectSettings.defaultMapTiles(screenHeight),
+            currentReleaseVersion: String = DEFAULT_RELEASE_VERSION,
         ): ProjectRepository {
+            require(parseReleaseVersion(currentReleaseVersion) != null) {
+                "The IDE release version is invalid: $currentReleaseVersion."
+            }
             require(projectName.matches(Regex("[A-Za-z0-9][A-Za-z0-9 _-]{0,63}")) &&
                 !projectName.endsWith('.') && !projectName.endsWith(' ')
             ) {
@@ -479,9 +539,10 @@ class ProjectRepository private constructor(val root: Path) {
                 }
                 Files.writeString(
                     target.resolve(PROJECT_METADATA_FILE),
-                    "$PROJECT_FORMAT_VERSION_KEY=$CURRENT_PROJECT_FORMAT_VERSION\n",
+                    "$PROJECT_FORMAT_VERSION_KEY=$CURRENT_PROJECT_FORMAT_VERSION\n" +
+                        "$PROJECT_RELEASE_VERSION_KEY=$currentReleaseVersion\n",
                 )
-                return openProject(target)
+                return openProject(target, currentReleaseVersion = currentReleaseVersion)
             } catch (error: Exception) {
                 target.toFile().deleteRecursively()
                 throw error
@@ -511,20 +572,26 @@ class ProjectRepository private constructor(val root: Path) {
             projectPath: Path,
             migrateLegacy: Boolean = false,
             bundledEngineLibrary: Path? = null,
+            currentReleaseVersion: String = DEFAULT_RELEASE_VERSION,
         ): ProjectRepository {
             val root = projectPath.toAbsolutePath().normalize()
             val validationError = validateProjectRoot(root)
             if (validationError != null) throw IllegalArgumentException(validationError)
-            if (requiresMigration(root)) {
+            if (requiresMigration(root, currentReleaseVersion)) {
                 require(migrateLegacy) {
                     "This is an older project. Confirm migration before opening it."
                 }
-                migrateProject(root, bundledEngineLibrary)
+                migrateProject(root, bundledEngineLibrary, currentReleaseVersion)
             }
             return ProjectRepository(root)
         }
 
-        fun requiresMigration(projectPath: Path): Boolean {
+        fun requiresMigration(
+            projectPath: Path,
+            currentReleaseVersion: String = DEFAULT_RELEASE_VERSION,
+        ): Boolean {
+            val currentVersion = parseReleaseVersion(currentReleaseVersion)
+                ?: throw IllegalArgumentException("Invalid IDE release version: $currentReleaseVersion.")
             val root = projectPath.toAbsolutePath().normalize()
             val validationError = validateProjectRoot(root)
             if (validationError != null) throw IllegalArgumentException(validationError)
@@ -535,27 +602,45 @@ class ProjectRepository private constructor(val root: Path) {
             }
             val metadata = Properties()
             Files.newInputStream(metadataPath).use(metadata::load)
-            val version = metadata.getProperty(PROJECT_FORMAT_VERSION_KEY)?.toIntOrNull()
-                ?: throw IllegalArgumentException(
-                    "Project metadata is missing a valid $PROJECT_FORMAT_VERSION_KEY.",
-                )
-            require(version <= CURRENT_PROJECT_FORMAT_VERSION) {
-                "This project uses format version $version, newer than this IDE supports " +
+            val projectFormatVersion = metadata.getProperty(PROJECT_FORMAT_VERSION_KEY)?.toIntOrNull()
+            require(projectFormatVersion == null || projectFormatVersion <= CURRENT_PROJECT_FORMAT_VERSION) {
+                "This project uses format version $projectFormatVersion, newer than this IDE supports " +
                     "($CURRENT_PROJECT_FORMAT_VERSION). Update the IDE before opening it."
             }
-            return version < CURRENT_PROJECT_FORMAT_VERSION
+            val storedReleaseVersion = metadata.getProperty(PROJECT_RELEASE_VERSION_KEY)
+            val projectVersion = when {
+                storedReleaseVersion == null -> listOf(0, 0, 0)
+                else -> parseReleaseVersion(storedReleaseVersion)
+                    ?: throw IllegalArgumentException(
+                        "Project metadata contains an invalid $PROJECT_RELEASE_VERSION_KEY.",
+                    )
+            }
+            require(compareReleaseVersions(projectVersion, currentVersion) <= 0) {
+                "This project was updated by release ${formatReleaseVersion(projectVersion)}, newer than " +
+                    "this IDE release $currentReleaseVersion. Update the IDE before opening it."
+            }
+            return compareReleaseVersions(projectVersion, currentVersion) < 0
         }
 
-        private fun migrateProject(root: Path, bundledEngineLibrary: Path?) {
+        private fun migrateProject(
+            root: Path,
+            bundledEngineLibrary: Path?,
+            currentReleaseVersion: String,
+        ) {
             val metadataPath = root.resolve(PROJECT_METADATA_FILE)
-            val version = if (!Files.exists(metadataPath, LinkOption.NOFOLLOW_LINKS)) {
+            val legacyMetadataPath = root.resolve(LEGACY_PROJECT_METADATA_FILE)
+            val existingMetadataPath = when {
+                Files.isRegularFile(metadataPath, LinkOption.NOFOLLOW_LINKS) -> metadataPath
+                Files.isRegularFile(legacyMetadataPath, LinkOption.NOFOLLOW_LINKS) -> legacyMetadataPath
+                else -> null
+            }
+            val version = if (existingMetadataPath == null) {
                 0
             } else {
                 val metadata = Properties()
-                Files.newInputStream(metadataPath).use(metadata::load)
+                Files.newInputStream(existingMetadataPath).use(metadata::load)
                 metadata.getProperty(PROJECT_FORMAT_VERSION_KEY)?.toIntOrNull() ?: 0
             }
-            if (version == CURRENT_PROJECT_FORMAT_VERSION) return
             require(
                 bundledEngineLibrary != null &&
                     Files.isRegularFile(bundledEngineLibrary, LinkOption.NOFOLLOW_LINKS) &&
@@ -615,13 +700,17 @@ class ProjectRepository private constructor(val root: Path) {
                 requireNotNull(bundledEngineLibrary),
                 root.resolve("libs").resolve(ENGINE_LIBRARY),
             )
-            writeProjectVersion(metadataPath)
+            writeProjectVersion(metadataPath, version, currentReleaseVersion)
         }
 
-        private fun writeProjectVersion(path: Path) {
+        private fun writeProjectVersion(path: Path, formatVersion: Int, releaseVersion: String) {
             val temporary = Files.createTempFile(path.parent, ".konsole-project-", ".tmp")
             try {
-                Files.writeString(temporary, "$PROJECT_FORMAT_VERSION_KEY=$CURRENT_PROJECT_FORMAT_VERSION\n")
+                Files.writeString(
+                    temporary,
+                    "$PROJECT_FORMAT_VERSION_KEY=${maxOf(formatVersion, CURRENT_PROJECT_FORMAT_VERSION)}\n" +
+                        "$PROJECT_RELEASE_VERSION_KEY=$releaseVersion\n",
+                )
                 try {
                     Files.move(
                         temporary,
@@ -636,6 +725,23 @@ class ProjectRepository private constructor(val root: Path) {
                 Files.deleteIfExists(temporary)
             }
         }
+
+        private fun parseReleaseVersion(value: String): List<Int>? {
+            val normalized = value.removePrefix("v")
+            if (!normalized.matches(Regex("[0-9]+(\\.[0-9]+)*"))) return null
+            return normalized.split('.').map { it.toIntOrNull() ?: return null }
+        }
+
+        private fun compareReleaseVersions(left: List<Int>, right: List<Int>): Int {
+            val length = maxOf(left.size, right.size)
+            for (index in 0 until length) {
+                val comparison = (left.getOrElse(index) { 0 }).compareTo(right.getOrElse(index) { 0 })
+                if (comparison != 0) return comparison
+            }
+            return 0
+        }
+
+        private fun formatReleaseVersion(version: List<Int>): String = version.joinToString(".")
 
         private fun writeIfMissing(path: Path, content: String) {
             if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {

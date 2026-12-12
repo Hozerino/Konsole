@@ -264,6 +264,10 @@ class SpriteSheetEditorModel(
     }
 
     @Synchronized
+    fun canUndo(): Boolean = undoHistory.isNotEmpty()
+
+    fun canRedo(): Boolean = redoHistory.isNotEmpty()
+
     fun undo() {
         if (undoHistory.isEmpty()) return
         redoHistory.addLast(pixels.copyOf())

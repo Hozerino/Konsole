@@ -3,12 +3,10 @@ package ide.compose.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,15 +39,23 @@ import konsole.PaletteFormat
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
-import javax.swing.JFileChooser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class ProjectStartMode {
+    CHOOSE,
+    CREATE,
+    OPEN,
+}
 
 private class NewProjectDraft(projectsDirectory: String) {
+    var mode by mutableStateOf(ProjectStartMode.CHOOSE)
     var name by mutableStateOf("MyGame")
     var projectsPath by mutableStateOf(projectsDirectory)
     var screenWidth by mutableStateOf("64")
     var screenHeight by mutableStateOf("64")
-    var mapWidth by mutableStateOf("24")
-    var mapHeight by mutableStateOf("24")
     var sheetWidth by mutableStateOf("128")
     var sheetHeight by mutableStateOf("128")
     var paletteEntries by mutableStateOf(PaletteFormat.DEFAULT.toList())
@@ -58,20 +65,26 @@ private class NewProjectDraft(projectsDirectory: String) {
     var pendingOpenPath by mutableStateOf<String?>(null)
     var showOpenDialog by mutableStateOf(false)
     var showMigrationDialog by mutableStateOf(false)
-    var showMapSizeDialog by mutableStateOf(false)
+    var isPickingProject by mutableStateOf(false)
 }
 
 @Composable
 fun ProjectStartScreen(
     projectsDirectory: String,
     templateDirectory: String,
+    currentReleaseVersion: String = ProjectRepository.DEFAULT_RELEASE_VERSION,
+    initialMode: ProjectStartMode = ProjectStartMode.CHOOSE,
     onProjectReady: (ProjectRepository) -> Unit,
 ) {
-    val draft = remember(projectsDirectory) { NewProjectDraft(projectsDirectory) }
+    val draft = remember(projectsDirectory, initialMode) {
+        NewProjectDraft(projectsDirectory).apply { mode = initialMode }
+    }
+    val scope = rememberCoroutineScope()
 
     fun openProject(path: Path, migrateLegacy: Boolean = false) {
         runCatching {
-            if (!migrateLegacy && ProjectRepository.requiresMigration(path)) {
+            val requiresUpdate = ProjectRepository.requiresMigration(path, currentReleaseVersion)
+            if (!migrateLegacy && requiresUpdate) {
                 draft.pendingOpenPath = path.toString()
                 draft.showMigrationDialog = true
                 return
@@ -80,15 +93,12 @@ fun ProjectStartScreen(
                 projectPath = path,
                 migrateLegacy = migrateLegacy,
                 bundledEngineLibrary = Paths.get(templateDirectory).resolve("libs/konsole_runner.jar"),
+                currentReleaseVersion = currentReleaseVersion,
             )
         }
             .onSuccess { project ->
-                val (mapWidth, mapHeight) = project.readMapSize()
-                draft.mapWidth = mapWidth.toString()
-                draft.mapHeight = mapHeight.toString()
-                draft.pendingOpenPath = path.toString()
                 draft.openErrorMessage = null
-                draft.showMapSizeDialog = true
+                onProjectReady(project)
             }
             .onFailure { draft.openErrorMessage = it.message ?: "Could not open this project." }
     }
@@ -103,57 +113,54 @@ fun ProjectStartScreen(
         ),
     ) {
         Surface(Modifier.fillMaxSize(), color = StudioTheme.Window) {
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val wide = maxWidth >= 980.dp
-                if (wide) {
-                    Column(Modifier.fillMaxSize()) {
-                        Row(Modifier.weight(1f).fillMaxWidth()) {
-                            StartSidebar(
-                                draft = draft,
-                                onOpenProject = ::openProject,
-                                modifier = Modifier.width(320.dp).fillMaxHeight(),
-                                showRule = true,
-                            )
-                            Box(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
-                                CreateProjectForm(
-                                    draft = draft,
-                                    templateDirectory = templateDirectory,
-                                    onProjectReady = onProjectReady,
-                                    modifier = Modifier
-                                        .widthIn(max = 760.dp)
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 34.dp, vertical = 30.dp),
-                                )
-                            }
-                        }
-                        StartStatusBar()
-                    }
+            Column(Modifier.fillMaxSize()) {
+                if (draft.mode == ProjectStartMode.CHOOSE) {
+                    StartChoiceScreen(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        onCreate = { draft.mode = ProjectStartMode.CREATE },
+                        onOpen = { draft.mode = ProjectStartMode.OPEN },
+                    )
                 } else {
-                    Column(Modifier.fillMaxSize()) {
-                        Column(
-                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                        ) {
-                            StartSidebar(
-                                draft = draft,
-                                onOpenProject = ::openProject,
-                                modifier = Modifier.fillMaxWidth(),
-                                showRule = false,
-                            )
-                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                                CreateProjectForm(
-                                    draft = draft,
-                                    templateDirectory = templateDirectory,
-                                    onProjectReady = onProjectReady,
-                                    modifier = Modifier
-                                        .widthIn(max = 700.dp)
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 22.dp, vertical = 24.dp),
-                                )
-                            }
-                        }
-                        StartStatusBar()
+                    Box(
+                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        StartFlowContent(
+                            draft = draft,
+                            templateDirectory = templateDirectory,
+                            currentReleaseVersion = currentReleaseVersion,
+                            onProjectReady = onProjectReady,
+                            onPickProject = {
+                                if (!draft.isPickingProject) {
+                                    draft.isPickingProject = true
+                                    scope.launch {
+                                        val initial = runCatching {
+                                            Paths.get(draft.projectsPath.trim())
+                                        }.getOrNull()
+                                        try {
+                                            val path = withContext(Dispatchers.IO) {
+                                                NativeFolderPicker.choose(initial)
+                                            }
+                                            if (path != null) openProject(path)
+                                        } catch (error: CancellationException) {
+                                            throw error
+                                        } catch (error: Exception) {
+                                            draft.openErrorMessage =
+                                                error.message ?: "Could not open the system folder picker."
+                                        } finally {
+                                            draft.isPickingProject = false
+                                        }
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .widthIn(max = 760.dp)
+                                .fillMaxWidth()
+                                .padding(horizontal = 22.dp, vertical = 30.dp),
+                        )
                     }
                 }
+                StartStatusBar()
             }
         }
 
@@ -224,206 +231,127 @@ fun ProjectStartScreen(
             }
         }
 
-        if (draft.showMapSizeDialog) {
-            val width = draft.mapWidth.toIntOrNull()
-            val height = draft.mapHeight.toIntOrNull()
-            val sizeError = when {
-                width == null || height == null -> "Enter whole numbers."
-                width !in 1..4096 || height !in 1..4096 ->
-                    "Map dimensions must be between 1 and 4096 tiles."
-                else -> null
-            }
-            StudioDialog(
-                title = "Map size",
-                onDismissRequest = {
-                    draft.showMapSizeDialog = false
-                    draft.pendingOpenPath = null
-                    draft.openErrorMessage = null
-                },
-                actions = {
-                    StudioButton(
-                        "Cancel",
-                        onClick = {
-                            draft.showMapSizeDialog = false
-                            draft.pendingOpenPath = null
-                            draft.openErrorMessage = null
-                        },
-                        variant = StudioButtonVariant.Ghost,
-                    )
-                    StudioButton(
-                        "Open project",
-                        onClick = {
-                            runCatching {
-                                val path = Paths.get(requireNotNull(draft.pendingOpenPath))
-                                val project = ProjectRepository.openProject(path)
-                                val current = project.readSettings()
-                                val currentMapSize = project.readMapSize()
-                                val updated = current.copy(
-                                    mapWidth = requireNotNull(width),
-                                    mapHeight = requireNotNull(height),
-                                )
-                                if (updated.mapWidth != currentMapSize.first ||
-                                    updated.mapHeight != currentMapSize.second
-                                ) {
-                                    project.resizeMap(updated)
-                                }
-                                project
-                            }.onSuccess {
-                                draft.showMapSizeDialog = false
-                                draft.pendingOpenPath = null
-                                draft.openErrorMessage = null
-                                onProjectReady(it)
-                            }.onFailure {
-                                draft.openErrorMessage = it.message ?: "Could not open this project."
-                            }
-                        },
-                        enabled = sizeError == null,
-                        variant = StudioButtonVariant.Primary,
-                    )
-                },
-            ) {
-                Text(
-                    "Choose the map dimensions for this project. Existing cells are kept where they fit; " +
-                        "new cells are empty and cells outside a smaller map are removed.",
-                    color = StudioTheme.Text,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    NumericField(
-                        label = "Width (tiles)",
-                        value = draft.mapWidth,
-                        onValueChange = { draft.mapWidth = it },
-                        modifier = Modifier.weight(1f),
-                        maxDigits = 4,
-                        maxValue = 4096,
-                    )
-                    NumericField(
-                        label = "Height (tiles)",
-                        value = draft.mapHeight,
-                        onValueChange = { draft.mapHeight = it },
-                        modifier = Modifier.weight(1f),
-                        maxDigits = 4,
-                        maxValue = 4096,
-                    )
-                }
-                draft.openErrorMessage?.let {
-                    Text(it, color = StudioTheme.Error, fontSize = 10.sp, lineHeight = 14.sp)
-                }
-                sizeError?.let { Text(it, color = StudioTheme.Error, fontSize = 10.sp) }
-            }
+    }
+}
+
+@Composable
+private fun StartChoiceScreen(
+    modifier: Modifier,
+    onCreate: () -> Unit,
+    onOpen: () -> Unit,
+) {
+    Column(
+        modifier.padding(28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            "KONSOLE",
+            color = StudioTheme.TextBright,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 2.2.sp,
+        )
+        Text(
+            "What would you like to do?",
+            Modifier.padding(top = 12.dp, bottom = 24.dp),
+            color = StudioTheme.TextMuted,
+            fontSize = 13.sp,
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StudioButton(
+                "Create a project",
+                onClick = onCreate,
+                variant = StudioButtonVariant.Primary,
+                modifier = Modifier.width(190.dp).height(44.dp),
+            )
+            StudioButton(
+                "Open an existing project",
+                onClick = onOpen,
+                variant = StudioButtonVariant.Secondary,
+                modifier = Modifier.width(220.dp).height(44.dp),
+            )
         }
     }
 }
 
 @Composable
-private fun StartSidebar(
+private fun StartFlowContent(
     draft: NewProjectDraft,
-    onOpenProject: (Path) -> Unit,
+    templateDirectory: String,
+    currentReleaseVersion: String,
+    onProjectReady: (ProjectRepository) -> Unit,
+    onPickProject: () -> Unit,
     modifier: Modifier,
-    showRule: Boolean,
 ) {
-    Column(
-        modifier
-            .background(StudioTheme.Panel)
-            .let { if (showRule) it.rightRule() else it }
-            .padding(horizontal = 22.dp, vertical = 26.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(9.dp).background(StudioTheme.Accent))
-            Spacer(Modifier.width(9.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    "KONSOLE",
-                    color = StudioTheme.TextBright,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 2.2.sp,
-                )
-                Text(
-                    "FANTASY CONSOLE IDE",
-                    color = StudioTheme.TextMuted,
-                    fontSize = 8.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 1.5.sp,
-                )
-            }
-        }
-
-        StudioDivider()
-
-        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            StudioSectionLabel("Open existing")
-            Text(
-                "Load a project folder that already contains a Gradle build.",
-                color = StudioTheme.TextMuted,
-                fontSize = 11.sp,
-                lineHeight = 16.sp,
-            )
             StudioButton(
-                "Browse projects…",
+                "Back",
                 onClick = {
-                    val initial = runCatching { Paths.get(draft.projectsPath.trim()).toFile() }
-                        .getOrNull()
-                        ?.takeIf { it.isDirectory }
-                    val chooser = JFileChooser(initial).apply {
-                        fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-                        dialogTitle = "Open Konsole Project"
-                    }
-                    if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-                        chooser.selectedFile?.toPath()?.let(onOpenProject)
-                    }
-                },
-                variant = StudioButtonVariant.Secondary,
-                modifier = Modifier.fillMaxWidth().height(32.dp),
-                leading = { color -> StudioGlyph(StudioGlyphKind.Folder, color, Modifier.size(12.dp)) },
-            )
-        }
-
-        StudioDivider()
-
-        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            StudioSectionLabel("Projects directory")
-            StudioTextField(
-                value = draft.projectsPath,
-                onValueChange = {
-                    draft.projectsPath = it
+                    draft.mode = ProjectStartMode.CHOOSE
                     draft.errorMessage = null
+                    draft.openErrorMessage = null
                 },
-                monospace = true,
-                placeholder = "Projects folder",
-            )
-            StudioButton(
-                "Change folder…",
-                onClick = {
-                    val initial = runCatching { Paths.get(draft.projectsPath.trim()).toFile() }
-                        .getOrNull()
-                        ?.takeIf { it.isDirectory }
-                    val chooser = JFileChooser(initial).apply {
-                        fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-                        dialogTitle = "Choose Projects Folder"
-                    }
-                    if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-                        chooser.selectedFile?.let { draft.projectsPath = it.absolutePath }
-                    }
-                },
+                variant = StudioButtonVariant.Ghost,
                 compact = true,
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                if (draft.mode == ProjectStartMode.CREATE) "Create project" else "Open project",
+                color = StudioTheme.TextBright,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        when (draft.mode) {
+            ProjectStartMode.CREATE -> CreateProjectForm(
+                draft = draft,
+                templateDirectory = templateDirectory,
+                currentReleaseVersion = currentReleaseVersion,
+                onProjectReady = onProjectReady,
                 modifier = Modifier.fillMaxWidth(),
             )
+            ProjectStartMode.OPEN -> OpenProjectForm(draft, onPickProject)
+            ProjectStartMode.CHOOSE -> Unit
         }
+    }
+}
 
-        Spacer(Modifier.height(10.dp))
-
-        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            StudioSectionLabel("Build runtime")
-            Text(
-                "Projects build with the IDE's bundled JDK and Gradle cache. " +
-                    "Dependencies stay inside the installation folder.",
-                color = StudioTheme.TextFaint,
-                fontSize = 10.sp,
-                lineHeight = 15.sp,
-            )
+@Composable
+private fun OpenProjectForm(
+    draft: NewProjectDraft,
+    onPickProject: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            "Open existing project",
+            color = StudioTheme.TextBright,
+            fontSize = 23.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            "Choose a project folder that contains a Konsole Gradle build.",
+            color = StudioTheme.TextMuted,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+        )
+        StudioButton(
+            if (draft.isPickingProject) "Opening folder picker…" else "Browse for project…",
+            onClick = onPickProject,
+            variant = StudioButtonVariant.Primary,
+            modifier = Modifier.widthIn(min = 190.dp).height(36.dp),
+            enabled = !draft.isPickingProject,
+            leading = { color -> StudioGlyph(StudioGlyphKind.Folder, color, Modifier.size(12.dp)) },
+        )
+        draft.openErrorMessage?.let {
+            Text(it, color = StudioTheme.Error, fontSize = 10.sp, lineHeight = 14.sp)
         }
     }
 }
@@ -432,6 +360,7 @@ private fun StartSidebar(
 private fun CreateProjectForm(
     draft: NewProjectDraft,
     templateDirectory: String,
+    currentReleaseVersion: String,
     onProjectReady: (ProjectRepository) -> Unit,
     modifier: Modifier,
 ) {
@@ -440,8 +369,6 @@ private fun CreateProjectForm(
         projectNameError(draft.name),
         dimensionError("Width", draft.screenWidth),
         dimensionError("Height", draft.screenHeight),
-        dimensionError("Map width", draft.mapWidth, maxValue = 4096),
-        dimensionError("Map height", draft.mapHeight, maxValue = 4096),
         dimensionError("Spritesheet width", draft.sheetWidth, multipleOfEight = true),
         dimensionError("Spritesheet height", draft.sheetHeight, multipleOfEight = true),
     ).firstOrNull()
@@ -461,7 +388,7 @@ private fun CreateProjectForm(
                 letterSpacing = (-0.2).sp,
             )
             Text(
-                "Set the console, map, spritesheet, and starter palette.",
+                "Set the console, spritesheet, and starter palette. Map dimensions can be changed in the editor.",
                 color = StudioTheme.TextMuted,
                 fontSize = 11.sp,
                 lineHeight = 16.sp,
@@ -505,14 +432,6 @@ private fun CreateProjectForm(
                     label = "Width (px)",
                     value = draft.screenWidth,
                     onValueChange = {
-                        val oldDefault = draft.screenWidth.toIntOrNull()
-                            ?.let { ide.compose.domain.ProjectSettings.defaultMapTiles(it) }
-                        val nextWidth = it.toIntOrNull()
-                        if (oldDefault != null && draft.mapWidth.toIntOrNull() == oldDefault &&
-                            nextWidth != null
-                        ) {
-                            draft.mapWidth = ide.compose.domain.ProjectSettings.defaultMapTiles(nextWidth).toString()
-                        }
                         draft.screenWidth = it
                         draft.errorMessage = null
                     },
@@ -522,14 +441,6 @@ private fun CreateProjectForm(
                     label = "Height (px)",
                     value = draft.screenHeight,
                     onValueChange = {
-                        val oldDefault = draft.screenHeight.toIntOrNull()
-                            ?.let { ide.compose.domain.ProjectSettings.defaultMapTiles(it) }
-                        val nextHeight = it.toIntOrNull()
-                        if (oldDefault != null && draft.mapHeight.toIntOrNull() == oldDefault &&
-                            nextHeight != null
-                        ) {
-                            draft.mapHeight = ide.compose.domain.ProjectSettings.defaultMapTiles(nextHeight).toString()
-                        }
                         draft.screenHeight = it
                         draft.errorMessage = null
                     },
@@ -538,34 +449,7 @@ private fun CreateProjectForm(
             }
         }
 
-        FormSection("03", "Tile map") {
-            Text(
-                "Map dimensions are measured in 8 × 8 tiles.",
-                color = StudioTheme.TextMuted,
-                fontSize = 10.sp,
-                lineHeight = 15.sp,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                NumericField(
-                    label = "Width (tiles)",
-                    value = draft.mapWidth,
-                    onValueChange = { draft.mapWidth = it; draft.errorMessage = null },
-                    modifier = Modifier.weight(1f),
-                    maxDigits = 4,
-                    maxValue = 4096,
-                )
-                NumericField(
-                    label = "Height (tiles)",
-                    value = draft.mapHeight,
-                    onValueChange = { draft.mapHeight = it; draft.errorMessage = null },
-                    modifier = Modifier.weight(1f),
-                    maxDigits = 4,
-                    maxValue = 4096,
-                )
-            }
-        }
-
-        FormSection("04", "Spritesheet") {
+        FormSection("03", "Spritesheet") {
             Text(
                 "Each dimension must be a multiple of 8 pixels. Tiles are 8 × 8.",
                 color = StudioTheme.TextMuted,
@@ -590,7 +474,7 @@ private fun CreateProjectForm(
             }
         }
 
-        FormSection("05", "Starter palette") {
+        FormSection("04", "Starter palette") {
             val paletteItems = draft.paletteEntries.mapIndexed { index, entry ->
                 PaletteEditorItem(
                     key = "entry:$index",
@@ -703,8 +587,7 @@ private fun CreateProjectForm(
                                 sheetWidth = draft.sheetWidth.toInt(),
                                 sheetHeight = draft.sheetHeight.toInt(),
                                 palette = draft.paletteEntries,
-                                mapWidth = draft.mapWidth.toInt(),
-                                mapHeight = draft.mapHeight.toInt(),
+                                currentReleaseVersion = currentReleaseVersion,
                             )
                         }.onSuccess(onProjectReady)
                             .onFailure {

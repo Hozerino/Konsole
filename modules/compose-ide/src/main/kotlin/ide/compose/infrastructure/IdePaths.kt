@@ -27,11 +27,13 @@ data class IdePaths(
     val templateDirectory: Path,
     val gradleUserHome: Path?,
     val javaHome: Path,
+    val releaseVersion: String,
 ) {
     fun validationErrors(): List<String> = buildList {
         if (!Files.isDirectory(installDirectory)) {
             add("Install folder does not exist: $installDirectory")
         }
+
         if (!Files.isRegularFile(templateDirectory.resolve("build.gradle"))) {
             add("Project template is missing build.gradle: $templateDirectory")
         }
@@ -51,6 +53,7 @@ data class IdePaths(
         private const val PROJECTS_PROPERTY = "konsole.projectsDir"
         private const val GRADLE_HOME_PROPERTY = "konsole.gradleUserHome"
         private const val INSTALL_DIR_PROPERTY = "konsole.installDir"
+        private const val RELEASE_VERSION_PROPERTY = "konsole.releaseVersion"
 
         fun resolve(): IdePaths {
             val installDirectory = resolveInstallDirectory()
@@ -66,7 +69,20 @@ data class IdePaths(
                     ?: installDirectory.resolve("runtime/gradle")
                         .takeIf(Files::isDirectory),
                 javaHome = Paths.get(System.getProperty("java.home")),
+                releaseVersion = resolveReleaseVersion(installDirectory),
             )
+        }
+
+        private fun resolveReleaseVersion(installDirectory: Path): String {
+            property(RELEASE_VERSION_PROPERTY)?.let { return it.removePrefix("v") }
+            val repositoryVersion = installDirectory.resolve("releases/build-release.version")
+            val installedVersion = installDirectory.resolve("release.version")
+            val versionPath = if (isRepositoryRoot(installDirectory)) repositoryVersion else installedVersion
+            return if (Files.isRegularFile(versionPath)) {
+                Files.readString(versionPath).trim().removePrefix("v")
+            } else {
+                ProjectRepository.DEFAULT_RELEASE_VERSION
+            }
         }
 
         fun javaExecutable(javaHome: Path): Path {

@@ -81,6 +81,10 @@ class ProjectRepositoryTest {
             assertTrue(map.tiles().all { it == TileMap.EMPTY })
             assertTrue(TileFlagsFormat.parse(Files.readString(repository.tileFlagsPath)).names.isEmpty())
             assertTrue(Files.isRegularFile(repository.sourcePath))
+            assertEquals(
+                "project.format.version=2\nproject.release.version=0.0.1\n",
+                Files.readString(repository.root.resolve(".kproject")),
+            )
         } finally {
             projects.toFile().deleteRecursively()
             template.toFile().deleteRecursively()
@@ -192,13 +196,67 @@ class ProjectRepositoryTest {
             )
             assertEquals(root, repository.root)
             assertEquals(
-                "project.format.version=2\n",
-                Files.readString(root.resolve(".konsole-project")),
+                "project.format.version=2\nproject.release.version=0.0.1\n",
+                Files.readString(root.resolve(".kproject")),
             )
             assertEquals("current engine", Files.readString(root.resolve("libs/konsole_runner.jar")))
             assertTrue(Files.isRegularFile(repository.palettePath))
             assertTrue(Files.isRegularFile(repository.tileMapPath))
             assertTrue(Files.isRegularFile(repository.tileFlagsPath))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun opensProjectsMarkedForTheCurrentReleaseWithoutMigration() {
+        val root = Files.createTempDirectory("konsole-current-project")
+        try {
+            Files.writeString(root.resolve("build.gradle"), "")
+            Files.writeString(root.resolve("settings.gradle"), "")
+            Files.writeString(root.resolve("gradlew.bat"), "")
+            Files.createDirectories(root.resolve("src/main/kotlin/game"))
+            Files.createDirectories(root.resolve("assets/game"))
+            Files.createDirectories(root.resolve("libs"))
+            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("assets/game/sprites.png"), "png")
+            Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
+            Files.writeString(
+                root.resolve(".kproject"),
+                "project.format.version=2\nproject.release.version=0.0.1\n",
+            )
+
+            assertFalse(ProjectRepository.requiresMigration(root, "0.0.1"))
+            assertEquals(root, ProjectRepository.openProject(root, currentReleaseVersion = "0.0.1").root)
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun requiresMigrationWhenProjectReleaseIsOlderThanTheIde() {
+        val root = Files.createTempDirectory("konsole-outdated-project")
+        try {
+            Files.writeString(root.resolve("build.gradle"), "")
+            Files.writeString(root.resolve("settings.gradle"), "")
+            Files.writeString(root.resolve("gradlew.bat"), "")
+            Files.createDirectories(root.resolve("src/main/kotlin/game"))
+            Files.createDirectories(root.resolve("assets/game"))
+            Files.createDirectories(root.resolve("libs"))
+            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("assets/game/sprites.png"), "png")
+            Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
+            Files.writeString(
+                root.resolve(".kproject"),
+                "project.format.version=2\n",
+            )
+
+            assertTrue(ProjectRepository.requiresMigration(root, "0.0.1"))
+            Files.writeString(
+                root.resolve(".kproject"),
+                "project.format.version=2\nproject.release.version=0.0.1\n",
+            )
+            assertTrue(ProjectRepository.requiresMigration(root, "0.0.2"))
         } finally {
             root.toFile().deleteRecursively()
         }
@@ -244,7 +302,10 @@ class ProjectRepositoryTest {
                 it == TileMap.EMPTY
             })
             assertTrue(TileFlagsFormat.parse(Files.readString(repository.tileFlagsPath)).names.isEmpty())
-            assertEquals("project.format.version=2\n", Files.readString(root.resolve(".konsole-project")))
+            assertEquals(
+                "project.format.version=2\nproject.release.version=0.0.1\n",
+                Files.readString(root.resolve(".kproject")),
+            )
             assertEquals("current engine", Files.readString(root.resolve("libs/konsole_runner.jar")))
         } finally {
             root.toFile().deleteRecursively()
@@ -264,7 +325,10 @@ class ProjectRepositoryTest {
             Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
             Files.writeString(root.resolve("assets/game/sprites.png"), "png")
             Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
-            Files.writeString(root.resolve(".konsole-project"), "project.format.version=3\n")
+            Files.writeString(
+                root.resolve(".kproject"),
+                "project.format.version=3\nproject.release.version=0.0.1\n",
+            )
 
             val error = assertFailsWith<IllegalArgumentException> {
                 ProjectRepository.openProject(root)
@@ -588,6 +652,70 @@ class ProjectRepositoryTest {
             assertEquals("60", properties.getProperty("map.width"))
             assertEquals("54", properties.getProperty("map.height"))
             assertEquals("1.0.0", properties.getProperty("version"))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun editingMapDimensionsInProjectPropertiesResizesTheMap() {
+        val root = Files.createTempDirectory("konsole-project-properties-map-size")
+        try {
+            val gameAssets = root.resolve("assets/game")
+            Files.createDirectories(root.resolve("src/main/kotlin/game"))
+            Files.createDirectories(gameAssets)
+            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(gameAssets.resolve("sprites.png"), "")
+            Files.writeString(
+                gameAssets.resolve("konsole.properties"),
+                "# game config\nscreen.width=64\nscreen.height=64\nmap.width=2\nmap.height=2\nversion=1.0.0\n",
+            )
+            val originalMap = TileMap(2, 2, intArrayOf(7, 8, 9, 10))
+            Files.writeString(gameAssets.resolve("tilemap.txt"), TileMapFormat.format(originalMap))
+
+            val repository = ProjectRepository.fromRoot(root)
+            val updated = repository.saveProjectProperties(
+                "# keep comments\nscreen.width=64\nscreen.height=64\nmap.width=3\nmap.height=1\nversion=1.0.0\n",
+            )
+
+            assertEquals(3, updated.mapWidth)
+            assertEquals(1, updated.mapHeight)
+            assertEquals(
+                "# keep comments\nscreen.width=64\nscreen.height=64\nmap.width=3\nmap.height=1\nversion=1.0.0\n",
+                Files.readString(repository.propertiesPath),
+            )
+            val resized = TileMapFormat.parse(Files.readString(repository.tileMapPath))
+            assertEquals(3, resized.width)
+            assertEquals(1, resized.height)
+            assertEquals(listOf(7, 8, TileMap.EMPTY), resized.tiles().toList())
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsInvalidMapDimensionsInProjectPropertiesWithoutSaving() {
+        val root = Files.createTempDirectory("konsole-project-invalid-properties-map-size")
+        try {
+            val gameAssets = root.resolve("assets/game")
+            Files.createDirectories(root.resolve("src/main/kotlin/game"))
+            Files.createDirectories(gameAssets)
+            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(gameAssets.resolve("sprites.png"), "")
+            val originalProperties = "map.width=2\nmap.height=2\n"
+            Files.writeString(gameAssets.resolve("konsole.properties"), originalProperties)
+            val originalMap = TileMap(2, 2, intArrayOf(7, 8, 9, 10))
+            Files.writeString(gameAssets.resolve("tilemap.txt"), TileMapFormat.format(originalMap))
+
+            val repository = ProjectRepository.fromRoot(root)
+            assertFailsWith<IllegalArgumentException> {
+                repository.saveProjectProperties("map.width=5000\nmap.height=1\n")
+            }
+
+            assertEquals(originalProperties, Files.readString(repository.propertiesPath))
+            assertEquals(originalMap.tiles().toList(), TileMapFormat.parse(
+                Files.readString(repository.tileMapPath),
+            ).tiles().toList())
         } finally {
             root.toFile().deleteRecursively()
         }

@@ -34,6 +34,7 @@ data class IdeUiState(
     val status: String = "Loading project…",
     val output: String = "",
     val isBuilding: Boolean = false,
+    val gameStatus: String = "Stopped",
 ) {
     val activeSourceDocument: SourceDocument?
         get() = openSourceFiles.find { it.path == activeSourceFile }

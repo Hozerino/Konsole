@@ -21,10 +21,16 @@ class SpriteSheetEditorModelTest {
             editor.endStroke()
 
             assertEquals(1, editor.pixelCount(RED))
+            assertTrue(editor.canUndo())
+            assertFalse(editor.canRedo())
             editor.undo()
             assertEquals(0, editor.pixelCount(RED))
+            assertFalse(editor.canUndo())
+            assertTrue(editor.canRedo())
             editor.redo()
             assertEquals(1, editor.pixelCount(RED))
+            assertTrue(editor.canUndo())
+            assertFalse(editor.canRedo())
         } finally {
             fixture.close()
         }

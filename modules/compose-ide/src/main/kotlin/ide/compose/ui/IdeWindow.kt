@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -35,6 +34,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,11 +53,14 @@ import androidx.compose.ui.unit.sp
 import ide.compose.application.IdeController
 import ide.compose.domain.IdeScreen
 import ide.compose.domain.IdeUiState
+import kotlinx.coroutines.launch
 import java.awt.Cursor
 
 @Composable
 fun IdeWindow(
     controller: IdeController,
+    onStartAnotherProject: () -> Unit = {},
+    onOpenAnotherProject: () -> Unit = {},
     closePromptVisible: Boolean = false,
     savingBeforeClose: Boolean = false,
     onSaveAndClose: () -> Unit = {},
@@ -75,6 +78,20 @@ fun IdeWindow(
         ?.mapNotNull { entry -> entry.alias.trim().takeIf(String::isNotEmpty) }
         ?.distinct()
         .orEmpty()
+    var pendingProjectAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var savingBeforeProjectSwitch by remember { mutableStateOf(false) }
+    var caretLine by remember(state.activeSourceFile) { mutableStateOf(1) }
+    var caretColumn by remember(state.activeSourceFile) { mutableStateOf(1) }
+    val scope = rememberCoroutineScope()
+
+    fun requestProjectAction(action: () -> Unit) {
+        if (controller.hasUnsavedChanges()) {
+            pendingProjectAction = action
+        } else {
+            action()
+        }
+    }
+
     MaterialTheme(
         colorScheme = darkColorScheme(
             background = StudioTheme.Window,
@@ -86,13 +103,19 @@ fun IdeWindow(
     ) {
         Surface(Modifier.fillMaxSize(), color = StudioTheme.Window) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                val wideLayout = maxWidth >= 940.dp
                 val maxOutputHeight = (maxHeight - 240.dp).coerceAtLeast(90.dp)
                 val density = LocalDensity.current
                 var outputHeight by remember { mutableStateOf(148.dp) }
                 val visibleOutputHeight = outputHeight.coerceIn(80.dp, maxOutputHeight)
                 Column(Modifier.fillMaxSize()) {
-                    TitleBar(state, wideLayout, hasUnsavedSprites)
+                    TitleBar(
+                        state = state,
+                        hasUnsavedSprites = hasUnsavedSprites,
+                        onStartAnotherProject = { requestProjectAction(onStartAnotherProject) },
+                        onOpenAnotherProject = { requestProjectAction(onOpenAnotherProject) },
+                        onExportCartridge = controller::exportCartridge,
+                        onGenerateRelease = controller::generateRelease,
+                    )
                     Toolbar(state, controller, hasUnsavedSprites)
                     ScreenTabs(state, controller)
                     Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -115,6 +138,10 @@ fun IdeWindow(
                                     }
                                 },
                                 paletteAliases = paletteAliases,
+                                onCaretPositionChange = { line, column ->
+                                    caretLine = line
+                                    caretColumn = column
+                                },
                             )
                             IdeScreen.SPRITESHEET -> SpritesheetScreen(spriteEditor, state.spritesheetError)
                             IdeScreen.TILEMAP -> TileMapScreen(
@@ -136,13 +163,13 @@ fun IdeWindow(
                         },
                     )
                     BuildOutput(state, visibleOutputHeight)
-                    StatusBar(state, wideLayout)
+                    StatusBar(state, caretLine, caretColumn)
                 }
             }
         }
         if (closePromptVisible) {
             StudioDialog(
-                title = "Unsaved artwork",
+                title = "Unsaved project changes",
                 onDismissRequest = { if (!savingBeforeClose) onCancelClose() },
                 actions = {
                     StudioButton(
@@ -166,7 +193,57 @@ fun IdeWindow(
                 },
             ) {
                 Text(
-                    "Save the spritesheet, tile flags, and tile map before closing the editor?",
+                    "Save code, spritesheet, palette, tile flags, and map before closing the editor?",
+                    color = StudioTheme.Text,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+            }
+        }
+        pendingProjectAction?.let { action ->
+            StudioDialog(
+                title = "Unsaved project changes",
+                onDismissRequest = {
+                    if (!savingBeforeProjectSwitch) pendingProjectAction = null
+                },
+                actions = {
+                    StudioButton(
+                        "Cancel",
+                        onClick = { pendingProjectAction = null },
+                        enabled = !savingBeforeProjectSwitch,
+                        variant = StudioButtonVariant.Ghost,
+                    )
+                    StudioButton(
+                        "Continue without saving",
+                        onClick = {
+                            pendingProjectAction = null
+                            action()
+                        },
+                        enabled = !savingBeforeProjectSwitch,
+                        variant = StudioButtonVariant.Danger,
+                    )
+                    StudioButton(
+                        if (savingBeforeProjectSwitch) "Saving…" else "Save and continue",
+                        onClick = {
+                            if (!savingBeforeProjectSwitch) {
+                                savingBeforeProjectSwitch = true
+                                scope.launch {
+                                    val saved = controller.saveProjectBeforeLeaving()
+                                    savingBeforeProjectSwitch = false
+                                    if (saved) {
+                                        pendingProjectAction = null
+                                        action()
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !savingBeforeProjectSwitch,
+                        variant = StudioButtonVariant.Primary,
+                    )
+                },
+            ) {
+                Text(
+                    "Save code, spritesheet, palette, tile flags, and map before switching projects?",
                     color = StudioTheme.Text,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
@@ -177,7 +254,14 @@ fun IdeWindow(
 }
 
 @Composable
-private fun TitleBar(state: IdeUiState, wideLayout: Boolean, hasUnsavedSprites: Boolean) {
+private fun TitleBar(
+    state: IdeUiState,
+    hasUnsavedSprites: Boolean,
+    onStartAnotherProject: () -> Unit,
+    onOpenAnotherProject: () -> Unit,
+    onExportCartridge: () -> Unit,
+    onGenerateRelease: () -> Unit,
+) {
     val projectName = remember(state.projectPath) {
         state.projectPath.trimEnd('\\', '/')
             .substringAfterLast('\\')
@@ -185,11 +269,6 @@ private fun TitleBar(state: IdeUiState, wideLayout: Boolean, hasUnsavedSprites: 
             .ifBlank { "Project" }
     }
     val hasChanges = state.sourceDirty || hasUnsavedSprites
-    val statusColor = when {
-        state.isBuilding -> StudioTheme.Accent
-        hasChanges -> StudioTheme.Warning
-        else -> StudioTheme.TextMuted
-    }
     Row(
         Modifier.fillMaxWidth()
             .height(StudioMetric.TitleBar)
@@ -220,16 +299,70 @@ private fun TitleBar(state: IdeUiState, wideLayout: Boolean, hasUnsavedSprites: 
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        Spacer(Modifier.width(10.dp))
+        TopBarMenu(
+            label = "File",
+            enabled = !state.isBuilding,
+            items = listOf(
+                StudioMenuItem("Start another project", onStartAnotherProject),
+                StudioMenuItem("Open another project", onOpenAnotherProject),
+            ),
+        )
+        TopBarMenu(
+            label = "Export",
+            enabled = state.sourceLoaded && !state.isBuilding,
+            items = listOf(
+                StudioMenuItem("Export .kcart", onExportCartridge, enabled = state.sourceLoaded && !state.isBuilding),
+                StudioMenuItem("Standalone", onGenerateRelease, enabled = state.sourceLoaded && !state.isBuilding),
+            ),
+        )
         Spacer(Modifier.weight(1f))
-        Box(Modifier.size(5.dp).background(statusColor))
-        Spacer(Modifier.width(7.dp))
         Text(
-            state.status,
-            Modifier.widthIn(max = if (wideLayout) 360.dp else 220.dp),
-            color = if (hasChanges) StudioTheme.Warning else StudioTheme.TextMuted,
+            if (hasChanges) "UNSAVED" else if (state.isBuilding) "WORKING" else "READY",
+            color = when {
+                hasChanges -> StudioTheme.Warning
+                state.isBuilding -> StudioTheme.Accent
+                else -> StudioTheme.TextMuted
+            },
             fontSize = 10.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            letterSpacing = 0.6.sp,
+        )
+    }
+}
+
+@Composable
+private fun TopBarMenu(
+    label: String,
+    enabled: Boolean,
+    items: List<StudioMenuItem>,
+) {
+    var expanded by remember(label) { mutableStateOf(false) }
+    val interaction = remember(label) { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Box {
+        Text(
+            label,
+            Modifier.background(if (hovered && enabled) StudioTheme.Hover else Color.Transparent)
+                .hoverable(interaction)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    enabled = enabled,
+                    onClick = { expanded = true },
+                )
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            color = when {
+                !enabled -> StudioTheme.TextFaint
+                hovered -> StudioTheme.TextBright
+                else -> StudioTheme.TextMuted
+            },
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        StudioContextMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            items = items,
         )
     }
 }
@@ -272,18 +405,17 @@ private fun Toolbar(
             compact = true,
             leading = { color -> StudioGlyph(StudioGlyphKind.Stop, color, Modifier.size(9.dp)) },
         )
-        StudioButton(
-            "Export .kcart",
-            onClick = controller::exportCartridge,
-            enabled = state.sourceLoaded && !state.isBuilding,
-            compact = true,
-        )
-        StudioButton(
-            "Standalone",
-            onClick = controller::generateRelease,
-            enabled = state.sourceLoaded && !state.isBuilding,
-            compact = true,
-            leading = { color -> StudioGlyph(StudioGlyphKind.Release, color, Modifier.size(11.dp)) },
+        ToolbarSeparator()
+        Text(
+            "GAME ${state.gameStatus.uppercase()}",
+            color = when (state.gameStatus) {
+                "Running", "Starting" -> StudioTheme.Accent
+                "Failed" -> StudioTheme.Error
+                else -> StudioTheme.TextMuted
+            },
+            fontFamily = FontFamily.Monospace,
+            fontSize = 9.sp,
+            letterSpacing = 0.4.sp,
         )
         ToolbarSeparator()
         StudioButton(
@@ -415,8 +547,8 @@ private fun BuildOutput(state: IdeUiState, height: androidx.compose.ui.unit.Dp) 
                 letterSpacing = 1.sp,
             )
             Text(
-                if (state.isBuilding) "RUNNING" else "IDLE",
-                color = if (state.isBuilding) StudioTheme.Accent else StudioTheme.TextFaint,
+                "Build status: ${buildStatus(state)}",
+                color = if (state.isBuilding) StudioTheme.Accent else StudioTheme.TextMuted,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 9.sp,
                 letterSpacing = 0.5.sp,
@@ -441,9 +573,20 @@ private fun BuildOutput(state: IdeUiState, height: androidx.compose.ui.unit.Dp) 
     }
 }
 
+private fun buildStatus(state: IdeUiState): String = when {
+    state.isBuilding -> "building"
+    state.status.contains("failed", ignoreCase = true) ||
+        state.status.startsWith("Could not build", ignoreCase = true) ||
+        state.status.startsWith("Build was interrupted", ignoreCase = true) -> "failed"
+    state.status.startsWith("Game closed", ignoreCase = true) ||
+        state.status.startsWith("Game stopped", ignoreCase = true) ||
+        state.status.startsWith("Release generated", ignoreCase = true) ||
+        state.status.startsWith("Exported", ignoreCase = true) -> "complete"
+    else -> "idle"
+}
+
 @Composable
-private fun StatusBar(state: IdeUiState, wideLayout: Boolean) {
-    val javaVersion = remember { System.getProperty("java.version").orEmpty().substringBefore('+') }
+private fun StatusBar(state: IdeUiState, caretLine: Int, caretColumn: Int) {
     Row(
         Modifier.fillMaxWidth()
             .height(StudioMetric.StatusBar)
@@ -461,24 +604,9 @@ private fun StatusBar(state: IdeUiState, wideLayout: Boolean) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (wideLayout) {
-            Text(
-                if (state.sourceLoaded) "KOTLIN" else "NO FILE",
-                color = StudioTheme.TextFaint,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 9.sp,
-                letterSpacing = 0.5.sp,
-            )
-            Box(
-                Modifier.padding(horizontal = 10.dp)
-                    .width(1.dp)
-                    .height(10.dp)
-                    .background(StudioTheme.Border),
-            )
-        }
         Text(
-            if (javaVersion.isBlank()) "JAVA" else "JAVA $javaVersion",
-            color = StudioTheme.TextFaint,
+            if (state.sourceLoaded) "Ln $caretLine, Col $caretColumn" else "Ln —, Col —",
+            color = StudioTheme.TextMuted,
             fontFamily = FontFamily.Monospace,
             fontSize = 9.sp,
             letterSpacing = 0.3.sp,
