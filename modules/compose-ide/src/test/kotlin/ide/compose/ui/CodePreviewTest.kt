@@ -32,7 +32,7 @@ class CodePreviewTest {
 
     @Test
     fun previewsSprAcrossCaretPositionsAndAnchorsAtClosingParen() {
-        val source = "graphics.spr(8, 16, playerX, playerY, 16, 8, true, false)"
+        val source = "graphics.spr(playerX, playerY, 1, 2, 2, 1, true, false)"
         val closeParen = source.lastIndexOf(')')
         val cursors = listOf(
             source.indexOf("spr"),
@@ -59,7 +59,7 @@ class CodePreviewTest {
 
     @Test
     fun returnsNullWhenCaretMovesOutsideCall() {
-        val source = "val a = 1\ngraphics.spr(0, 0, 10, 10)\nval b = 2"
+        val source = "val a = 1\ngraphics.spr(10, 10, 0, 0)\nval b = 2"
         assertNull(analyze(source, cursor = 0))
         assertNull(analyze(source, cursor = source.indexOf("graphics")))
         assertNull(analyze(source, cursor = source.indexOf("val b")))
@@ -67,7 +67,7 @@ class CodePreviewTest {
 
     @Test
     fun previewsSprInsideNestedParenthesizedDestinationArgs() {
-        val source = "graphics.spr(0, 0, (playerX + 1), playerY)"
+        val source = "graphics.spr((playerX + 1), playerY, 0, 0)"
         val insideNested = source.indexOf("playerX") + 2
         val preview = analyze(source, cursor = insideNested)
 
@@ -80,19 +80,19 @@ class CodePreviewTest {
 
     @Test
     fun ignoresOuterUnrelatedCallWrappingSpr() {
-        val source = "println(graphics.spr(0, 0, 10, 10))"
+        val source = "println(graphics.spr(10, 10, 0, 0))"
         assertNull(analyze(source, cursor = source.length))
         assertNotNull(analyze(source, cursor = source.indexOf("spr")))
     }
 
     @Test
-    fun previewsSprTileWithNamedArgsAndTrailingComma() {
+    fun previewsSprWithNamedArgsAndTrailingComma() {
         val source = """
-            graphics.sprTile(
-                tileX = 2,
-                tileY = 3,
+            graphics.spr(
                 x = px,
                 y = py,
+                tileX = 2,
+                tileY = 3,
                 widthTiles = 2,
                 flipY = true,
             )
@@ -163,46 +163,62 @@ class CodePreviewTest {
 
     @Test
     fun rejectsIncompleteOrMalformedCalls() {
-        assertNull(analyze("graphics.spr(0, 0, 10, 10"))
-        assertNull(analyze("graphics.spr(0, 0, 10)"))
-        assertNull(analyze("graphics.spr(0, 0, , 10)"))
-        assertNull(analyze("graphics.spr(0, 0, x +, 10)"))
-        assertNull(analyze("graphics.spr(0, 0, 10, 10, width = )"))
-        assertNull(analyze("graphics.spr(0, 0, 10, 10, unknown = 8)"))
-        assertNull(analyze("graphics.spr(0, 0, 10, 10, sourceX = 8)"))
-        assertNull(analyze("graphics.spr(sourceY = 0, 0, 10, 10)"))
-        assertNull(analyze("graphics.spr(0, 0, \"10\", 10)"))
-        assertNull(analyze("graphics.spr(0, 0, true, 10)"))
-        assertNull(analyze("graphics.spr(0, 0, 10.5, 10)"))
-        assertNull(analyze("graphics.spr(0L, 0, 10, 10)"))
-        assertNull(analyze("graphics.spr(0, 0, 10, 10, flipX = 1)"))
+        assertNull(analyze("graphics.spr(10, 10, 0, 0"))
+        assertNull(analyze("graphics.spr(10, 10, 0)"))
+        assertNull(analyze("graphics.spr(10, 10, , 0)"))
+        assertNull(analyze("graphics.spr(x +, 10, 0, 0)"))
+        assertNull(analyze("graphics.spr(10, 10, 0, 0, widthTiles = )"))
+        assertNull(analyze("graphics.spr(10, 10, 0, 0, unknown = 8)"))
+        assertNull(analyze("graphics.spr(10, 10, 0, 0, sourceX = 8)"))
+        assertNull(analyze("graphics.spr(y = 10, 10, 0, 0)"))
+        assertNull(analyze("graphics.spr(\"10\", 10, 0, 0)"))
+        assertNull(analyze("graphics.spr(true, 10, 0, 0)"))
+        assertNull(analyze("graphics.spr(10.5, 10, 0, 0)"))
+        assertNull(analyze("graphics.spr(10L, 10, 0, 0)"))
+        assertNull(analyze("graphics.spr(10, 10, 0, 0, flipX = 1)"))
         assertNull(analyze("graphics.map(0)"))
         assertNull(analyze("graphics.map()"))
     }
 
     @Test
-    fun rejectsOutOfBoundsAndInvalidMapTiles() {
-        assertNull(analyze("graphics.spr(-1, 0, 10, 10)"))
-        assertNull(analyze("graphics.spr(60, 0, 10, 10, 8, 8)", sheetWidth = 64, sheetHeight = 64))
-        assertNull(analyze("graphics.spr(0, 0, 10, 10, 0, 8)"))
-        assertNull(analyze("graphics.sprTile(8, 0, 10, 10)", sheetWidth = 64, sheetHeight = 64))
-        assertNull(analyze("graphics.sprTile(7, 0, 10, 10, 2, 1)", sheetWidth = 64, sheetHeight = 64))
-        assertNull(analyze("graphics.map(0, 0, 8, 0)", mapWidth = 8, mapHeight = 8))
-        assertNull(analyze("graphics.map(0, 0, 4, 0, 5, 1)", mapWidth = 8, mapHeight = 8))
-        assertNull(analyze("graphics.map(0, 0, 0, 0, 0, 1)", mapWidth = 8, mapHeight = 8))
+    fun showsRuntimeErrorsForOutOfBoundsSpriteAndMapCalls() {
+        assertEquals("tileX is outside the sheet", analyze("graphics.spr(10, 10, -1, 0)")?.errorMessage)
+        assertEquals(
+            "tile region extends beyond the sheet",
+            analyze("graphics.spr(10, 10, 7, 0, 2, 1)", sheetWidth = 64, sheetHeight = 64)?.errorMessage,
+        )
+        assertEquals(
+            "tileWidth must be positive",
+            analyze("graphics.spr(10, 10, 0, 0, 0, 1)")?.errorMessage,
+        )
+        assertEquals(
+            "Map source (8, 0) is outside the 8x8 tile map.",
+            analyze("graphics.map(0, 0, 8, 0)", mapWidth = 8, mapHeight = 8)?.errorMessage,
+        )
+        assertEquals(
+            "Map region (4, 0) 5x1 extends beyond the 8x8 tile map.",
+            analyze("graphics.map(0, 0, 4, 0, 5, 1)", mapWidth = 8, mapHeight = 8)?.errorMessage,
+        )
+        assertEquals(
+            "Map width and height must be positive.",
+            analyze("graphics.map(0, 0, 0, 0, 0, 1)", mapWidth = 8, mapHeight = 8)?.errorMessage,
+        )
         // Sheet has 64 tiles (8x8); tile index 64 is out of bounds at runtime.
-        assertNull(analyze("graphics.map(0, 0)", sheetWidth = 64, sheetHeight = 64) { _, _ -> 64 })
+        assertEquals(
+            "Map cell (0, 0) uses tile 64, but the sprite sheet has 64 tiles.",
+            analyze("graphics.map(0, 0)", sheetWidth = 64, sheetHeight = 64) { _, _ -> 64 }?.errorMessage,
+        )
     }
 
     @Test
     fun ignoresCommentsStringsDeclarationsAndWrongReceivers() {
-        assertNull(analyze("// graphics.spr(0, 0, 10, 10)"))
-        assertNull(analyze("/* graphics.spr(0, 0, 10, 10) */"))
-        assertNull(analyze("\"graphics.spr(0, 0, 10, 10)\""))
+        assertNull(analyze("// graphics.spr(10, 10, 0, 0)"))
+        assertNull(analyze("/* graphics.spr(10, 10, 0, 0) */"))
+        assertNull(analyze("\"graphics.spr(10, 10, 0, 0)\""))
         assertNull(analyze("fun spr(a: Int, b: Int, c: Int, d: Int) {}"))
-        assertNull(analyze("spr(0, 0, 10, 10)"))
-        assertNull(analyze("val player = Player()\nplayer.spr(0, 0, 10, 10)"))
-        assertNull(analyze("val sheet = SpriteSheet(64, 64, IntArray(64 * 64))\nsheet.spr(0, 0, 10, 10)"))
+        assertNull(analyze("spr(10, 10, 0, 0)"))
+        assertNull(analyze("val player = Player()\nplayer.spr(10, 10, 0, 0)"))
+        assertNull(analyze("val sheet = SpriteSheet(64, 64, IntArray(64 * 64))\nsheet.spr(10, 10, 0, 0)"))
         assertNull(analyze("val g: Graphics\ng.drawTile(fb, 0, 0, 10, 10)"))
     }
 

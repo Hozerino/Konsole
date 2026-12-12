@@ -1663,6 +1663,33 @@ private fun CodePreviewPopup(
     sheetBitmap: ImageBitmap?,
     sheetRevision: Int,
 ) {
+    preview.errorMessage?.let { message ->
+        Column(
+            Modifier
+                .offset {
+                    IntOffset(
+                        x = gutterWidth + (1.dp + 12.dp).roundToPx() + endRect.left.roundToInt(),
+                        y = 7.dp.roundToPx() + max(
+                            endRect.bottom.roundToInt() + 2.dp.roundToPx(),
+                            minTopOffsetPx,
+                        ),
+                    )
+                }
+                .widthIn(max = 390.dp)
+                .background(StudioTheme.PanelRaised)
+                .border(1.dp, StudioTheme.BorderStrong)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+        ) {
+            Text(
+                message,
+                color = StudioTheme.Error,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+            )
+        }
+        return
+    }
     val tileMapBitmap = remember(preview, sheetRevision) {
         if (preview.kind == CodePreview.Kind.TILEMAP) {
             renderTileMapPreviewImage(
@@ -1708,6 +1735,7 @@ private fun CodePreviewPopup(
             }
         }
         CodePreview.Kind.TILEMAP -> "${preview.width}×${preview.height} tiles (${preview.left}, ${preview.top})"
+        CodePreview.Kind.ERROR -> ""
     }
 
     Column(
@@ -1772,6 +1800,7 @@ private fun CodePreviewPopup(
                         filterQuality = FilterQuality.None,
                     )
                 }
+                CodePreview.Kind.ERROR -> Unit
             }
         }
         Text(

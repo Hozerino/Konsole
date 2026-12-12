@@ -80,28 +80,8 @@ class GraphicsTest {
     }
 
     @Test
-    fun `spr uses pixel source coordinates and dimensions`() {
-        val sheet = SpriteSheet(
-            width = 4,
-            height = 2,
-            pixels = intArrayOf(
-                TestColors.YELLOW, TestColors.CYAN, TestColors.MAGENTA, TestColors.BLACK,
-                TestColors.RED, TestColors.GREEN, TestColors.BLUE, TestColors.WHITE
-            ),
-            tileWidth = 2,
-            tileHeight = 2
-        )
-        val framebuffer = Framebuffer(2, 1)
-        val graphics = Graphics(framebuffer, sheet)
-
-        graphics.spr(sourceX = 1, sourceY = 0, x = 0, y = 0, width = 2, height = 1)
-
-        assertEquals(TestColors.CYAN, framebuffer.getPixel(0, 0))
-        assertEquals(TestColors.MAGENTA, framebuffer.getPixel(1, 0))
-    }
-
     @Test
-    fun `sprTile addresses tiles by tile coordinates`() {
+    fun `spr draws a tile at destination coordinates before source coordinates`() {
         val sheet = SpriteSheet(
             width = 16,
             height = 8,
@@ -112,7 +92,7 @@ class GraphicsTest {
         val framebuffer = Framebuffer(8, 8)
         val graphics = Graphics(framebuffer, sheet)
 
-        graphics.sprTile(tileX = 1, tileY = 0, x = 0, y = 0)
+        graphics.spr(0, 0, 1, 0)
 
         assertEquals(TestColors.GREEN, framebuffer.getPixel(0, 0))
         assertEquals(TestColors.GREEN, framebuffer.getPixel(7, 7))

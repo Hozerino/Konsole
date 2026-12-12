@@ -255,18 +255,15 @@ LibGDX image classes.
 The sample sheet is **512×512 pixels**, arranged as 4,096 **8×8** tiles
 (64 columns by 64 rows). Tile coordinates count left-to-right, then
 top-to-bottom, matching the familiar fantasy-console sheet layout. `spr`
-addresses the source sheet in pixels from its top-left, and its width and
-height are pixel dimensions. `sprTile` addresses tiles by tile coordinates
-and uses tile counts for its optional width and height. Source and destination
-coordinates use a top-left origin, with y increasing downwards. Transparent
-source pixels leave the destination unchanged; both calls support horizontal
-and vertical flips.
+draws tiles addressed by tile coordinates and uses tile counts for its optional
+width and height. Source and destination coordinates use a top-left origin,
+with y increasing downwards. Transparent source pixels leave the destination
+unchanged; `spr` supports horizontal and vertical flips.
 
 ```kotlin
-graphics.spr(sourceX = 0, sourceY = 0, x = x, y = y) // 8×8 pixels from origin
-graphics.spr(8, 0, x, y, width = 16, height = 8)     // pixel-sized source region
-graphics.sprTile(tileX = 1, tileY = 0, x = x, y = y) // one 8×8 tile
-graphics.sprTile(0, 0, x, y, width = 2)              // two adjacent tiles
+graphics.spr(x = x, y = y, tileX = 0, tileY = 0) // one 8×8 tile from origin
+graphics.spr(x, y, 1, 0)                         // tile 1, row 0
+graphics.spr(x, y, 0, 0, widthTiles = 2)         // two adjacent tiles
 ```
 
 `FakeGame` draws its player with `graphics.dot`, so it needs no spritesheet
@@ -359,7 +356,7 @@ graphics.fset(12, "SOLID", true)
 ```
 
 `map(x, y)` treats `(x, y)` as the top-left of map row 0, exactly like the
-destination of `spr` and `sprTile`; later rows extend downward. Use
+destination of `spr`; later rows extend downward. Use
 `graphics.map(0, 0)` to place it at the screen's top-left. The optional source
 arguments are `map(x, y, tileX, tileY)`, where `tileX` and `tileY` choose the
 first map cell; by default the region continues to the map's right and bottom

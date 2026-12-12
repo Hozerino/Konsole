@@ -20,8 +20,9 @@ internal data class CodePreview(
     val columns: Int = 0,
     val tileWidth: Int = 8,
     val tileHeight: Int = 8,
+    val errorMessage: String? = null,
 ) {
-    enum class Kind { SPRITE, TILEMAP }
+    enum class Kind { SPRITE, TILEMAP, ERROR }
 }
 
 private data class PreviewMethodSpec(
@@ -32,11 +33,7 @@ private data class PreviewMethodSpec(
 private val previewMethods = mapOf(
     "spr" to PreviewMethodSpec(
         receiverTypes = setOf("Graphics"),
-        parameters = listOf("sourceX", "sourceY", "x", "y", "width", "height", "flipX", "flipY"),
-    ),
-    "sprTile" to PreviewMethodSpec(
-        receiverTypes = setOf("Graphics"),
-        parameters = listOf("tileX", "tileY", "x", "y", "widthTiles", "heightTiles", "flipX", "flipY"),
+        parameters = listOf("x", "y", "tileX", "tileY", "widthTiles", "heightTiles", "flipX", "flipY"),
     ),
     "map" to PreviewMethodSpec(
         receiverTypes = setOf("Graphics"),
@@ -65,7 +62,7 @@ private data class CallSpan(
 
 /**
  * Returns a preview when the caret rests over a complete, statically valid
- * sprite (`spr`, `sprTile`, `drawRegion`, `drawTile`) or `map` call that does
+ * sprite (`spr`, `drawRegion`, `drawTile`) or `map` call that does
  * not fail runtime bounds/tile validation.
  */
 internal fun analyzeCodePreview(
@@ -117,21 +114,29 @@ internal fun analyzeCodePreview(
 
     return when (call.name) {
         "spr" -> {
-            if (!hasRequired(values, "sourceX", "sourceY", "x", "y")) return null
+            if (!hasRequired(values, "x", "y", "tileX", "tileY")) return null
             if (!hasValidDestinationArgs("x", "y")) return null
-            val sourceX = intLiteral("sourceX") ?: return null
-            val sourceY = intLiteral("sourceY") ?: return null
-            val width = intLiteral("width", SHEET_TILE_SIZE) ?: return null
-            val height = intLiteral("height", SHEET_TILE_SIZE) ?: return null
+            val tileX = intLiteral("tileX") ?: return null
+            val tileY = intLiteral("tileY") ?: return null
+            val widthTiles = intLiteral("widthTiles", 1) ?: return null
+            val heightTiles = intLiteral("heightTiles", 1) ?: return null
             val flipX = boolLiteral("flipX") ?: return null
             val flipY = boolLiteral("flipY") ?: return null
-            if (!isValidRegion(sourceX, sourceY, width, height, sheetWidth, sheetHeight)) return null
+            val cols = sheetWidth / SHEET_TILE_SIZE
+            val rows = sheetHeight / SHEET_TILE_SIZE
+            if (tileX !in 0 until cols) return errorPreview(call, "tileX is outside the sheet")
+            if (tileY !in 0 until rows) return errorPreview(call, "tileY is outside the sheet")
+            if (widthTiles <= 0) return errorPreview(call, "tileWidth must be positive")
+            if (heightTiles <= 0) return errorPreview(call, "tileHeight must be positive")
+            if (widthTiles > cols - tileX || heightTiles > rows - tileY) {
+                return errorPreview(call, "tile region extends beyond the sheet")
+            }
             CodePreview(
                 kind = CodePreview.Kind.SPRITE,
-                left = sourceX,
-                top = sourceY,
-                width = width,
-                height = height,
+                left = tileX * SHEET_TILE_SIZE,
+                top = tileY * SHEET_TILE_SIZE,
+                width = widthTiles * SHEET_TILE_SIZE,
+                height = heightTiles * SHEET_TILE_SIZE,
                 closeParenIndex = call.closeParenIndex,
                 flipX = flipX,
                 flipY = flipY,
@@ -154,29 +159,6 @@ internal fun analyzeCodePreview(
                 top = sourceY,
                 width = width,
                 height = height,
-                closeParenIndex = call.closeParenIndex,
-                flipX = flipX,
-                flipY = flipY,
-            )
-        }
-        "sprTile" -> {
-            if (!hasRequired(values, "tileX", "tileY", "x", "y")) return null
-            if (!hasValidDestinationArgs("x", "y")) return null
-            val tileX = intLiteral("tileX") ?: return null
-            val tileY = intLiteral("tileY") ?: return null
-            val widthTiles = intLiteral("widthTiles", 1) ?: return null
-            val heightTiles = intLiteral("heightTiles", 1) ?: return null
-            val flipX = boolLiteral("flipX") ?: return null
-            val flipY = boolLiteral("flipY") ?: return null
-            val cols = sheetWidth / SHEET_TILE_SIZE
-            val rows = sheetHeight / SHEET_TILE_SIZE
-            if (!isValidRegion(tileX, tileY, widthTiles, heightTiles, cols, rows)) return null
-            CodePreview(
-                kind = CodePreview.Kind.SPRITE,
-                left = tileX * SHEET_TILE_SIZE,
-                top = tileY * SHEET_TILE_SIZE,
-                width = widthTiles * SHEET_TILE_SIZE,
-                height = heightTiles * SHEET_TILE_SIZE,
                 closeParenIndex = call.closeParenIndex,
                 flipX = flipX,
                 flipY = flipY,
@@ -214,7 +196,21 @@ internal fun analyzeCodePreview(
             val tileY = intLiteral("tileY", 0) ?: return null
             val widthTiles = intLiteral("widthTiles", mapWidth - tileX) ?: return null
             val heightTiles = intLiteral("heightTiles", mapHeight - tileY) ?: return null
-            if (!isValidRegion(tileX, tileY, widthTiles, heightTiles, mapWidth, mapHeight)) return null
+            if (tileX < 0 || tileY < 0) {
+                return errorPreview(call, "Map source coordinates must be non-negative.")
+            }
+            if (tileX >= mapWidth || tileY >= mapHeight) {
+                return errorPreview(call, "Map source ($tileX, $tileY) is outside the ${mapWidth}x${mapHeight} tile map.")
+            }
+            if (widthTiles <= 0 || heightTiles <= 0) {
+                return errorPreview(call, "Map width and height must be positive.")
+            }
+            if (tileX.toLong() + widthTiles > mapWidth || tileY.toLong() + heightTiles > mapHeight) {
+                return errorPreview(
+                    call,
+                    "Map region ($tileX, $tileY) ${widthTiles}x${heightTiles} extends beyond the ${mapWidth}x${mapHeight} tile map.",
+                )
+            }
             val cellCount = widthTiles.toLong() * heightTiles.toLong()
             if (cellCount > MAX_VALIDATED_MAP_CELLS) return null
             val sheetTiles = (sheetWidth / SHEET_TILE_SIZE) * (sheetHeight / SHEET_TILE_SIZE)
@@ -222,7 +218,12 @@ internal fun analyzeCodePreview(
             for (row in tileY until tileY + heightTiles) {
                 for (column in tileX until tileX + widthTiles) {
                     val tile = tileAt(column, row)
-                    if (tile < -1 || tile >= sheetTiles) return null
+                    if (tile < -1 || tile >= sheetTiles) {
+                        return errorPreview(
+                            call,
+                            "Map cell ($column, $row) uses tile $tile, but the sprite sheet has $sheetTiles tiles.",
+                        )
+                    }
                     tiles += tile
                 }
             }
@@ -241,6 +242,16 @@ internal fun analyzeCodePreview(
         }
     }
 }
+
+private fun errorPreview(call: CallSpan, message: String) = CodePreview(
+    kind = CodePreview.Kind.ERROR,
+    left = 0,
+    top = 0,
+    width = 0,
+    height = 0,
+    closeParenIndex = call.closeParenIndex,
+    errorMessage = message,
+)
 
 /**
  * Renders a [CodePreview.Kind.TILEMAP] preview into an ARGB [ImageBitmap] using

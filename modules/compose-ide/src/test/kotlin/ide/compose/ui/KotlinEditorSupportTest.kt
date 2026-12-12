@@ -93,7 +93,7 @@ class KotlinEditorSupportTest {
         assertTrue(cls.description.contains("Clears the whole screen"))
         assertTrue(completions.any { it.label == "dot" })
         assertTrue(completions.any { it.label == "spr" })
-        assertTrue(completions.any { it.label == "sprTile" })
+        assertFalse(completions.any { it.label == "sprTile" })
         assertTrue(completions.any { it.label == "framebuffer" })
     }
 
@@ -311,7 +311,7 @@ class KotlinEditorSupportTest {
         assertEquals("spr", info.callableName)
         assertEquals(0, info.activeIndex)
         assertEquals(
-            listOf("sourceX", "sourceY", "x", "y", "width", "height", "flipX", "flipY"),
+            listOf("x", "y", "tileX", "tileY", "widthTiles", "heightTiles", "flipX", "flipY"),
             info.parameters.map(ParameterHint::name),
         )
     }
@@ -324,7 +324,7 @@ class KotlinEditorSupportTest {
 
         assertTrue(info != null)
         assertEquals(2, info.activeIndex)
-        assertEquals("x", info.parameters[info.activeIndex].name)
+        assertEquals("tileX", info.parameters[info.activeIndex].name)
     }
 
     @Test

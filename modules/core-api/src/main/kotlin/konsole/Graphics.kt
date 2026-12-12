@@ -47,38 +47,16 @@ class Graphics(
         framebuffer.setPixel(x, y, color)
     }
 
-    /**
-     * Draws a pixel region from the sheet. Source and destination coordinates
-     * use a top-left origin, with y growing downwards.
-     */
-    @ApiDoc(
-        description = "Draws a pixel region from the sprite sheet. Source coordinates start at the sheet's top-left.",
-        example = "graphics.spr(0, 0, 16, 16)",
-    )
-    fun spr(
-        sourceX: Int,
-        sourceY: Int,
-        x: Int,
-        y: Int,
-        width: Int = 8,
-        height: Int = 8,
-        flipX: Boolean = false,
-        flipY: Boolean = false
-    ) {
-        requireNotNull(spriteSheet) { "No sprite sheet was provided to Graphics" }
-            .drawRegion(framebuffer, sourceX, sourceY, x, y, width, height, flipX, flipY)
-    }
-
     /** Draws tiles addressed from the sheet's top-left; dimensions are tile counts. */
     @ApiDoc(
-        description = "Draws one or more tiles from the sprite sheet using tile coordinates.",
-        example = "graphics.sprTile(0, 0, 16, 16)",
+        description = "Draws one or more sprite-sheet tiles at pixel position (x, y). Tile coordinates start at the sheet's top-left; optional dimensions are tile counts.",
+        example = "graphics.spr(16, 16, 0, 0)",
     )
-    fun sprTile(
-        tileX: Int,
-        tileY: Int,
+    fun spr(
         x: Int,
         y: Int,
+        tileX: Int,
+        tileY: Int,
         widthTiles: Int = 1,
         heightTiles: Int = 1,
         flipX: Boolean = false,
@@ -91,8 +69,8 @@ class Graphics(
     /**
      * Draws the project tile map.
      *
-     * `(x, y)` is the top-left pixel of the first map cell, matching [spr] and
-     * [sprTile]. Map row `0` is drawn at `y`, and later rows extend downward.
+     * `(x, y)` is the top-left pixel of the first map cell, matching [spr].
+     * Map row `0` is drawn at `y`, and later rows extend downward.
      * To place the map at the top-left of the screen, use `map(0, 0)`.
      *
      * [tileX] and [tileY] select the first map cell to draw. By default the
