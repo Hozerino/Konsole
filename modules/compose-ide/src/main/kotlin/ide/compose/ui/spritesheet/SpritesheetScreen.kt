@@ -72,6 +72,9 @@ import androidx.compose.runtime.collectAsState
 import ide.compose.application.model.SpriteSheetEditorModel
 import ide.compose.application.model.SpriteTool
 import ide.compose.application.model.SpriteEditorState
+import ide.compose.ui.palette.PaletteEditorItem
+import ide.compose.ui.palette.StudioPaletteStyle
+import ide.compose.ui.palette.rgbaToComposeColor
 import konsole.Colors
 
 @Composable

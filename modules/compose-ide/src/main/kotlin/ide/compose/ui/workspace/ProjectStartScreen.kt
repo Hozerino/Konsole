@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ide.compose.application.controller.ProjectStartController
 import ide.compose.application.ports.ProjectWorkspace
+import ide.compose.ui.palette.PaletteEditorItem
+import ide.compose.ui.palette.StudioPaletteStyle
 import konsole.PaletteEntry
 import konsole.PaletteFormat
 import java.nio.file.Files

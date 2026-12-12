@@ -74,7 +74,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
-import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.onSizeChanged
@@ -945,7 +944,7 @@ private fun SourceEditor(
     val horizontalScroll = rememberScrollState()
     val editorScope = rememberCoroutineScope()
     val lineCount = editorValue.text.count { it == '\n' } + 1
-    val cursor = editorValue.selection.start.coerceIn(0, editorValue.text.length)
+    val cursor = editorValue.selection.end.coerceIn(0, editorValue.text.length)
     val cursorLine = editorValue.text.take(cursor).count { it == '\n' }
     val cursorColumn = cursor - editorValue.text.lastIndexOf('\n', cursor - 1)
     LaunchedEffect(cursorLine, cursorColumn) {
@@ -1235,12 +1234,13 @@ private fun SourceEditor(
                 BasicTextField(
                     value = editorValue,
                     onValueChange = {
-                        if (!editable) return@BasicTextField
-                        if (it.text != editorValue.text) {
-                            completionCursor = it.selection.start
+                        if (!editable && it.text != editorValue.text) return@BasicTextField
+                        val textChanged = it.text != editorValue.text
+                        if (textChanged) {
+                            completionCursor = it.selection.end
                         }
                         editorValue = it
-                        onSourceChange(it.text)
+                        if (editable && textChanged) onSourceChange(it.text)
                     },
                     modifier = Modifier.fillMaxWidth().fillMaxHeight()
                         .padding(start = 12.dp)
@@ -1272,7 +1272,7 @@ private fun SourceEditor(
                         .pointerInput(source, textLayoutResult, onApiSymbolClick) {
                             awaitPointerEventScope {
                                 var ctrlClickPosition: Offset? = null
-                                var caretClickPosition: Offset? = null
+                                var primaryClickPosition: Offset? = null
                                 var clickScrollPosition: Pair<Int, Int>? = null
                                 while (true) {
                                     val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -1298,19 +1298,22 @@ private fun SourceEditor(
                                     }
                                     when (event.type) {
                                         PointerEventType.Press -> {
-                                            caretClickPosition = if (event.buttons.isPrimaryPressed &&
+                                            val primaryButton = event.buttons.isPrimaryPressed
+                                            primaryClickPosition = if (primaryButton &&
                                                 !event.keyboardModifiers.isCtrlPressed
                                             ) {
                                                 change.position
                                             } else {
                                                 null
                                             }
-                                            clickScrollPosition = if (caretClickPosition != null) {
+                                            clickScrollPosition = if (primaryClickPosition != null) {
                                                 verticalScroll.value to horizontalScroll.value
                                             } else {
                                                 null
                                             }
-                                            ctrlClickPosition = if (event.keyboardModifiers.isCtrlPressed) {
+                                            ctrlClickPosition = if (primaryButton &&
+                                                event.keyboardModifiers.isCtrlPressed
+                                            ) {
                                                 change.position
                                             } else {
                                                 null
@@ -1330,36 +1333,25 @@ private fun SourceEditor(
                                                     onApiSymbolClick(editorValue.text, offset)
                                                 }
                                             }
-                                            val caretPosition = caretClickPosition
+                                            val clickPosition = primaryClickPosition
                                             val savedScroll = clickScrollPosition
-                                            caretClickPosition = null
+                                            primaryClickPosition = null
                                             clickScrollPosition = null
-                                            if (caretPosition != null &&
-                                                (change.position - caretPosition).getDistance() <= viewConfiguration.touchSlop
+                                            if (clickPosition != null &&
+                                                (change.position - clickPosition).getDistance() <= viewConfiguration.touchSlop
                                             ) {
-                                                val offset = textLayoutResult
-                                                    ?.takeIf { it.layoutInput.text.text == editorValue.text }
-                                                    ?.getOffsetForPosition(change.position)
-                                                if (offset != null) {
-                                                    val selection = if (event.keyboardModifiers.isShiftPressed) {
-                                                        TextRange(editorValue.selection.start, offset)
-                                                    } else {
-                                                        TextRange(offset)
-                                                    }
-                                                    editorValue = editorValue.copy(selection = selection)
-                                                    if (savedScroll != null) {
-                                                        editorScope.launch {
-                                                            withFrameNanos { }
-                                                            verticalScroll.scrollTo(savedScroll.first)
-                                                            horizontalScroll.scrollTo(savedScroll.second)
-                                                        }
+                                                if (savedScroll != null) {
+                                                    editorScope.launch {
+                                                        withFrameNanos { }
+                                                        verticalScroll.scrollTo(savedScroll.first)
+                                                        horizontalScroll.scrollTo(savedScroll.second)
                                                     }
                                                 }
                                             }
                                         }
                                         PointerEventType.Exit -> {
                                             ctrlClickPosition = null
-                                            caretClickPosition = null
+                                            primaryClickPosition = null
                                             clickScrollPosition = null
                                         }
                                     }

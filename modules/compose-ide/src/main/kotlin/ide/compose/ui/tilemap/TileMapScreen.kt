@@ -83,6 +83,7 @@ import ide.compose.application.model.SpriteTool
 import ide.compose.application.model.TileMapEditorModel
 import ide.compose.application.model.TileMapEditorState
 import ide.compose.application.model.TileMapTool
+import ide.compose.ui.spritesheet.SpriteToolIcon
 import konsole.TileMap
 import kotlin.math.abs
 import kotlin.math.ceil
