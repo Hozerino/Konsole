@@ -89,28 +89,51 @@ second API copy.
 
 ## `compose-ide`: authoring application
 
-`modules/compose-ide` is a Compose for Desktop application. Its packages
-separate responsibilities:
+`modules/compose-ide` is a single-module Compose Desktop application organized
+as MVC at the package level:
 
-- `ui/` renders the project start screen, code editor, API browser,
-  spritesheet editor, map editor with its tile-flags inspector, palette
-  controls, and build output.
-- `application/IdeController` coordinates project operations and publishes
-  `IdeUiState` through `StateFlow`. It saves editor changes, runs Gradle
-  processes, collects their output, and updates status/error state.
-- `application/SpriteSheetEditorModel` owns the in-memory pixel editing
-  operations, selection, tools, palette state, undo/redo history, and
-  spritesheet/palette saving.
-- `application/TileMapEditorModel` owns the map cells, paint tools, undo/redo,
-  resizing, the tile-flag registry attached to spritesheet tiles, dirty
-  tracking, and map/flag persistence.
-- `domain/` contains screen/state models and API documentation discovery.
-  `ApiDocumentation` scans the runtime `core-api` annotations, so the API
-  browser, editor completion, and Ctrl-click navigation use the same API
-  metadata.
-- `infrastructure/ProjectRepository` validates and accesses project files;
-  `IdePaths` locates the project template, projects directory, Gradle cache,
-  and Java runtime for development and portable installs.
+```text
+ide.compose/
+├── IdeLauncher.kt                         # Composition root
+├── ui/
+│   ├── shell/                              # Main window and navigation
+│   ├── workspace/                          # Project start/open flow
+│   ├── code/                               # Source editor and code assistance
+│   ├── spritesheet/                        # Pixel editor
+│   ├── tilemap/                            # Map and tile flags editor
+│   ├── palette/                            # Shared palette editor
+│   ├── api/                                # API reference
+│   └── components/                         # Shared controls, icons, theme
+├── application/
+│   ├── controller/                         # IDE and project-start controllers
+│   ├── model/                              # Observable editor/project models
+│   └── ports/                              # Project, Gradle, and desktop contracts
+├── domain/                                 # Project values and API metadata
+├── infrastructure/                         # Project storage and install paths
+└── adapters/out/
+    ├── filesystem/                         # Project lifecycle adapter
+    ├── desktop/                            # Native desktop integration
+    └── process/                            # Gradle process adapter
+```
+
+Compose views render state and forward user actions to controllers. The
+controllers coordinate models and project workflows, while editor models own
+pixel/map editing operations, selection, tools, dirty tracking, and history.
+Project workspace and lifecycle contracts keep controllers independent of
+`ProjectRepository`; Gradle execution and desktop folder opening are also
+behind application ports implemented by outbound adapters and wired in
+`IdeLauncher`. Compose-specific spritesheet bitmap conversion lives in `ui/`,
+keeping the editing model independent of Compose. `IdeUiState` and screen
+selection live with the application models because they describe presentation
+state rather than project-domain data.
+The IDE remains one Gradle module; these package boundaries provide separation
+without adding module wiring to the portable release.
+
+`domain/` contains project settings, file/tree values, and API documentation
+discovery. `ApiDocumentation` scans runtime `core-api` annotations so the API
+browser, editor completion, and Ctrl-click navigation share the same metadata.
+`IdePaths` locates the project template, projects directory, Gradle cache, and
+Java runtime for development and portable installs.
 
 The UI observes controller/model state and forwards user actions; project
 file access and external process coordination are kept out of the composable

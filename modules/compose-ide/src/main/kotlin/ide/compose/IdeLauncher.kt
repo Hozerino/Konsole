@@ -21,13 +21,16 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
-import ide.compose.application.IdeController
+import ide.compose.application.controller.IdeController
+import ide.compose.application.controller.ProjectStartController
+import ide.compose.adapters.out.desktop.DesktopProjectFolderOpener
+import ide.compose.adapters.out.process.ProcessGradleTaskRunner
+import ide.compose.adapters.out.filesystem.ProjectRepositoryLifecycle
 import ide.compose.domain.ApiDocumentation
 import ide.compose.infrastructure.IdePaths
-import ide.compose.infrastructure.ProjectRepository
-import ide.compose.ui.IdeWindow
-import ide.compose.ui.ProjectStartScreen
-import ide.compose.ui.ProjectStartMode
+import ide.compose.ui.shell.IdeWindow
+import ide.compose.ui.workspace.ProjectStartMode
+import ide.compose.ui.workspace.ProjectStartScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -59,6 +62,10 @@ private fun checkInstallation() {
 
 private fun launchIde() = application {
     val paths = remember { IdePaths.resolve() }
+    val projectLifecycle = remember { ProjectRepositoryLifecycle() }
+    val projectStartController = remember(paths) {
+        ProjectStartController(projectLifecycle, paths.templateDirectory, paths.releaseVersion)
+    }
     var controller by remember { mutableStateOf<IdeController?>(null) }
     var closePromptVisible by remember { mutableStateOf(false) }
     var savingBeforeClose by remember { mutableStateOf(false) }
@@ -121,11 +128,17 @@ private fun launchIde() = application {
                 if (activeController == null) {
                     ProjectStartScreen(
                         projectsDirectory = paths.projectsDirectory.toString(),
-                        templateDirectory = paths.templateDirectory.toString(),
-                        currentReleaseVersion = paths.releaseVersion,
+                        controller = projectStartController,
                         initialMode = projectStartMode,
                         onProjectReady = { project ->
-                            controller = IdeController(project, paths.releaseVersion)
+                            controller = IdeController(
+                                project = project,
+                                gradleRunner = ProcessGradleTaskRunner(paths),
+                                projectFolderOpener = DesktopProjectFolderOpener(),
+                                projectLifecycle = projectLifecycle,
+                                bundledEngineLibrary = paths.templateDirectory.resolve("libs/konsole_runner.jar"),
+                                currentReleaseVersion = paths.releaseVersion,
+                            )
                             projectStartMode = ProjectStartMode.CHOOSE
                         },
                     )

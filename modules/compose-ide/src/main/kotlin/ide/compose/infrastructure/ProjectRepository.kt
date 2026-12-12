@@ -12,6 +12,7 @@ import java.awt.image.BufferedImage
 import java.io.IOException
 import java.io.StringReader
 import java.util.Properties
+import ide.compose.application.ports.ProjectWorkspace
 import kotlin.math.min
 import javax.imageio.ImageIO
 import konsole.PaletteEntry
@@ -21,16 +22,16 @@ import konsole.TileFlagsFormat
 import konsole.TileMap
 import konsole.TileMapFormat
 
-class ProjectRepository private constructor(val root: Path) {
-    val sourcePath: Path = root.resolve("src/main/kotlin/game/FakeGame.kt")
-    val spritesheetPath: Path = root.resolve("assets/game/sprites.png")
-    val palettePath: Path = root.resolve("assets/game/palette.txt")
-    val tileFlagsPath: Path = root.resolve("assets/game/tileflags.txt")
-    val tileMapPath: Path = root.resolve("assets/game/tilemap.txt")
+class ProjectRepository private constructor(override val root: Path) : ProjectWorkspace {
+    override val sourcePath: Path = root.resolve("src/main/kotlin/game/FakeGame.kt")
+    override val spritesheetPath: Path = root.resolve("assets/game/sprites.png")
+    override val palettePath: Path = root.resolve("assets/game/palette.txt")
+    override val tileFlagsPath: Path = root.resolve("assets/game/tileflags.txt")
+    override val tileMapPath: Path = root.resolve("assets/game/tilemap.txt")
     val propertiesPath: Path = spritesheetPath.parent.resolve("konsole.properties")
     private val sourceDirectory: Path = sourcePath.parent
 
-    fun sourceFiles(): List<String> = Files.walk(sourceDirectory).use { paths ->
+    override fun sourceFiles(): List<String> = Files.walk(sourceDirectory).use { paths ->
         paths.filter { path ->
             path != sourceDirectory &&
                 path.startsWith(sourceDirectory) &&
@@ -40,14 +41,14 @@ class ProjectRepository private constructor(val root: Path) {
         }.map(::toProjectRelativePath).sorted().toList()
     }
 
-    fun readSource(projectRelativePath: String): String =
+    override fun readSource(projectRelativePath: String): String =
         Files.readString(resolveReadableSourcePath(projectRelativePath))
 
     fun saveSource(projectRelativePath: String, source: String) {
         Files.writeString(resolveSourcePath(projectRelativePath), source)
     }
 
-    fun textAssetPath(kind: ide.compose.domain.ProjectAssetKind): String {
+    override fun textAssetPath(kind: ide.compose.domain.ProjectAssetKind): String {
         val path = when (kind) {
             ide.compose.domain.ProjectAssetKind.PALETTE -> palettePath
             ide.compose.domain.ProjectAssetKind.TILEFLAGS -> tileFlagsPath
@@ -59,7 +60,7 @@ class ProjectRepository private constructor(val root: Path) {
         return toProjectRelativePath(path)
     }
 
-    fun readTextAsset(kind: ide.compose.domain.ProjectAssetKind): String {
+    override fun readTextAsset(kind: ide.compose.domain.ProjectAssetKind): String {
         val path = resolveTextAssetPath(kind)
         require(Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
             "The selected project asset does not exist."
@@ -67,7 +68,7 @@ class ProjectRepository private constructor(val root: Path) {
         return Files.readString(path)
     }
 
-    fun saveEditorDocument(projectRelativePath: String, content: String) {
+    override fun saveEditorDocument(projectRelativePath: String, content: String) {
         val propertiesRelativePath = toProjectRelativePath(propertiesPath)
         if (projectRelativePath == propertiesRelativePath) {
             val path = resolveTextAssetPath(ide.compose.domain.ProjectAssetKind.PROPERTIES)
@@ -80,7 +81,7 @@ class ProjectRepository private constructor(val root: Path) {
         }
     }
 
-    fun createSourceFile(fileName: String): String {
+    override fun createSourceFile(fileName: String): String {
         require(fileName.matches(Regex("[A-Za-z][A-Za-z0-9_]*\\.kt"))) {
             "Use a Kotlin filename containing only letters, numbers, and underscores."
         }
@@ -98,7 +99,7 @@ class ProjectRepository private constructor(val root: Path) {
         return toProjectRelativePath(target)
     }
 
-    fun projectTree(): List<ide.compose.domain.ProjectTreeNode> {
+    override fun projectTree(): List<ide.compose.domain.ProjectTreeNode> {
         if (!Files.isDirectory(sourceDirectory, LinkOption.NOFOLLOW_LINKS) ||
             hasSymlinkFromRoot(sourceDirectory)
         ) {
@@ -124,7 +125,7 @@ class ProjectRepository private constructor(val root: Path) {
      * spritesheet, palette, and game configuration. Gradle, wrapper, and
      * dependency files stay hidden.
      */
-    fun projectAssets(): List<ide.compose.domain.ProjectAsset> = buildList {
+    override fun projectAssets(): List<ide.compose.domain.ProjectAsset> = buildList {
         add(ide.compose.domain.ProjectAsset("sprites.png", toProjectRelativePath(spritesheetPath), ide.compose.domain.ProjectAssetKind.SPRITESHEET))
         add(ide.compose.domain.ProjectAsset("tilemap.txt", toProjectRelativePath(tileMapPath), ide.compose.domain.ProjectAssetKind.TILEMAP))
         add(ide.compose.domain.ProjectAsset("tileflags.txt", toProjectRelativePath(tileFlagsPath), ide.compose.domain.ProjectAssetKind.TILEFLAGS))
@@ -135,7 +136,7 @@ class ProjectRepository private constructor(val root: Path) {
             !hasSymlinkFromRoot(root.resolve(asset.path))
     }
 
-    fun readSettings(): ide.compose.domain.ProjectSettings {
+    override fun readSettings(): ide.compose.domain.ProjectSettings {
         val defaults = ide.compose.domain.ProjectSettings()
         if (!Files.isRegularFile(propertiesPath, LinkOption.NOFOLLOW_LINKS) ||
             hasSymlinkFromRoot(propertiesPath)
@@ -185,7 +186,7 @@ class ProjectRepository private constructor(val root: Path) {
         )
     }
 
-    fun saveSettings(settings: ide.compose.domain.ProjectSettings) {
+    override fun saveSettings(settings: ide.compose.domain.ProjectSettings) {
         require(settings.screenWidth in 16..2048 && settings.screenHeight in 16..2048) {
             "Game resolution dimensions must be between 16 and 2048 pixels."
         }
@@ -219,7 +220,7 @@ class ProjectRepository private constructor(val root: Path) {
         }
     }
 
-    fun saveProjectProperties(content: String): ide.compose.domain.ProjectSettings {
+    override fun saveProjectProperties(content: String): ide.compose.domain.ProjectSettings {
         val properties = Properties()
         properties.load(StringReader(content))
         val defaults = ide.compose.domain.ProjectSettings()
@@ -413,7 +414,7 @@ class ProjectRepository private constructor(val root: Path) {
         return path
     }
 
-    fun renameSourceEntry(projectRelativePath: String, newName: String): String {
+    override fun renameSourceEntry(projectRelativePath: String, newName: String): String {
         val source = resolveSourceEntry(projectRelativePath)
         val isDirectory = Files.isDirectory(source, LinkOption.NOFOLLOW_LINKS)
         val validName = if (isDirectory) {
@@ -436,7 +437,7 @@ class ProjectRepository private constructor(val root: Path) {
         return toProjectRelativePath(target)
     }
 
-    fun deleteSourceEntry(projectRelativePath: String) {
+    override fun deleteSourceEntry(projectRelativePath: String) {
         val target = resolveSourceEntry(projectRelativePath)
         require(!containsGameEntryPoint(target)) {
             "The game entry point FakeGame.kt cannot be deleted."
