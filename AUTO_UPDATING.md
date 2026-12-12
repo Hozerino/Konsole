@@ -13,6 +13,8 @@ The current migration:
 - Adds `palette.txt`, `tilemap.txt`, or `tileflags.txt` only when missing.
 - Fills in missing or invalid screen and map settings in
   `assets/game/konsole.properties`, preserving other properties.
+- Adds the live tile-map forwarding to an older `build.gradle` run task so
+  Compile & Run uses unsaved map edits, matching the live spritesheet.
 - Replaces `libs/konsole_runner.jar` with the engine bundled with the IDE, so
   older projects receive current APIs such as `Graphics.map`.
 - Writes the current project format and IDE release versions to `.kproject`

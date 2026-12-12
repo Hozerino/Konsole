@@ -439,7 +439,7 @@ class ProjectRepository private constructor(val root: Path) {
         private const val LEGACY_PROJECT_METADATA_FILE = ".konsole-project"
         private const val PROJECT_FORMAT_VERSION_KEY = "project.format.version"
         private const val PROJECT_RELEASE_VERSION_KEY = "project.release.version"
-        private const val CURRENT_PROJECT_FORMAT_VERSION = 2
+        private const val CURRENT_PROJECT_FORMAT_VERSION = 3
         const val DEFAULT_RELEASE_VERSION = "0.0.1"
 
         fun createProject(
@@ -619,7 +619,8 @@ class ProjectRepository private constructor(val root: Path) {
                 "This project was updated by release ${formatReleaseVersion(projectVersion)}, newer than " +
                     "this IDE release $currentReleaseVersion. Update the IDE before opening it."
             }
-            return compareReleaseVersions(projectVersion, currentVersion) < 0
+            val formatOutdated = (projectFormatVersion ?: 0) < CURRENT_PROJECT_FORMAT_VERSION
+            return formatOutdated || compareReleaseVersions(projectVersion, currentVersion) < 0
         }
 
         private fun migrateProject(
@@ -700,7 +701,38 @@ class ProjectRepository private constructor(val root: Path) {
                 requireNotNull(bundledEngineLibrary),
                 root.resolve("libs").resolve(ENGINE_LIBRARY),
             )
+            upgradeBuildScript(root.resolve("build.gradle"))
             writeProjectVersion(metadataPath, version, currentReleaseVersion)
+        }
+
+        /**
+         * Older starter projects forwarded the live spritesheet to the runner but
+         * not the live tile map. Add the missing forwarding so Compile & Run sees
+         * unsaved map edits, just like the spritesheet.
+         */
+        private fun upgradeBuildScript(path: Path) {
+            if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) return
+            require(!Files.isSymbolicLink(path)) {
+                "Cannot migrate project: build.gradle is a symbolic link."
+            }
+            val text = Files.readString(path)
+            if ("KONSOLE_TILEMAP" in text) return
+            val line = Regex(
+                """(?m)^([ \t]*)if \(stagedSpritesheet\) systemProperty 'konsole\.spritesheet', """ +
+                    """stagedSpritesheet[ \t]*\r?""",
+            )
+            if (!line.containsMatchIn(text)) return
+            val newline = if ("\r\n" in text) "\r\n" else "\n"
+            val updated = line.replace(text) { match ->
+                val indent = match.groupValues[1]
+                listOf(
+                    "${indent}if (stagedSpritesheet) " +
+                        "systemProperty 'konsole.spritesheet', stagedSpritesheet",
+                    "${indent}def stagedTileMap = System.getenv('KONSOLE_TILEMAP')",
+                    "${indent}if (stagedTileMap) systemProperty 'konsole.tilemap', stagedTileMap",
+                ).joinToString(newline)
+            }
+            Files.writeString(path, updated)
         }
 
         private fun writeProjectVersion(path: Path, formatVersion: Int, releaseVersion: String) {

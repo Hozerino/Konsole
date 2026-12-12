@@ -458,7 +458,8 @@ from a sheet are added to the palette immediately and can be named in place;
 The Map screen edits the single project map. Pencil, fill, line, circle, and
 selection tools work on logical cells; the mouse wheel zooms, and space or the
 middle button pans. The side panel chooses one or more paint tiles from the
-spritesheet, including an **Empty** cell option. Map dimensions are configured
+spritesheet; an **Empty** tile card with a checkerboard swatch clears cells
+instead. Map dimensions are configured
 on the startup screen. Resizing an existing map keeps the overlapping top-left
 cells, fills added cells with `-1`, and removes cells outside smaller bounds.
 Empty cells are stored as `-1`, while tile `0` is a normal tile.

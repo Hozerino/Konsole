@@ -699,6 +699,43 @@ private fun TileMapSidePanel(
                 when (tab) {
                     MapSidePanelTab.TILES -> {
                         if (spriteEditor != null && spriteState != null) {
+                            StudioSectionLabel("Tile type")
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                EmptyTileChoice(
+                                    selected = state.selectedTile == TileMap.EMPTY,
+                                    onClick = { editor.selectTile(TileMap.EMPTY) },
+                                )
+                                Column(
+                                    Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        if (state.selectedTile == TileMap.EMPTY) {
+                                            "Empty cell selected"
+                                        } else {
+                                            "Empty cell"
+                                        },
+                                        color = if (state.selectedTile == TileMap.EMPTY) {
+                                            StudioTheme.TextBright
+                                        } else {
+                                            StudioTheme.Text
+                                        },
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Text(
+                                        "Paint to clear cells; stored as -1.",
+                                        color = StudioTheme.TextFaint,
+                                        fontSize = 9.sp,
+                                        lineHeight = 12.sp,
+                                    )
+                                }
+                            }
+                            StudioSectionLabel("Spritesheet", Modifier.padding(top = 2.dp))
                             TilePicker(
                                 spriteEditor = spriteEditor,
                                 spriteState = spriteState,
@@ -709,31 +746,19 @@ private fun TileMapSidePanel(
                                     editor.selectTileRange(left, top, width, height, spriteEditor.tileColumns)
                                 },
                             )
-                            Row(
+                            Text(
+                                if (state.selectedTile == TileMap.EMPTY) {
+                                    "No sprite tile selected"
+                                } else {
+                                    "Tile ${state.selectedTile} · " +
+                                        "column ${state.selectedTile % spriteEditor.tileColumns}, " +
+                                        "row ${state.selectedTile / spriteEditor.tileColumns}"
+                                },
                                 Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    if (state.selectedTile == TileMap.EMPTY) {
-                                        "Empty cell"
-                                    } else {
-                                        "Tile ${state.selectedTile} · " +
-                                            "column ${state.selectedTile % spriteEditor.tileColumns}, " +
-                                            "row ${state.selectedTile / spriteEditor.tileColumns}"
-                                    },
-                                    Modifier.weight(1f),
-                                    color = StudioTheme.TextFaint,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 9.sp,
-                                )
-                                StudioButton(
-                                    "Empty",
-                                    onClick = { editor.selectTile(TileMap.EMPTY) },
-                                    compact = true,
-                                    variant = StudioButtonVariant.Ghost,
-                                )
-                            }
+                                color = StudioTheme.TextFaint,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 9.sp,
+                            )
                             if (state.selectedTile >= 0) {
                                 val manageInteraction = remember { MutableInteractionSource() }
                                 val manageHovered by manageInteraction.collectIsHoveredAsState()
@@ -904,6 +929,83 @@ private fun SelectedTilePreview(
 private fun statusLine(state: TileMapEditorState): String {
     val dirty = if (state.hasUnsavedChanges) " · unsaved changes" else ""
     return "${state.width} × ${state.height} tiles$dirty"
+}
+
+/**
+ * The "no tile" paint choice. It deliberately reuses the tile-card shape, so an
+ * empty cell reads as a tile type instead of a command button.
+ */
+@Composable
+private fun EmptyTileChoice(
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Column(
+        Modifier.width(68.dp)
+            .background(
+                when {
+                    selected -> StudioTheme.Selection
+                    hovered -> StudioTheme.PanelRaised
+                    else -> StudioTheme.EditorBackground
+                },
+            )
+            .border(1.dp, if (selected) StudioTheme.Accent else StudioTheme.Border)
+            .hoverable(interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        EmptyTileSwatch(Modifier.fillMaxWidth().aspectRatio(1f))
+        Text(
+            "Empty",
+            color = if (selected) StudioTheme.TextBright else StudioTheme.Text,
+            fontSize = 9.sp,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * Checkerboard plus a slash, the standard "nothing here" pattern. Drawn as a
+ * preview so the empty paint choice matches the spritesheet tiles it sits beside.
+ */
+@Composable
+private fun EmptyTileSwatch(modifier: Modifier) {
+    Canvas(modifier.background(StudioTheme.Window).border(1.dp, StudioTheme.Border)) {
+        val cell = 6.dp.toPx()
+        val first = Color(0xFF23272D)
+        val second = Color(0xFF1A1D22)
+        var y = 0f
+        var row = 0
+        while (y < size.height) {
+            var x = 0f
+            var column = row
+            while (x < size.width) {
+                drawRect(
+                    color = if (column % 2 == 0) first else second,
+                    topLeft = Offset(x, y),
+                    size = Size(cell, cell),
+                )
+                x += cell
+                column++
+            }
+            y += cell
+            row++
+        }
+        drawLine(
+            StudioTheme.TextFaint,
+            Offset(size.width * 0.22f, size.height * 0.78f),
+            Offset(size.width * 0.78f, size.height * 0.22f),
+            strokeWidth = max(1f, 1.dp.toPx()),
+        )
+    }
 }
 
 @Composable

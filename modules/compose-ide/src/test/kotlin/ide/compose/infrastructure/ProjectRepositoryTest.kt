@@ -82,7 +82,7 @@ class ProjectRepositoryTest {
             assertTrue(TileFlagsFormat.parse(Files.readString(repository.tileFlagsPath)).names.isEmpty())
             assertTrue(Files.isRegularFile(repository.sourcePath))
             assertEquals(
-                "project.format.version=2\nproject.release.version=0.0.1\n",
+                "project.format.version=3\nproject.release.version=0.0.1\n",
                 Files.readString(repository.root.resolve(".kproject")),
             )
         } finally {
@@ -196,7 +196,7 @@ class ProjectRepositoryTest {
             )
             assertEquals(root, repository.root)
             assertEquals(
-                "project.format.version=2\nproject.release.version=0.0.1\n",
+                "project.format.version=3\nproject.release.version=0.0.1\n",
                 Files.readString(root.resolve(".kproject")),
             )
             assertEquals("current engine", Files.readString(root.resolve("libs/konsole_runner.jar")))
@@ -223,7 +223,7 @@ class ProjectRepositoryTest {
             Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
             Files.writeString(
                 root.resolve(".kproject"),
-                "project.format.version=2\nproject.release.version=0.0.1\n",
+                "project.format.version=3\nproject.release.version=0.0.1\n",
             )
 
             assertFalse(ProjectRepository.requiresMigration(root, "0.0.1"))
@@ -254,7 +254,7 @@ class ProjectRepositoryTest {
             assertTrue(ProjectRepository.requiresMigration(root, "0.0.1"))
             Files.writeString(
                 root.resolve(".kproject"),
-                "project.format.version=2\nproject.release.version=0.0.1\n",
+                "project.format.version=3\nproject.release.version=0.0.1\n",
             )
             assertTrue(ProjectRepository.requiresMigration(root, "0.0.2"))
         } finally {
@@ -303,10 +303,60 @@ class ProjectRepositoryTest {
             })
             assertTrue(TileFlagsFormat.parse(Files.readString(repository.tileFlagsPath)).names.isEmpty())
             assertEquals(
-                "project.format.version=2\nproject.release.version=0.0.1\n",
+                "project.format.version=3\nproject.release.version=0.0.1\n",
                 Files.readString(root.resolve(".kproject")),
             )
             assertEquals("current engine", Files.readString(root.resolve("libs/konsole_runner.jar")))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun migrationForwardsTheLiveTileMapToCompileAndRun() {
+        val root = Files.createTempDirectory("konsole-tilemap-forwarding")
+        try {
+            Files.writeString(
+                root.resolve("build.gradle"),
+                """
+                apply plugin: 'application'
+                tasks.named('run') {
+                    def stagedSpritesheet = System.getenv('KONSOLE_SPRITESHEET')
+                    if (stagedSpritesheet) systemProperty 'konsole.spritesheet', stagedSpritesheet
+                }
+                """.trimIndent() + "\n",
+            )
+            Files.writeString(root.resolve("settings.gradle"), "")
+            Files.writeString(root.resolve("gradlew.bat"), "")
+            Files.createDirectories(root.resolve("src/main/kotlin/game"))
+            Files.createDirectories(root.resolve("assets/game"))
+            Files.createDirectories(root.resolve("libs"))
+            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("assets/game/sprites.png"), "png")
+            Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
+            Files.writeString(
+                root.resolve(".kproject"),
+                "project.format.version=2\nproject.release.version=0.0.1\n",
+            )
+
+            assertTrue(ProjectRepository.requiresMigration(root, "0.0.1"))
+
+            val engineLibrary = root.resolve("current-engine.jar")
+            Files.writeString(engineLibrary, "current engine")
+            ProjectRepository.openProject(
+                root,
+                migrateLegacy = true,
+                bundledEngineLibrary = engineLibrary,
+                currentReleaseVersion = "0.0.1",
+            )
+
+            val buildScript = Files.readString(root.resolve("build.gradle"))
+            assertTrue(buildScript.contains("def stagedTileMap = System.getenv('KONSOLE_TILEMAP')"))
+            assertTrue(buildScript.contains("systemProperty 'konsole.tilemap', stagedTileMap"))
+            assertEquals(
+                "project.format.version=3\nproject.release.version=0.0.1\n",
+                Files.readString(root.resolve(".kproject")),
+            )
         } finally {
             root.toFile().deleteRecursively()
         }
@@ -327,7 +377,7 @@ class ProjectRepositoryTest {
             Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
             Files.writeString(
                 root.resolve(".kproject"),
-                "project.format.version=3\nproject.release.version=0.0.1\n",
+                "project.format.version=4\nproject.release.version=0.0.1\n",
             )
 
             val error = assertFailsWith<IllegalArgumentException> {
