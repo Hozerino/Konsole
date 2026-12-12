@@ -433,13 +433,18 @@ private fun Toolbar(
         StudioButton(
             "Save",
             onClick = controller::save,
-            enabled = (state.sourceLoaded && state.sourceDirty) || hasUnsavedSprites,
+            enabled = !state.isBuilding &&
+                ((state.sourceLoaded && state.sourceDirty) || hasUnsavedSprites),
             compact = true,
             leading = { color -> StudioGlyph(StudioGlyphKind.Save, color, Modifier.size(11.dp)) },
         )
         ToolbarSeparator()
         StudioButton(
-            if (state.isBuilding) "Running…" else "Run",
+            when {
+                !state.isBuilding -> "Run"
+                state.gameStatus in setOf("Starting", "Running", "Stopping") -> "Running…"
+                else -> "Building…"
+            },
             onClick = controller::compileAndRun,
             enabled = state.sourceLoaded && !state.isBuilding,
             variant = StudioButtonVariant.Primary,

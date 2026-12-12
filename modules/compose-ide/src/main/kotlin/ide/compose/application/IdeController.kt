@@ -97,7 +97,7 @@ class IdeController(
                 projectAssets = project.projectAssets(),
                 projectSettings = project.readSettings(),
                 status = "Editing ${project.sourcePath.fileName}",
-                output = "Ready. Save your code, then click Compile & Run.\n",
+                output = "Ready. Save to build the project, or click Compile & Run.\n",
             )
         } catch (error: IOException) {
             _state.value = _state.value.copy(
@@ -509,6 +509,7 @@ class IdeController(
 
     fun save() {
         val current = _state.value
+        if (current.isBuilding) return
         val editor = spriteSheetEditor
         val mapEditor = tileMapEditor
         val editorDirty = editor?.state?.value?.hasUnsavedChanges == true
@@ -517,6 +518,12 @@ class IdeController(
             _state.value = current.copy(status = "There are no loaded project files to save")
             return
         }
+        _state.value = current.copy(
+            isBuilding = true,
+            status = "Saving project changes…",
+            output = "",
+        )
+        stopRequested = false
         scope.launch {
             var failed = false
             if (!saveSourceFiles(current.openSourceFiles)) failed = true
@@ -546,10 +553,62 @@ class IdeController(
                 }
             }
             if (!failed) {
-                refreshSourceDirtyState("Saved project changes")
+                refreshSourceDirtyState("Saved project changes; building project…")
+                buildProjectGradle()
             } else {
+                _state.value = _state.value.copy(isBuilding = false)
                 refreshSourceDirtyState()
             }
+        }
+    }
+
+    private fun buildProjectGradle() {
+        try {
+            appendOutput("Running Gradle build…\n")
+            val gradleArguments = listOf("build", "--console=plain")
+            val command = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
+                listOf("cmd.exe", "/c", "gradlew.bat") + gradleArguments
+            } else {
+                listOf("./gradlew") + gradleArguments
+            }
+            val builder = ProcessBuilder(command)
+                .directory(project.root.toFile())
+                .redirectErrorStream(true)
+            configureGradleEnvironment(builder.environment())
+            val launched = builder.start()
+            process = launched
+            if (stopRequested) terminate(launched)
+            launched.inputStream.bufferedReader().useLines { lines ->
+                lines.forEach { appendOutput("$it\n") }
+            }
+            val exitCode = launched.waitFor()
+            process = null
+            val stopped = stopRequested
+            stopRequested = false
+            _state.value = _state.value.copy(
+                isBuilding = false,
+                status = when {
+                    stopped -> "Build stopped"
+                    exitCode == 0 -> "Project built successfully"
+                    else -> "Build failed (exit $exitCode)"
+                },
+            )
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: IOException) {
+            process = null
+            reportFailure("Could not build the project", error)
+        } catch (error: InterruptedException) {
+            Thread.currentThread().interrupt()
+            process = null
+            reportFailure("Project build was interrupted", error)
+        } catch (error: SecurityException) {
+            process = null
+            reportFailure("The build could not access the project", error)
+        } finally {
+            process = null
+            stopRequested = false
+            _state.value = _state.value.copy(isBuilding = false)
         }
     }
 
