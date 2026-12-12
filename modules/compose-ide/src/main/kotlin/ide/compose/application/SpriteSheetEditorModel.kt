@@ -84,6 +84,9 @@ class SpriteSheetEditorModel(
     private data class Clipboard(val width: Int, val height: Int, val pixels: IntArray)
 
     @Synchronized
+    fun pixelsSnapshot(): IntArray = pixels.copyOf()
+
+    @Synchronized
     fun imageBitmap(): ImageBitmap {
         val image = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
         for (y in 0 until height) {

@@ -50,8 +50,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -70,6 +73,7 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
@@ -83,14 +87,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ide.compose.application.SpriteEditorState
+import ide.compose.application.SpriteSheetEditorModel
+import ide.compose.application.TileMapEditorModel
+import ide.compose.application.TileMapEditorState
 import ide.compose.domain.IdeUiState
 import ide.compose.domain.ApiDocumentation
 import ide.compose.domain.ProjectAsset
 import ide.compose.domain.ProjectAssetKind
 import ide.compose.domain.ProjectTreeNode
 import ide.compose.domain.SourceDocument
+import kotlin.math.max
 import kotlin.math.roundToInt
 import java.awt.Cursor
 import kotlinx.coroutines.delay
@@ -111,6 +121,10 @@ fun CodeScreen(
     onApiSymbolClick: (String, Int) -> Unit,
     onAssetOpen: (ProjectAsset) -> Unit,
     paletteAliases: List<String> = emptyList(),
+    spriteEditor: SpriteSheetEditorModel? = null,
+    spriteState: SpriteEditorState? = null,
+    mapEditor: TileMapEditorModel? = null,
+    mapState: TileMapEditorState? = null,
     onCaretPositionChange: (Int, Int) -> Unit = { _, _ -> },
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -167,6 +181,10 @@ fun CodeScreen(
                     onSourceFileClose = onSourceFileClose,
                     onApiSymbolClick = onApiSymbolClick,
                     paletteAliases = paletteAliases,
+                    spriteEditor = spriteEditor,
+                    spriteState = spriteState,
+                    mapEditor = mapEditor,
+                    mapState = mapState,
                     onCaretPositionChange = onCaretPositionChange,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
@@ -511,6 +529,10 @@ private fun EditorWorkspace(
     onSourceFileClose: (String, Boolean) -> Unit,
     onApiSymbolClick: (String, Int) -> Unit,
     paletteAliases: List<String>,
+    spriteEditor: SpriteSheetEditorModel?,
+    spriteState: SpriteEditorState?,
+    mapEditor: TileMapEditorModel?,
+    mapState: TileMapEditorState?,
     onCaretPositionChange: (Int, Int) -> Unit,
     modifier: Modifier,
 ) {
@@ -646,6 +668,12 @@ private fun EditorWorkspace(
                 onApiSymbolClick,
                 onCaretPositionChange,
                 editable = state.activeSourceDocument?.isEditable != false,
+                spriteEditor = spriteEditor,
+                spriteState = spriteState,
+                mapEditor = mapEditor,
+                mapState = mapState,
+                spritesheetError = state.spritesheetError,
+                tileMapError = state.tileMapError,
             )
         }
     }
@@ -863,12 +891,23 @@ private fun SourceEditor(
     onApiSymbolClick: (String, Int) -> Unit,
     onCaretPositionChange: (Int, Int) -> Unit,
     editable: Boolean = true,
+    spriteEditor: SpriteSheetEditorModel? = null,
+    spriteState: SpriteEditorState? = null,
+    mapEditor: TileMapEditorModel? = null,
+    mapState: TileMapEditorState? = null,
+    spritesheetError: String? = null,
+    tileMapError: String? = null,
 ) {
     var editorValue by remember {
         mutableStateOf(TextFieldValue(source, selection = TextRange(0)))
     }
     var completionCursor by remember { mutableStateOf<Int?>(null) }
     var parameterInfo by remember { mutableStateOf<ParameterInfo?>(null) }
+    var parameterInfoSize by remember { mutableStateOf(IntSize.Zero) }
+    var codePreview by remember { mutableStateOf<CodePreview?>(null) }
+    val sheetBitmap = remember(spriteEditor, spriteState?.pixelRevision) {
+        if (spriteEditor != null && spritesheetError == null) spriteEditor.imageBitmap() else null
+    }
     var findVisible by remember { mutableStateOf(false) }
     var replaceVisible by remember { mutableStateOf(false) }
     var findQuery by remember { mutableStateOf(TextFieldValue("")) }
@@ -911,6 +950,38 @@ private fun SourceEditor(
         val info = analyzeParameterInfo(editorValue.text, cursor) ?: return@LaunchedEffect
         delay(PARAMETER_INFO_DELAY_MS)
         parameterInfo = info
+    }
+    // Show sprite/tilemap preview only after the caret rests over a complete,
+    // valid call for the same delay; moving or editing hides it immediately.
+    LaunchedEffect(
+        editorValue.text,
+        cursor,
+        editorValue.selection,
+        findVisible,
+        spriteEditor,
+        spriteState?.pixelRevision,
+        spritesheetError,
+        mapEditor,
+        mapState?.revision,
+        tileMapError,
+    ) {
+        codePreview = null
+        if (!editorValue.selection.collapsed || findVisible) return@LaunchedEffect
+        if (spriteEditor == null || spritesheetError != null) return@LaunchedEffect
+        val usableMap = mapEditor != null && mapState != null && tileMapError == null
+        val preview = analyzeCodePreview(
+            source = editorValue.text,
+            cursor = cursor,
+            sheetWidth = spriteEditor.width,
+            sheetHeight = spriteEditor.height,
+            mapWidth = if (usableMap) mapState!!.width else 0,
+            mapHeight = if (usableMap) mapState!!.height else 0,
+            mapTileWidth = if (usableMap) mapState!!.tileWidth else 0,
+            mapTileHeight = if (usableMap) mapState!!.tileHeight else 0,
+            tileAt = { x, y -> mapEditor?.tileAt(x, y) ?: -1 },
+        ) ?: return@LaunchedEffect
+        delay(PARAMETER_INFO_DELAY_MS)
+        codePreview = preview
     }
     val findMatches = if (findVisible && findQuery.text.isNotEmpty()) {
         findEditorMatches(editorValue.text, findQuery.text, matchCase)
@@ -1243,7 +1314,10 @@ private fun SourceEditor(
                             }
                         }
                         .onFocusChanged { focusState ->
-                            if (!focusState.isFocused) parameterInfo = null
+                            if (!focusState.isFocused) {
+                                parameterInfo = null
+                                codePreview = null
+                            }
                         }
                         .onPreviewKeyEvent { event ->
                             ctrlHeld = event.isCtrlPressed
@@ -1275,8 +1349,9 @@ private fun SourceEditor(
                                         if (completions.isNotEmpty()) {
                                             completionCursor = null
                                             true
-                                        } else if (parameterInfo != null) {
+                                        } else if (parameterInfo != null || codePreview != null) {
                                             parameterInfo = null
+                                            codePreview = null
                                             true
                                         } else false
                                     }
@@ -1456,11 +1531,47 @@ private fun SourceEditor(
                     }
                 }
             }
+            val density = LocalDensity.current
             val activeParameterInfo = parameterInfo
+            val parameterInfoVisible = activeParameterInfo != null && completions.isEmpty() &&
+                !findVisible && cursorRect != null
             if (activeParameterInfo != null && completions.isEmpty() &&
                 !findVisible && cursorRect != null
             ) {
-                ParameterInfoPopup(activeParameterInfo, cursorRect, gutterWidth)
+                ParameterInfoPopup(
+                    info = activeParameterInfo,
+                    cursorRect = cursorRect,
+                    gutterWidth = gutterWidth,
+                    onSizeChanged = { parameterInfoSize = it },
+                )
+            }
+            val activeCodePreview = codePreview
+            val previewEndRect = if (activeCodePreview != null &&
+                completions.isEmpty() &&
+                !findVisible
+            ) {
+                val endOffset = (activeCodePreview.closeParenIndex + 1).coerceIn(0, editorValue.text.length)
+                textLayoutResult
+                    ?.takeIf { it.layoutInput.text.text == editorValue.text }
+                    ?.getCursorRect(endOffset)
+            } else {
+                null
+            }
+            if (activeCodePreview != null && previewEndRect != null && spriteEditor != null) {
+                val gapPx = with(density) { 6.dp.roundToPx() }
+                CodePreviewPopup(
+                    preview = activeCodePreview,
+                    endRect = previewEndRect,
+                    gutterWidth = gutterWidth,
+                    minTopOffsetPx = if (parameterInfoVisible && cursorRect != null) {
+                        cursorRect.bottom.roundToInt() + parameterInfoSize.height + gapPx
+                    } else {
+                        0
+                    },
+                    spriteEditor = spriteEditor,
+                    sheetBitmap = sheetBitmap,
+                    sheetRevision = spriteState?.pixelRevision ?: 0,
+                )
             }
         }
     }
@@ -1472,6 +1583,7 @@ private fun ParameterInfoPopup(
     info: ParameterInfo,
     cursorRect: Rect,
     gutterWidth: Int,
+    onSizeChanged: (IntSize) -> Unit = {},
 ) {
     val signature = remember(info) {
         buildAnnotatedString {
@@ -1505,6 +1617,7 @@ private fun ParameterInfoPopup(
                     y = 7.dp.roundToPx() + cursorRect.bottom.roundToInt() + 2.dp.roundToPx(),
                 )
             }
+            .onSizeChanged(onSizeChanged)
             .widthIn(max = 560.dp)
             .background(StudioTheme.PanelRaised)
             .border(1.dp, StudioTheme.BorderStrong)
@@ -1537,6 +1650,137 @@ private fun ParameterInfoPopup(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+@Composable
+private fun CodePreviewPopup(
+    preview: CodePreview,
+    endRect: Rect,
+    gutterWidth: Int,
+    minTopOffsetPx: Int,
+    spriteEditor: SpriteSheetEditorModel,
+    sheetBitmap: ImageBitmap?,
+    sheetRevision: Int,
+) {
+    val tileMapBitmap = remember(preview, sheetRevision) {
+        if (preview.kind == CodePreview.Kind.TILEMAP) {
+            renderTileMapPreviewImage(
+                preview = preview,
+                sheetWidth = spriteEditor.width,
+                sheetHeight = spriteEditor.height,
+                sheetPixels = spriteEditor.pixelsSnapshot(),
+            )
+        } else {
+            null
+        }
+    }
+    if (preview.kind == CodePreview.Kind.SPRITE && sheetBitmap == null) return
+    if (preview.kind == CodePreview.Kind.TILEMAP && tileMapBitmap == null) return
+
+    val sourcePixelWidth = if (preview.kind == CodePreview.Kind.SPRITE) {
+        preview.width
+    } else {
+        max(preview.width * preview.tileWidth, (preview.width - 1) * preview.tileWidth + 8)
+    }
+    val sourcePixelHeight = if (preview.kind == CodePreview.Kind.SPRITE) {
+        preview.height
+    } else {
+        max(preview.height * preview.tileHeight, (preview.height - 1) * preview.tileHeight + 8)
+    }
+    val longestSide = max(sourcePixelWidth, sourcePixelHeight).coerceAtLeast(1)
+    val targetLongestDp = when {
+        longestSide <= 8 -> 48f
+        longestSide <= 16 -> 64f
+        longestSide <= 32 -> 80f
+        else -> 112f
+    }
+    val displayScale = targetLongestDp / longestSide.toFloat()
+    val boxWidthDp = (sourcePixelWidth * displayScale).coerceAtLeast(16f).dp
+    val boxHeightDp = (sourcePixelHeight * displayScale).coerceAtLeast(16f).dp
+    val caption = when (preview.kind) {
+        CodePreview.Kind.SPRITE -> buildString {
+            append("${preview.width}×${preview.height} px")
+            if (preview.flipX || preview.flipY) {
+                append(" · flip")
+                if (preview.flipX) append('X')
+                if (preview.flipY) append('Y')
+            }
+        }
+        CodePreview.Kind.TILEMAP -> "${preview.width}×${preview.height} tiles (${preview.left}, ${preview.top})"
+    }
+
+    Column(
+        Modifier
+            .offset {
+                IntOffset(
+                    x = gutterWidth + (1.dp + 12.dp).roundToPx() + endRect.left.roundToInt(),
+                    y = 7.dp.roundToPx() + max(
+                        endRect.bottom.roundToInt() + 2.dp.roundToPx(),
+                        minTopOffsetPx,
+                    ),
+                )
+            }
+            .background(StudioTheme.PanelRaised)
+            .border(1.dp, StudioTheme.BorderStrong)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Canvas(
+            Modifier.size(boxWidthDp, boxHeightDp)
+                .border(1.dp, StudioTheme.Border),
+        ) {
+            val checker = 6.dp.toPx().coerceAtLeast(4f)
+            val cols = kotlin.math.ceil(size.width / checker).toInt()
+            val rows = kotlin.math.ceil(size.height / checker).toInt()
+            for (row in 0 until rows) {
+                for (col in 0 until cols) {
+                    val left = col * checker
+                    val top = row * checker
+                    val cellW = (size.width - left).coerceAtMost(checker)
+                    val cellH = (size.height - top).coerceAtMost(checker)
+                    drawRect(
+                        color = if ((row + col) % 2 == 0) StudioTheme.EditorBackground else StudioTheme.Panel,
+                        topLeft = Offset(left, top),
+                        size = Size(cellW, cellH),
+                    )
+                }
+            }
+            val dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1))
+            when (preview.kind) {
+                CodePreview.Kind.SPRITE -> if (sheetBitmap != null) {
+                    scale(
+                        scaleX = if (preview.flipX) -1f else 1f,
+                        scaleY = if (preview.flipY) -1f else 1f,
+                        pivot = Offset(size.width / 2f, size.height / 2f),
+                    ) {
+                        drawImage(
+                            image = sheetBitmap,
+                            srcOffset = IntOffset(preview.left, preview.top),
+                            srcSize = IntSize(preview.width, preview.height),
+                            dstOffset = IntOffset.Zero,
+                            dstSize = dstSize,
+                            filterQuality = FilterQuality.None,
+                        )
+                    }
+                }
+                CodePreview.Kind.TILEMAP -> if (tileMapBitmap != null) {
+                    drawImage(
+                        image = tileMapBitmap,
+                        dstOffset = IntOffset.Zero,
+                        dstSize = dstSize,
+                        filterQuality = FilterQuality.None,
+                    )
+                }
+            }
+        }
+        Text(
+            caption,
+            color = StudioTheme.TextMuted,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 9.sp,
+            maxLines = 1,
+        )
     }
 }
 

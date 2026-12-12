@@ -143,6 +143,10 @@ fun IdeWindow(
                                     }
                                 },
                                 paletteAliases = paletteAliases,
+                                spriteEditor = spriteEditor,
+                                spriteState = spriteState,
+                                mapEditor = mapEditor,
+                                mapState = mapState,
                                 onCaretPositionChange = { line, column ->
                                     caretLine = line
                                     caretColumn = column

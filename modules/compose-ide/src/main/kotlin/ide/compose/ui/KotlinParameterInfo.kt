@@ -307,7 +307,7 @@ private fun apiParameters(
 }
 
 /** Best-effort lookup of a receiver variable's declared or constructed type. */
-private fun declaredReceiverType(text: String, receiver: String): String? {
+internal fun declaredReceiverType(text: String, receiver: String): String? {
     val first = receiver.substringBefore('.').substringBefore('(').trim()
     if (first.isEmpty()) return null
     if (first.firstOrNull()?.isUpperCase() == true && ApiDocumentation.hasType(first)) {
