@@ -21,6 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,7 +78,9 @@ fun ProjectStartScreen(
     onProjectReady: (ProjectRepository) -> Unit,
 ) {
     val draft = remember(projectsDirectory, initialMode) {
-        NewProjectDraft(projectsDirectory).apply { mode = initialMode }
+        NewProjectDraft(projectsDirectory).apply {
+            mode = if (initialMode == ProjectStartMode.CREATE) ProjectStartMode.CREATE else ProjectStartMode.CHOOSE
+        }
     }
     val scope = rememberCoroutineScope()
 
@@ -103,6 +106,29 @@ fun ProjectStartScreen(
             .onFailure { draft.openErrorMessage = it.message ?: "Could not open this project." }
     }
 
+    fun pickProject() {
+        if (draft.isPickingProject) return
+        draft.openErrorMessage = null
+        draft.isPickingProject = true
+        scope.launch {
+            val initial = runCatching { Paths.get(draft.projectsPath.trim()) }.getOrNull()
+            try {
+                val path = withContext(Dispatchers.IO) { NativeFolderPicker.choose(initial) }
+                if (path != null) openProject(path)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                draft.openErrorMessage = error.message ?: "Could not open the system folder picker."
+            } finally {
+                draft.isPickingProject = false
+            }
+        }
+    }
+
+    LaunchedEffect(initialMode) {
+        if (initialMode == ProjectStartMode.OPEN) pickProject()
+    }
+
     MaterialTheme(
         colorScheme = darkColorScheme(
             background = StudioTheme.Window,
@@ -118,7 +144,8 @@ fun ProjectStartScreen(
                     StartChoiceScreen(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         onCreate = { draft.mode = ProjectStartMode.CREATE },
-                        onOpen = { draft.mode = ProjectStartMode.OPEN },
+                        onOpen = ::pickProject,
+                        errorMessage = draft.openErrorMessage,
                     )
                 } else {
                     Box(
@@ -130,29 +157,6 @@ fun ProjectStartScreen(
                             templateDirectory = templateDirectory,
                             currentReleaseVersion = currentReleaseVersion,
                             onProjectReady = onProjectReady,
-                            onPickProject = {
-                                if (!draft.isPickingProject) {
-                                    draft.isPickingProject = true
-                                    scope.launch {
-                                        val initial = runCatching {
-                                            Paths.get(draft.projectsPath.trim())
-                                        }.getOrNull()
-                                        try {
-                                            val path = withContext(Dispatchers.IO) {
-                                                NativeFolderPicker.choose(initial)
-                                            }
-                                            if (path != null) openProject(path)
-                                        } catch (error: CancellationException) {
-                                            throw error
-                                        } catch (error: Exception) {
-                                            draft.openErrorMessage =
-                                                error.message ?: "Could not open the system folder picker."
-                                        } finally {
-                                            draft.isPickingProject = false
-                                        }
-                                    }
-                                }
-                            },
                             modifier = Modifier
                                 .widthIn(max = 760.dp)
                                 .fillMaxWidth()
@@ -239,6 +243,7 @@ private fun StartChoiceScreen(
     modifier: Modifier,
     onCreate: () -> Unit,
     onOpen: () -> Unit,
+    errorMessage: String?,
 ) {
     Column(
         modifier.padding(28.dp),
@@ -275,6 +280,15 @@ private fun StartChoiceScreen(
                 modifier = Modifier.width(220.dp).height(44.dp),
             )
         }
+        errorMessage?.let {
+            Text(
+                it,
+                Modifier.padding(top = 12.dp).widthIn(max = 520.dp),
+                color = StudioTheme.Error,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+            )
+        }
     }
 }
 
@@ -284,7 +298,6 @@ private fun StartFlowContent(
     templateDirectory: String,
     currentReleaseVersion: String,
     onProjectReady: (ProjectRepository) -> Unit,
-    onPickProject: () -> Unit,
     modifier: Modifier,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -315,43 +328,8 @@ private fun StartFlowContent(
                 onProjectReady = onProjectReady,
                 modifier = Modifier.fillMaxWidth(),
             )
-            ProjectStartMode.OPEN -> OpenProjectForm(draft, onPickProject)
+            ProjectStartMode.OPEN -> Unit
             ProjectStartMode.CHOOSE -> Unit
-        }
-    }
-}
-
-@Composable
-private fun OpenProjectForm(
-    draft: NewProjectDraft,
-    onPickProject: () -> Unit,
-) {
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            "Open existing project",
-            color = StudioTheme.TextBright,
-            fontSize = 23.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Text(
-            "Choose a project folder that contains a Konsole Gradle build.",
-            color = StudioTheme.TextMuted,
-            fontSize = 11.sp,
-            lineHeight = 16.sp,
-        )
-        StudioButton(
-            if (draft.isPickingProject) "Opening folder picker…" else "Browse for project…",
-            onClick = onPickProject,
-            variant = StudioButtonVariant.Primary,
-            modifier = Modifier.widthIn(min = 190.dp).height(36.dp),
-            enabled = !draft.isPickingProject,
-            leading = { color -> StudioGlyph(StudioGlyphKind.Folder, color, Modifier.size(12.dp)) },
-        )
-        draft.openErrorMessage?.let {
-            Text(it, color = StudioTheme.Error, fontSize = 10.sp, lineHeight = 14.sp)
         }
     }
 }
