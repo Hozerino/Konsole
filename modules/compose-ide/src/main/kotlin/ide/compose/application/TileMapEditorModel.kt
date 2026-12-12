@@ -540,7 +540,17 @@ class TileMapEditorModel(
         tileHeight: Int,
     ): TileMap {
         if (Files.isRegularFile(mapPath)) {
-            return TileMapFormat.parse(Files.readString(mapPath))
+            val loaded = TileMapFormat.parse(Files.readString(mapPath))
+            if (loaded.tileWidth == tileWidth && loaded.tileHeight == tileHeight) return loaded
+            val configured = TileMap(
+                loaded.width,
+                loaded.height,
+                loaded.tiles(),
+                tileWidth,
+                tileHeight,
+            )
+            writeMap(mapPath, configured)
+            return configured
         }
         val width = defaultWidth.coerceIn(1, MAX_MAP_SIZE)
         val height = defaultHeight.coerceIn(1, MAX_MAP_SIZE)

@@ -12,6 +12,26 @@ contains the default engine dependencies, so the starter project can build
 without internet access. Additional dependencies can be downloaded whenever a
 network is available.
 
+To develop or debug this project by running it directly in IntelliJ IDEA,
+create or edit an Application run configuration for
+`konsole.runner.Lwjgl3Launcher` and set:
+
+**VM options**
+
+```text
+-Dkonsole.gameClass=game.FakeGame
+```
+
+**Program arguments**
+
+```text
+--game-dir "$PROJECT_DIR$"
+```
+
+The project's screen resolution belongs in `assets/game/konsole.properties`
+as `screen.width` and `screen.height`. The runner reads both values from the
+project configuration. The template defaults both dimensions to `64`.
+
 The game class receives `Graphics` and `Input` through its constructor. Store
 them as properties so `initialize`, `update`, and `draw` can all use them, for
 example `graphics.cls("BACKGROUND")` or `input.isPressed(Button.A)`.

@@ -152,17 +152,36 @@ class ProjectRepository private constructor(val root: Path) {
             ?.toIntOrNull()
             ?.takeIf { it in 16..2048 }
             ?: defaults.screenHeight
+        val currentMap = readExistingTileMap()
+        val tilemapTileWidth = readConfiguredDimension(
+            properties,
+            "tilemap.tile.width",
+            1..ide.compose.domain.ProjectSettings.MAX_TILEMAP_TILE_SIZE,
+            currentMap?.tileWidth ?: defaults.tilemapTileWidth,
+        )
+        val tilemapTileHeight = readConfiguredDimension(
+            properties,
+            "tilemap.tile.height",
+            1..ide.compose.domain.ProjectSettings.MAX_TILEMAP_TILE_SIZE,
+            currentMap?.tileHeight ?: defaults.tilemapTileHeight,
+        )
         return ide.compose.domain.ProjectSettings(
             screenWidth = width,
             screenHeight = height,
-            mapWidth = properties.getProperty("map.width")
-                ?.toIntOrNull()
-                ?.takeIf { it in 1..4096 }
-                ?: ide.compose.domain.ProjectSettings.defaultMapTiles(width),
-            mapHeight = properties.getProperty("map.height")
-                ?.toIntOrNull()
-                ?.takeIf { it in 1..4096 }
-                ?: ide.compose.domain.ProjectSettings.defaultMapTiles(height),
+            mapWidth = readConfiguredMapDimension(
+                properties,
+                "tilemap.width",
+                "map.width",
+                currentMap?.width ?: ide.compose.domain.ProjectSettings.defaultMapTiles(width, tilemapTileWidth),
+            ),
+            mapHeight = readConfiguredMapDimension(
+                properties,
+                "tilemap.height",
+                "map.height",
+                currentMap?.height ?: ide.compose.domain.ProjectSettings.defaultMapTiles(height, tilemapTileHeight),
+            ),
+            tilemapTileWidth = tilemapTileWidth,
+            tilemapTileHeight = tilemapTileHeight,
         )
     }
 
@@ -173,6 +192,12 @@ class ProjectRepository private constructor(val root: Path) {
         require(settings.mapWidth in 1..4096 && settings.mapHeight in 1..4096) {
             "Map dimensions must be between 1 and 4096 tiles."
         }
+        require(
+            settings.tilemapTileWidth in 1..ide.compose.domain.ProjectSettings.MAX_TILEMAP_TILE_SIZE &&
+                settings.tilemapTileHeight in 1..ide.compose.domain.ProjectSettings.MAX_TILEMAP_TILE_SIZE,
+        ) {
+            "Tile map cell dimensions must be between 1 and ${ide.compose.domain.ProjectSettings.MAX_TILEMAP_TILE_SIZE} pixels."
+        }
         require(!hasSymlinkFromRoot(propertiesPath)) {
             "The project configuration cannot be a symbolic link."
         }
@@ -182,8 +207,12 @@ class ProjectRepository private constructor(val root: Path) {
         }
         properties.setProperty("screen.width", settings.screenWidth.toString())
         properties.setProperty("screen.height", settings.screenHeight.toString())
-        properties.setProperty("map.width", settings.mapWidth.toString())
-        properties.setProperty("map.height", settings.mapHeight.toString())
+        properties.setProperty("tilemap.width", settings.mapWidth.toString())
+        properties.setProperty("tilemap.height", settings.mapHeight.toString())
+        properties.setProperty("tilemap.tile.width", settings.tilemapTileWidth.toString())
+        properties.setProperty("tilemap.tile.height", settings.tilemapTileHeight.toString())
+        properties.remove("map.width")
+        properties.remove("map.height")
         Files.createDirectories(propertiesPath.parent)
         Files.newOutputStream(propertiesPath).use {
             properties.store(it, "Konsole game configuration")
@@ -196,28 +225,44 @@ class ProjectRepository private constructor(val root: Path) {
         val defaults = ide.compose.domain.ProjectSettings()
         val screenWidth = readConfiguredDimension(properties, "screen.width", 16..2048, defaults.screenWidth)
         val screenHeight = readConfiguredDimension(properties, "screen.height", 16..2048, defaults.screenHeight)
+        val currentMap = readExistingTileMap()
+        val tilemapTileWidth = readConfiguredDimension(
+            properties,
+            "tilemap.tile.width",
+            1..ide.compose.domain.ProjectSettings.MAX_TILEMAP_TILE_SIZE,
+            currentMap?.tileWidth ?: defaults.tilemapTileWidth,
+        )
+        val tilemapTileHeight = readConfiguredDimension(
+            properties,
+            "tilemap.tile.height",
+            1..ide.compose.domain.ProjectSettings.MAX_TILEMAP_TILE_SIZE,
+            currentMap?.tileHeight ?: defaults.tilemapTileHeight,
+        )
         val settings = ide.compose.domain.ProjectSettings(
             screenWidth = screenWidth,
             screenHeight = screenHeight,
-            mapWidth = readConfiguredDimension(
+            mapWidth = readConfiguredMapDimension(
                 properties,
+                "tilemap.width",
                 "map.width",
-                1..4096,
-                ide.compose.domain.ProjectSettings.defaultMapTiles(screenWidth),
+                currentMap?.width ?: ide.compose.domain.ProjectSettings.defaultMapTiles(screenWidth, tilemapTileWidth),
             ),
-            mapHeight = readConfiguredDimension(
+            mapHeight = readConfiguredMapDimension(
                 properties,
+                "tilemap.height",
                 "map.height",
-                1..4096,
-                ide.compose.domain.ProjectSettings.defaultMapTiles(screenHeight),
+                currentMap?.height ?: ide.compose.domain.ProjectSettings.defaultMapTiles(screenHeight, tilemapTileHeight),
             ),
+            tilemapTileWidth = tilemapTileWidth,
+            tilemapTileHeight = tilemapTileHeight,
         )
         require(!hasSymlinkFromRoot(propertiesPath)) {
             "The project configuration cannot be a symbolic link."
         }
-        val currentMapSize = readMapSize()
-        if (settings.mapWidth != currentMapSize.first || settings.mapHeight != currentMapSize.second) {
-            writeResizedMap(settings)
+        if (currentMap == null || settings.mapWidth != currentMap.width || settings.mapHeight != currentMap.height ||
+            settings.tilemapTileWidth != currentMap.tileWidth || settings.tilemapTileHeight != currentMap.tileHeight
+        ) {
+            writeResizedMap(settings, currentMap)
         }
         Files.createDirectories(propertiesPath.parent)
         Files.writeString(propertiesPath, content)
@@ -225,14 +270,11 @@ class ProjectRepository private constructor(val root: Path) {
     }
 
     fun readMapSize(): Pair<Int, Int> {
-        require(!hasSymlinkFromRoot(tileMapPath)) {
-            "The tile map cannot be a symbolic link."
-        }
-        if (!Files.isRegularFile(tileMapPath, LinkOption.NOFOLLOW_LINKS)) {
+        val map = readExistingTileMap()
+        if (map == null) {
             val settings = readSettings()
             return settings.mapWidth to settings.mapHeight
         }
-        val map = TileMapFormat.parse(Files.readString(tileMapPath))
         return map.width to map.height
     }
 
@@ -242,6 +284,12 @@ class ProjectRepository private constructor(val root: Path) {
         }
         require(settings.mapWidth in 1..4096 && settings.mapHeight in 1..4096) {
             "Map dimensions must be between 1 and 4096 tiles."
+        }
+        require(
+            settings.tilemapTileWidth in 1..ide.compose.domain.ProjectSettings.MAX_TILEMAP_TILE_SIZE &&
+                settings.tilemapTileHeight in 1..ide.compose.domain.ProjectSettings.MAX_TILEMAP_TILE_SIZE,
+        ) {
+            "Tile map cell dimensions must be between 1 and ${ide.compose.domain.ProjectSettings.MAX_TILEMAP_TILE_SIZE} pixels."
         }
         require(!hasSymlinkFromRoot(tileMapPath)) {
             "The tile map cannot be a symbolic link."
@@ -253,22 +301,25 @@ class ProjectRepository private constructor(val root: Path) {
         saveSettings(settings)
     }
 
-    private fun writeResizedMap(settings: ide.compose.domain.ProjectSettings) {
-        val current = if (Files.isRegularFile(tileMapPath, LinkOption.NOFOLLOW_LINKS)) {
-            TileMapFormat.parse(Files.readString(tileMapPath))
-        } else {
+    private fun writeResizedMap(
+        settings: ide.compose.domain.ProjectSettings,
+        existing: TileMap? = readExistingTileMap(),
+    ) {
+        val current = existing ?: run {
             TileMap(
                 settings.mapWidth,
                 settings.mapHeight,
                 IntArray(settings.mapWidth * settings.mapHeight) { TileMap.EMPTY },
+                settings.tilemapTileWidth,
+                settings.tilemapTileHeight,
             )
         }
         val resized = TileMap(
             settings.mapWidth,
             settings.mapHeight,
             IntArray(settings.mapWidth * settings.mapHeight) { TileMap.EMPTY },
-            current.tileWidth,
-            current.tileHeight,
+            settings.tilemapTileWidth,
+            settings.tilemapTileHeight,
         )
         for (y in 0 until minOf(current.height, resized.height)) {
             for (x in 0 until minOf(current.width, resized.width)) {
@@ -291,6 +342,28 @@ class ProjectRepository private constructor(val root: Path) {
             "$key must be a whole number between ${range.first} and ${range.last}."
         }
         return dimension
+    }
+
+    private fun readConfiguredMapDimension(
+        properties: Properties,
+        key: String,
+        legacyKey: String,
+        default: Int,
+    ): Int {
+        val selectedKey = when {
+            properties.containsKey(key) -> key
+            properties.containsKey(legacyKey) -> legacyKey
+            else -> return default
+        }
+        return readConfiguredDimension(properties, selectedKey, 1..4096, default)
+    }
+
+    private fun readExistingTileMap(): TileMap? {
+        require(!hasSymlinkFromRoot(tileMapPath)) {
+            "The tile map cannot be a symbolic link."
+        }
+        if (!Files.isRegularFile(tileMapPath, LinkOption.NOFOLLOW_LINKS)) return null
+        return TileMapFormat.parse(Files.readString(tileMapPath))
     }
 
     private fun resolveSourcePath(projectRelativePath: String): Path {
@@ -453,6 +526,8 @@ class ProjectRepository private constructor(val root: Path) {
             palette: List<PaletteEntry>,
             mapWidth: Int = ide.compose.domain.ProjectSettings.defaultMapTiles(screenWidth),
             mapHeight: Int = ide.compose.domain.ProjectSettings.defaultMapTiles(screenHeight),
+            tilemapTileWidth: Int = ide.compose.domain.ProjectSettings.DEFAULT_TILEMAP_TILE_SIZE,
+            tilemapTileHeight: Int = ide.compose.domain.ProjectSettings.DEFAULT_TILEMAP_TILE_SIZE,
             currentReleaseVersion: String = DEFAULT_RELEASE_VERSION,
         ): ProjectRepository {
             require(parseReleaseVersion(currentReleaseVersion) != null) {
@@ -473,6 +548,12 @@ class ProjectRepository private constructor(val root: Path) {
             }
             require(mapWidth in 1..4096 && mapHeight in 1..4096) {
                 "Map dimensions must be between 1 and 4096 tiles."
+            }
+            require(
+                tilemapTileWidth in 1..ide.compose.domain.ProjectSettings.MAX_TILEMAP_TILE_SIZE &&
+                    tilemapTileHeight in 1..ide.compose.domain.ProjectSettings.MAX_TILEMAP_TILE_SIZE,
+            ) {
+                "Tile map cell dimensions must be between 1 and ${ide.compose.domain.ProjectSettings.MAX_TILEMAP_TILE_SIZE} pixels."
             }
             require(palette.isNotEmpty() && palette.size <= 256 && palette.all { it.color and 0xff != 0 }) {
                 "The initial palette must contain 1–256 opaque colors."
@@ -520,7 +601,13 @@ class ProjectRepository private constructor(val root: Path) {
                 Files.writeString(
                     target.resolve("assets/game/tilemap.txt"),
                     TileMapFormat.format(
-                        TileMap(mapWidth, mapHeight, IntArray(mapWidth * mapHeight) { TileMap.EMPTY }),
+                        TileMap(
+                            mapWidth,
+                            mapHeight,
+                            IntArray(mapWidth * mapHeight) { TileMap.EMPTY },
+                            tilemapTileWidth,
+                            tilemapTileHeight,
+                        ),
                     ),
                 )
                 Files.writeString(
@@ -530,8 +617,10 @@ class ProjectRepository private constructor(val root: Path) {
                 val configuration = Properties().apply {
                     setProperty("screen.width", screenWidth.toString())
                     setProperty("screen.height", screenHeight.toString())
-                    setProperty("map.width", mapWidth.toString())
-                    setProperty("map.height", mapHeight.toString())
+                    setProperty("tilemap.width", mapWidth.toString())
+                    setProperty("tilemap.height", mapHeight.toString())
+                    setProperty("tilemap.tile.width", tilemapTileWidth.toString())
+                    setProperty("tilemap.tile.height", tilemapTileHeight.toString())
                     setProperty("version", "1.0.0")
                 }
                 Files.newOutputStream(target.resolve("assets/game/konsole.properties")).use {
@@ -666,32 +755,71 @@ class ProjectRepository private constructor(val root: Path) {
                 ?.takeIf { it in 16..2048 } ?: 64
             val screenHeight = gameProperties.getProperty("screen.height")?.toIntOrNull()
                 ?.takeIf { it in 16..2048 } ?: 64
+            val mapPath = gameAssets.resolve("tilemap.txt")
+            require(!Files.isSymbolicLink(mapPath)) {
+                "Cannot migrate project assets through a symbolic link."
+            }
+            val existingMap = if (Files.isRegularFile(mapPath, LinkOption.NOFOLLOW_LINKS)) {
+                TileMapFormat.parse(Files.readString(mapPath))
+            } else {
+                null
+            }
+            fun configuredDimension(key: String, legacyKey: String? = null, range: IntRange, fallback: Int): Int =
+                (gameProperties.getProperty(key) ?: legacyKey?.let { gameProperties.getProperty(it) })
+                    ?.toIntOrNull()
+                    ?.takeIf { it in range }
+                    ?: fallback
             val settings = ide.compose.domain.ProjectSettings(
                 screenWidth = screenWidth,
                 screenHeight = screenHeight,
-                mapWidth = gameProperties.getProperty("map.width")?.toIntOrNull()
-                    ?.takeIf { it in 1..4096 }
-                    ?: ide.compose.domain.ProjectSettings.defaultMapTiles(screenWidth),
-                mapHeight = gameProperties.getProperty("map.height")?.toIntOrNull()
-                    ?.takeIf { it in 1..4096 }
-                    ?: ide.compose.domain.ProjectSettings.defaultMapTiles(screenHeight),
+                mapWidth = existingMap?.width ?: configuredDimension(
+                    "tilemap.width",
+                    "map.width",
+                    1..4096,
+                    ide.compose.domain.ProjectSettings.defaultMapTiles(screenWidth),
+                ),
+                mapHeight = existingMap?.height ?: configuredDimension(
+                    "tilemap.height",
+                    "map.height",
+                    1..4096,
+                    ide.compose.domain.ProjectSettings.defaultMapTiles(screenHeight),
+                ),
+                tilemapTileWidth = configuredDimension(
+                    "tilemap.tile.width",
+                    range = 1..ide.compose.domain.ProjectSettings.MAX_TILEMAP_TILE_SIZE,
+                    fallback = existingMap?.tileWidth ?: ide.compose.domain.ProjectSettings.DEFAULT_TILEMAP_TILE_SIZE,
+                ),
+                tilemapTileHeight = configuredDimension(
+                    "tilemap.tile.height",
+                    range = 1..ide.compose.domain.ProjectSettings.MAX_TILEMAP_TILE_SIZE,
+                    fallback = existingMap?.tileHeight ?: ide.compose.domain.ProjectSettings.DEFAULT_TILEMAP_TILE_SIZE,
+                ),
             )
             gameProperties.setProperty("screen.width", settings.screenWidth.toString())
             gameProperties.setProperty("screen.height", settings.screenHeight.toString())
-            gameProperties.setProperty("map.width", settings.mapWidth.toString())
-            gameProperties.setProperty("map.height", settings.mapHeight.toString())
+            gameProperties.setProperty("tilemap.width", settings.mapWidth.toString())
+            gameProperties.setProperty("tilemap.height", settings.mapHeight.toString())
+            gameProperties.setProperty("tilemap.tile.width", settings.tilemapTileWidth.toString())
+            gameProperties.setProperty("tilemap.tile.height", settings.tilemapTileHeight.toString())
+            gameProperties.remove("map.width")
+            gameProperties.remove("map.height")
             if (!gameProperties.containsKey("version")) gameProperties.setProperty("version", "1.0.0")
             writeIfMissing(gameAssets.resolve("palette.txt"), PaletteFormat.format(PaletteFormat.DEFAULT))
-            writeIfMissing(
-                gameAssets.resolve("tilemap.txt"),
-                TileMapFormat.format(
-                    TileMap(
-                        settings.mapWidth,
-                        settings.mapHeight,
-                        IntArray(settings.mapWidth * settings.mapHeight) { TileMap.EMPTY },
-                    ),
-                ),
+            val migratedMap = TileMap(
+                settings.mapWidth,
+                settings.mapHeight,
+                IntArray(settings.mapWidth * settings.mapHeight) { TileMap.EMPTY },
+                settings.tilemapTileWidth,
+                settings.tilemapTileHeight,
             )
+            if (existingMap != null) {
+                for (y in 0 until minOf(existingMap.height, migratedMap.height)) {
+                    for (x in 0 until minOf(existingMap.width, migratedMap.width)) {
+                        migratedMap[x, y] = existingMap[x, y]
+                    }
+                }
+            }
+            Files.writeString(mapPath, TileMapFormat.format(migratedMap))
             writeIfMissing(
                 gameAssets.resolve("tileflags.txt"),
                 TileFlagsFormat.format(TileFlagData(emptyList())),

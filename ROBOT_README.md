@@ -303,14 +303,20 @@ order: cell `(x, y)` is at `y * width + x`. Each value is a spritesheet tile
 index; `-1` means empty, while `0` is tile zero. The map stores no pixel data:
 `Graphics.map()` resolves each non-empty index against the separately loaded
 spritesheet, and `mget`/`mset` read and write the same cell array.
+The `tile.width` and `tile.height` headers in `tilemap.txt` mirror the
+`tilemap.tile.width` and `tilemap.tile.height` settings.
 
-Map size lives in `assets/game/konsole.properties` as `map.width` and
-`map.height`. New projects configure it on the startup screen; when opening an
-existing project, the startup screen offers its current size and lets you
-resize before opening. Existing projects without those keys fall back to three
-times the screen size in tiles. Resizing keeps cells in the overlapping
-top-left region and fills added cells with `-1`; shrinking removes cells outside
-the new bounds.
+Map dimensions live in `assets/game/konsole.properties` as `tilemap.width` and
+`tilemap.height`, measured in cells. `tilemap.tile.width` and
+`tilemap.tile.height` set each cell's pixel spacing; both default to 8 and must
+be between 1 and 256. Map dimensions must be between 1 and 4096 cells.
+Changing cell spacing changes `graphics.map()` placement and the pixel-to-cell
+lookup used by `getFlagPixel`; it does not change the spritesheet's 8×8 source
+tiles, so values other than 8 can make drawn tiles overlap or leave gaps. The IDE
+keeps the cell data when dimensions change, fills added cells with `-1`, and
+drops cells outside the new map bounds when shrinking it. Existing projects
+using `map.width` or `map.height` remain readable; saving through the IDE's
+settings writes the canonical `tilemap.*` keys.
 
 Flags are user-defined names attached to whole spritesheet tiles. They are not
 limited to eight PICO-8 bits and can be created, renamed, and deleted in the Map

@@ -11,8 +11,10 @@ unopened and unchanged.
 The current migration:
 
 - Adds `palette.txt`, `tilemap.txt`, or `tileflags.txt` only when missing.
-- Fills in missing or invalid screen and map settings in
-  `assets/game/konsole.properties`, preserving other properties.
+- Fills in missing or invalid screen and tile-map settings in
+  `assets/game/konsole.properties`, preserving other properties. It writes
+  map dimensions using `tilemap.width` and `tilemap.height`, and cell pixel
+  dimensions using `tilemap.tile.width` and `tilemap.tile.height`.
 - Adds the live tile-map forwarding to an older `build.gradle` run task so
   Compile & Run uses unsaved map edits, matching the live spritesheet.
 - Replaces `libs/konsole_runner.jar` with the engine bundled with the IDE, so
@@ -20,18 +22,35 @@ The current migration:
 - Writes the current project format and IDE release versions to `.kproject`
   after the migration work succeeds.
 
-Existing source files and sprites are not replaced. Existing palette, map, and
-tile-flag files are also kept. If an update fails, the IDE reports the error and
-does not mark the project as current; retrying the update can finish the work.
+Existing source files and sprites are not replaced. Existing palette and
+tile-flag files are kept. Existing map cell data is preserved while the map is
+rewritten with canonical dimensions and tile cell sizes. If an update fails,
+the IDE reports the error and does not mark the project as current; retrying
+the update can finish the work.
 Projects with a format version newer than the IDE supports are rejected, so
 update the IDE before opening them.
 
-Map dimensions are stored in `map.width` and `map.height` in
-`assets/game/konsole.properties`. Open that file from the project assets in the
-IDE and edit the dimensions (in tiles); save the file to resize the map.
-Resizing preserves cells in the overlapping top-left area, fills newly added
-cells with `-1` (empty), and discards cells outside the bounds if the map is
-made smaller. Invalid dimensions are rejected and are not saved.
+Map dimensions are stored in `tilemap.width` and `tilemap.height` in
+`assets/game/konsole.properties`. `tilemap.tile.width` and
+`tilemap.tile.height` set each cell's pixel dimensions; they default to the
+existing map's values or 8 pixels and must be between 1 and 256. Map dimensions
+must be between 1 and 4096 cells. Older `map.width` and `map.height` settings
+remain readable and are converted during migration or when IDE settings are
+saved. If `tilemap.txt` already exists, its map width and height are retained.
+Valid configured tile cell sizes are applied; if those are missing or invalid,
+the existing map's cell sizes are retained. Without a map file, valid
+configured dimensions are used, or the IDE creates a default map based on the
+screen size.
+
+Open `konsole.properties` from the project assets in the IDE to edit these
+values. Resizing the map preserves cells in the overlapping top-left area,
+fills newly added cells with `-1` (empty), and discards cells outside the
+bounds if the map is made smaller. Changing cell pixel dimensions changes
+`graphics.map()` placement and `getFlagPixel` lookup; spritesheet source tiles
+remain 8×8, so other cell sizes can make drawn tiles overlap or leave gaps.
+When editing settings, invalid dimensions are rejected and are not saved.
+During migration, missing or out-of-range values fall back to the existing map
+geometry, or to the defaults for a project without a map.
 
 ## Updating the migration
 

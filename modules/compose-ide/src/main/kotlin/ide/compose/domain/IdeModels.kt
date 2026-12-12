@@ -81,10 +81,15 @@ data class ProjectSettings(
     val screenHeight: Int = 64,
     val mapWidth: Int = defaultMapTiles(screenWidth),
     val mapHeight: Int = defaultMapTiles(screenHeight),
+    val tilemapTileWidth: Int = DEFAULT_TILEMAP_TILE_SIZE,
+    val tilemapTileHeight: Int = DEFAULT_TILEMAP_TILE_SIZE,
 ) {
     companion object {
-        /** The default map covers one full screen per axis, rounded up to whole 8x8 tiles. */
-        fun defaultMapTiles(screenPixels: Int): Int =
-            (screenPixels.coerceAtLeast(1) + 7) / 8
+        const val DEFAULT_TILEMAP_TILE_SIZE = 8
+        const val MAX_TILEMAP_TILE_SIZE = 256
+
+        /** The default map covers one screen axis, rounded up to whole map cells. */
+        fun defaultMapTiles(screenPixels: Int, tilePixels: Int = DEFAULT_TILEMAP_TILE_SIZE): Int =
+            (screenPixels.coerceAtLeast(1) + tilePixels.coerceAtLeast(1) - 1) / tilePixels.coerceAtLeast(1)
     }
 }

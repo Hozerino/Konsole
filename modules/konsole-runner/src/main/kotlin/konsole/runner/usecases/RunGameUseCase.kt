@@ -14,8 +14,6 @@ internal class RunGameUseCase(
         try {
             val configuration = GameConfigurationFactory.from(
                 content.gameProperties(),
-                System.getProperty("konsole.width"),
-                System.getProperty("konsole.height"),
             )
             hostOwnsContent = true
             host.launch(content, configuration, restartArgs)

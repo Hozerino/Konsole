@@ -71,6 +71,8 @@ class IdeController(
                 project.tileMapPath,
                 settings.mapWidth,
                 settings.mapHeight,
+                tileWidth = settings.tilemapTileWidth,
+                tileHeight = settings.tilemapTileHeight,
                 tileFlagsPath = project.tileFlagsPath,
                 screenWidth = settings.screenWidth,
                 screenHeight = settings.screenHeight,
@@ -184,6 +186,8 @@ class IdeController(
                 newProject.tileMapPath,
                 newSettings.mapWidth,
                 newSettings.mapHeight,
+                tileWidth = newSettings.tilemapTileWidth,
+                tileHeight = newSettings.tilemapTileHeight,
                 tileFlagsPath = newProject.tileFlagsPath,
                 screenWidth = newSettings.screenWidth,
                 screenHeight = newSettings.screenHeight,
@@ -888,7 +892,9 @@ class IdeController(
         val settings = project.saveProjectProperties(content)
         val mapResized = currentMapState == null ||
             currentMapState.width != settings.mapWidth ||
-            currentMapState.height != settings.mapHeight
+            currentMapState.height != settings.mapHeight ||
+            currentMapState.tileWidth != settings.tilemapTileWidth ||
+            currentMapState.tileHeight != settings.tilemapTileHeight
         val screenResized = currentMapState != null &&
             (currentMapState.screenWidth != settings.screenWidth ||
                 currentMapState.screenHeight != settings.screenHeight)
@@ -897,6 +903,8 @@ class IdeController(
                 project.tileMapPath,
                 settings.mapWidth,
                 settings.mapHeight,
+                tileWidth = settings.tilemapTileWidth,
+                tileHeight = settings.tilemapTileHeight,
                 tileFlagsPath = project.tileFlagsPath,
                 screenWidth = settings.screenWidth,
                 screenHeight = settings.screenHeight,
@@ -906,7 +914,8 @@ class IdeController(
             projectSettings = settings,
             status = when {
                 mapResized ->
-                    "Updated map size to ${settings.mapWidth}x${settings.mapHeight} tiles"
+                    "Updated tile map to ${settings.mapWidth}x${settings.mapHeight} cells at " +
+                        "${settings.tilemapTileWidth}x${settings.tilemapTileHeight} pixels per cell"
                 screenResized ->
                     "Updated the game screen to ${settings.screenWidth}x" +
                         "${settings.screenHeight} pixels"

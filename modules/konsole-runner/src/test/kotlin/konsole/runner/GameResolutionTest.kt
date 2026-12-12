@@ -9,17 +9,13 @@ import kotlin.test.assertFailsWith
 
 class GameResolutionTest {
     @Test
-    fun usesProjectResolutionAndSupportsSystemPropertyOverrides() {
+    fun usesProjectResolution() {
         val configuration = Properties().apply {
             setProperty("screen.width", "320")
             setProperty("screen.height", "180")
         }
 
         assertEquals(GameConfiguration(320, 180), GameConfigurationFactory.from(configuration))
-        assertEquals(
-            GameConfiguration(640, 360),
-            GameConfigurationFactory.from(configuration, "640", "360"),
-        )
     }
 
     @Test

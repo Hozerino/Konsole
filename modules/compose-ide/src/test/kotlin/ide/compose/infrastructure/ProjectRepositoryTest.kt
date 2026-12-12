@@ -73,8 +73,10 @@ class ProjectRepositoryTest {
             }
             assertEquals("320", configuration.getProperty("screen.width"))
             assertEquals("180", configuration.getProperty("screen.height"))
-            assertEquals("48", configuration.getProperty("map.width"))
-            assertEquals("36", configuration.getProperty("map.height"))
+            assertEquals("48", configuration.getProperty("tilemap.width"))
+            assertEquals("36", configuration.getProperty("tilemap.height"))
+            assertEquals("8", configuration.getProperty("tilemap.tile.width"))
+            assertEquals("8", configuration.getProperty("tilemap.tile.height"))
             val map = TileMapFormat.parse(Files.readString(repository.tileMapPath))
             assertEquals(48, map.width)
             assertEquals(36, map.height)
@@ -295,8 +297,10 @@ class ProjectRepositoryTest {
             }
             assertEquals("80", properties.getProperty("screen.width"))
             assertEquals("value", properties.getProperty("custom"))
-            assertEquals("10", properties.getProperty("map.width"))
-            assertEquals("8", properties.getProperty("map.height"))
+            assertEquals("10", properties.getProperty("tilemap.width"))
+            assertEquals("8", properties.getProperty("tilemap.height"))
+            assertEquals("8", properties.getProperty("tilemap.tile.width"))
+            assertEquals("8", properties.getProperty("tilemap.tile.height"))
             assertEquals("CUSTOM=123456FF\n", Files.readString(repository.palettePath))
             assertTrue(TileMapFormat.parse(Files.readString(repository.tileMapPath)).tiles().all {
                 it == TileMap.EMPTY
@@ -699,8 +703,10 @@ class ProjectRepositoryTest {
             Files.newInputStream(gameAssets.resolve("konsole.properties")).use(properties::load)
             assertEquals("160", properties.getProperty("screen.width"))
             assertEquals("144", properties.getProperty("screen.height"))
-            assertEquals("20", properties.getProperty("map.width"))
-            assertEquals("18", properties.getProperty("map.height"))
+            assertEquals("20", properties.getProperty("tilemap.width"))
+            assertEquals("18", properties.getProperty("tilemap.height"))
+            assertEquals("8", properties.getProperty("tilemap.tile.width"))
+            assertEquals("8", properties.getProperty("tilemap.tile.height"))
             assertEquals("1.0.0", properties.getProperty("version"))
         } finally {
             root.toFile().deleteRecursively()

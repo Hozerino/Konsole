@@ -38,7 +38,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -67,7 +69,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.onSizeChanged
@@ -104,6 +108,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import java.awt.Cursor
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val EditorBackground = StudioTheme.EditorBackground
 private val EditorText = StudioTheme.Text
@@ -935,6 +940,7 @@ private fun SourceEditor(
     }
     val verticalScroll = rememberScrollState()
     val horizontalScroll = rememberScrollState()
+    val editorScope = rememberCoroutineScope()
     val lineCount = editorValue.text.count { it == '\n' } + 1
     val cursor = editorValue.selection.start.coerceIn(0, editorValue.text.length)
     val cursorLine = editorValue.text.take(cursor).count { it == '\n' }
@@ -1263,6 +1269,8 @@ private fun SourceEditor(
                         .pointerInput(source, textLayoutResult, onApiSymbolClick) {
                             awaitPointerEventScope {
                                 var ctrlClickPosition: Offset? = null
+                                var caretClickPosition: Offset? = null
+                                var clickScrollPosition: Pair<Int, Int>? = null
                                 while (true) {
                                     val event = awaitPointerEvent(PointerEventPass.Initial)
                                     val change = event.changes.firstOrNull() ?: continue
@@ -1287,6 +1295,18 @@ private fun SourceEditor(
                                     }
                                     when (event.type) {
                                         PointerEventType.Press -> {
+                                            caretClickPosition = if (event.buttons.isPrimaryPressed &&
+                                                !event.keyboardModifiers.isCtrlPressed
+                                            ) {
+                                                change.position
+                                            } else {
+                                                null
+                                            }
+                                            clickScrollPosition = if (caretClickPosition != null) {
+                                                verticalScroll.value to horizontalScroll.value
+                                            } else {
+                                                null
+                                            }
                                             ctrlClickPosition = if (event.keyboardModifiers.isCtrlPressed) {
                                                 change.position
                                             } else {
@@ -1307,8 +1327,38 @@ private fun SourceEditor(
                                                     onApiSymbolClick(editorValue.text, offset)
                                                 }
                                             }
+                                            val caretPosition = caretClickPosition
+                                            val savedScroll = clickScrollPosition
+                                            caretClickPosition = null
+                                            clickScrollPosition = null
+                                            if (caretPosition != null &&
+                                                (change.position - caretPosition).getDistance() <= viewConfiguration.touchSlop
+                                            ) {
+                                                val offset = textLayoutResult
+                                                    ?.takeIf { it.layoutInput.text.text == editorValue.text }
+                                                    ?.getOffsetForPosition(change.position)
+                                                if (offset != null) {
+                                                    val selection = if (event.keyboardModifiers.isShiftPressed) {
+                                                        TextRange(editorValue.selection.start, offset)
+                                                    } else {
+                                                        TextRange(offset)
+                                                    }
+                                                    editorValue = editorValue.copy(selection = selection)
+                                                    if (savedScroll != null) {
+                                                        editorScope.launch {
+                                                            withFrameNanos { }
+                                                            verticalScroll.scrollTo(savedScroll.first)
+                                                            horizontalScroll.scrollTo(savedScroll.second)
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
-                                        PointerEventType.Exit -> ctrlClickPosition = null
+                                        PointerEventType.Exit -> {
+                                            ctrlClickPosition = null
+                                            caretClickPosition = null
+                                            clickScrollPosition = null
+                                        }
                                     }
                                 }
                             }

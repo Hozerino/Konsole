@@ -40,7 +40,7 @@ internal class KonsoleApplication(
         renderer = gameRenderer
 
         val sheet = SpriteSheetLoader.load("game/sprites.png", assetsDirectory = content.assetsDirectory())
-        val map = TileMapLoader.load(content.assetsDirectory())
+        val map = TileMapLoader.load(content.assetsDirectory(), content.gameProperties())
         TileFlagsLoader.load(content.assetsDirectory())
         val graphics = Graphics(framebuffer, sheet, map)
         val gameSession = GameSession.open(content, graphics, input)

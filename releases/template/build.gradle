@@ -47,13 +47,6 @@ tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
 run {
     workingDir = file('assets')
     systemProperty 'konsole.gameClass', 'game.FakeGame'
-    def gameConfiguration = new Properties()
-    def gameConfigurationFile = file('assets/game/konsole.properties')
-    if (gameConfigurationFile.isFile()) {
-        gameConfigurationFile.withInputStream { gameConfiguration.load(it) }
-    }
-    systemProperty 'konsole.width', gameConfiguration.getProperty('screen.width', '64')
-    systemProperty 'konsole.height', gameConfiguration.getProperty('screen.height', '64')
     def stagedSpritesheet = System.getenv('KONSOLE_SPRITESHEET')
     if (stagedSpritesheet) systemProperty 'konsole.spritesheet', stagedSpritesheet
     def stagedTileMap = System.getenv('KONSOLE_TILEMAP')
