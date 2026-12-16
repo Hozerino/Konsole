@@ -5,14 +5,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
 
 internal enum class StudioGlyphKind {
     Play,
@@ -33,6 +39,7 @@ internal enum class StudioGlyphKind {
     Screen,
     FlipHorizontal,
     FlipVertical,
+    Gear,
 }
 
 @Composable
@@ -376,6 +383,38 @@ internal fun StudioGlyph(
                     Offset(w * 0.78f, h * 0.88f),
                     Offset(w * 0.5f, h * 0.62f),
                 )
+            }
+            StudioGlyphKind.Gear -> {
+                val center = Offset(w * 0.5f, h * 0.5f)
+                val outer = min(w, h) * 0.46f
+                val root = outer * 0.68f
+                val hole = outer * 0.28f
+                val teeth = 8
+                val step = (2.0 * PI / teeth).toFloat()
+                val toothHalf = step * 0.17f
+                val gear = Path().apply {
+                    fillType = PathFillType.EvenOdd
+                    for (i in 0 until teeth) {
+                        val angle = i * step - (PI / 2.0).toFloat()
+                        val points = listOf(
+                            angle - step * 0.5f to root,
+                            angle - toothHalf to outer,
+                            angle + toothHalf to outer,
+                            angle + step * 0.5f to root,
+                        )
+                        points.forEachIndexed { index, (a, radius) ->
+                            val point = Offset(
+                                center.x + cos(a) * radius,
+                                center.y + sin(a) * radius,
+                            )
+                            if (i == 0 && index == 0) moveTo(point.x, point.y)
+                            else lineTo(point.x, point.y)
+                        }
+                    }
+                    close()
+                    addOval(Rect(center.x - hole, center.y - hole, center.x + hole, center.y + hole))
+                }
+                drawPath(gear, color)
             }
         }
     }

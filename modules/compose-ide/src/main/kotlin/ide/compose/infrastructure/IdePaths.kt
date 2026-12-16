@@ -28,6 +28,7 @@ data class IdePaths(
     val gradleUserHome: Path?,
     val javaHome: Path,
     val releaseVersion: String,
+    val cacheFile: Path,
 ) {
     fun validationErrors(): List<String> = buildList {
         if (!Files.isDirectory(installDirectory)) {
@@ -53,6 +54,7 @@ data class IdePaths(
         private const val PROJECTS_PROPERTY = "konsole.projectsDir"
         private const val GRADLE_HOME_PROPERTY = "konsole.gradleUserHome"
         private const val INSTALL_DIR_PROPERTY = "konsole.installDir"
+        private const val CACHE_FILE_PROPERTY = "konsole.cacheFile"
         private const val RELEASE_VERSION_PROPERTY = "konsole.releaseVersion"
 
         fun resolve(): IdePaths {
@@ -70,6 +72,8 @@ data class IdePaths(
                         .takeIf(Files::isDirectory),
                 javaHome = Paths.get(System.getProperty("java.home")),
                 releaseVersion = resolveReleaseVersion(installDirectory),
+                cacheFile = property(CACHE_FILE_PROPERTY)?.toPath()
+                    ?: installDirectory.resolve("ide-cache.properties"),
             )
         }
 

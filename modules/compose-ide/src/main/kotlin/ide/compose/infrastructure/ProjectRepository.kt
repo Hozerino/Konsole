@@ -23,6 +23,8 @@ import konsole.TileMap
 import konsole.TileMapFormat
 
 class ProjectRepository private constructor(override val root: Path) : ProjectWorkspace {
+    override val projectName: String by lazy { readProjectName() }
+    override val projectVersion: String by lazy { readProjectVersion() }
     override val sourcePath: Path = root.resolve("src/main/kotlin/game/FakeGame.kt")
     override val spritesheetPath: Path = root.resolve("assets/game/sprites.png")
     override val palettePath: Path = root.resolve("assets/game/palette.txt")
@@ -471,6 +473,28 @@ class ProjectRepository private constructor(override val root: Path) : ProjectWo
             Files.exists(gameEntryPoint, LinkOption.NOFOLLOW_LINKS)
     }
 
+    private fun readProjectName(): String {
+        val settings = root.resolve("settings.gradle")
+        val configured = runCatching {
+            if (!Files.isRegularFile(settings)) return@runCatching null
+            ROOT_PROJECT_NAME.find(Files.readString(settings))?.groupValues?.getOrNull(1)
+        }.getOrNull()?.trim()
+        return configured?.takeIf { it.isNotEmpty() }
+            ?: root.fileName?.toString()?.takeIf { it.isNotBlank() }
+            ?: "Project"
+    }
+
+    private fun readProjectVersion(): String {
+        val metadataPath = root.resolve(".kproject")
+        val version = runCatching {
+            if (!Files.isRegularFile(metadataPath)) return@runCatching null
+            val metadata = Properties()
+            Files.newInputStream(metadataPath).use(metadata::load)
+            metadata.getProperty(PROJECT_RELEASE_VERSION_KEY)
+        }.getOrNull()?.trim()?.removePrefix("v")
+        return version?.takeIf { it.isNotEmpty() } ?: "—"
+    }
+
     private fun hasSymlinkFromRoot(path: Path): Boolean {
         val normalized = path.toAbsolutePath().normalize()
         if (!normalized.startsWith(root)) return true
@@ -509,6 +533,7 @@ class ProjectRepository private constructor(override val root: Path) : ProjectWo
         private const val PROJECT_RELEASE_VERSION_KEY = "project.release.version"
         private const val CURRENT_PROJECT_FORMAT_VERSION = 3
         const val DEFAULT_RELEASE_VERSION = "0.0.1"
+        private val ROOT_PROJECT_NAME = Regex("""rootProject\.name\s*=\s*['"]([^'"]+)['"]""")
 
         fun createProject(
             projectsDirectory: Path,

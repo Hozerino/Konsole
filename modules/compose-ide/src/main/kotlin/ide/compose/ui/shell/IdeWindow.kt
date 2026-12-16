@@ -6,6 +6,11 @@ import ide.compose.ui.components.*
 import ide.compose.ui.spritesheet.SpritesheetScreen
 import ide.compose.ui.tilemap.TileMapScreen
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,7 +34,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -50,8 +54,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
@@ -68,6 +75,7 @@ import ide.compose.application.model.IdeUiState
 import ide.compose.application.model.ProjectBuildStatus
 import kotlinx.coroutines.launch
 import java.awt.Cursor
+import kotlin.math.roundToInt
 
 @Composable
 fun IdeWindow(
@@ -482,7 +490,7 @@ private fun Toolbar(
         )
         ToolbarSeparator()
         val currentBuildStatus = effectiveBuildStatus(state, hasUnsavedSprites)
-        ToolbarStatusLight(
+        ToolbarStatusGear(
             label = "BUILD",
             description = when (currentBuildStatus) {
                 ProjectBuildStatus.PENDING_CHANGES -> "Build: pending changes"
@@ -496,9 +504,10 @@ private fun Toolbar(
                 ProjectBuildStatus.COMPILED -> StudioTheme.StatusRunning
                 ProjectBuildStatus.FAILED -> StudioTheme.StatusCrashed
             },
+            spinning = currentBuildStatus == ProjectBuildStatus.COMPILING,
         )
-        Spacer(Modifier.width(4.dp))
-        ToolbarStatusLight(
+        Spacer(Modifier.width(2.dp))
+        ToolbarStatusGear(
             label = "RUNNER",
             description = "Game ${state.gameStatus.lowercase()}",
             color = when (state.gameStatus) {
@@ -508,6 +517,7 @@ private fun Toolbar(
                 "Failed" -> StudioTheme.StatusCrashed
                 else -> StudioTheme.TextFaint
             },
+            spinning = state.gameStatus == "Starting" || state.gameStatus == "Running",
         )
         ToolbarSeparator()
         StudioButton(
@@ -520,46 +530,86 @@ private fun Toolbar(
 }
 
 @Composable
-private fun ToolbarStatusLight(label: String, description: String, color: Color) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    Column(
-        Modifier.hoverable(interaction),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(1.dp),
-    ) {
-        Text(
-            label,
-            color = StudioTheme.TextFaint,
-            fontSize = 7.sp,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 0.6.sp,
-            maxLines = 1,
-        )
-        Box(
-            Modifier.size(10.dp)
-                .background(color, CircleShape)
-                .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape),
-        )
+private fun ToolbarStatusGear(
+    label: String,
+    description: String,
+    color: Color,
+    spinning: Boolean = false,
+) {
+    var pointer by remember { mutableStateOf<Offset?>(null) }
+    val rotation = remember { Animatable(0f) }
+    LaunchedEffect(spinning) {
+        if (spinning) {
+            rotation.snapTo(0f)
+            rotation.animateTo(
+                360f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 900, easing = LinearEasing),
+                    repeatMode = RepeatMode.Restart,
+                ),
+            )
+        } else {
+            rotation.snapTo(0f)
+        }
     }
-    if (hovered) {
-        Popup(
-            alignment = Alignment.TopCenter,
-            offset = with(LocalDensity.current) { IntOffset(0, 27.dp.roundToPx()) },
-            onDismissRequest = {},
-            properties = PopupProperties(focusable = false),
+    Box(
+        Modifier.height(24.dp)
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        when (event.type) {
+                            PointerEventType.Enter, PointerEventType.Move -> {
+                                event.changes.lastOrNull()?.let { pointer = it.position }
+                            }
+                            PointerEventType.Exit -> pointer = null
+                        }
+                    }
+                }
+            }
+            .padding(horizontal = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
+            StudioGlyph(
+                StudioGlyphKind.Gear,
+                color,
+                Modifier.size(15.dp).graphicsLayer { rotationZ = rotation.value },
+            )
             Text(
-                description,
-                Modifier.hoverable(interaction)
-                    .background(StudioTheme.PanelRaised)
-                    .border(1.dp, StudioTheme.BorderStrong)
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
-                color = StudioTheme.Text,
-                fontFamily = FontFamily.Monospace,
+                label,
+                color = if (pointer != null) StudioTheme.Text else StudioTheme.TextMuted,
                 fontSize = 9.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.5.sp,
                 maxLines = 1,
             )
+        }
+        pointer?.let { cursor ->
+            val offsetDp = with(LocalDensity.current) { 12.dp.roundToPx() }
+            Popup(
+                alignment = Alignment.TopStart,
+                offset = IntOffset(
+                    (cursor.x + offsetDp).roundToInt(),
+                    (cursor.y + offsetDp).roundToInt(),
+                ),
+                onDismissRequest = {},
+                properties = PopupProperties(focusable = false),
+            ) {
+                Text(
+                    description,
+                    Modifier.background(StudioTheme.PanelRaised)
+                        .border(1.dp, StudioTheme.BorderStrong)
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                    color = StudioTheme.Text,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -715,6 +765,9 @@ private fun BuildOutput(
 }
 
 private fun effectiveBuildStatus(state: IdeUiState, hasUnsavedSprites: Boolean): ProjectBuildStatus = when {
+    state.gameStatus == "Running" ->
+        if (state.sourceDirty || hasUnsavedSprites) ProjectBuildStatus.PENDING_CHANGES
+        else ProjectBuildStatus.COMPILED
     state.buildStatus == ProjectBuildStatus.COMPILING -> ProjectBuildStatus.COMPILING
     state.sourceDirty || hasUnsavedSprites -> ProjectBuildStatus.PENDING_CHANGES
     else -> state.buildStatus

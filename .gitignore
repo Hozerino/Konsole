@@ -1,3 +1,6 @@
+## Konsole IDE local cache:
+/ide-cache.properties
+
 ## Gradle:
 .gradle/
 gradle-app.setting

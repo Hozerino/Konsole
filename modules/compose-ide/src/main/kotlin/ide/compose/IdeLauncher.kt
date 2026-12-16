@@ -27,6 +27,7 @@ import ide.compose.adapters.out.desktop.DesktopProjectFolderOpener
 import ide.compose.adapters.out.process.ProcessGradleTaskRunner
 import ide.compose.adapters.out.filesystem.ProjectRepositoryLifecycle
 import ide.compose.domain.ApiDocumentation
+import ide.compose.infrastructure.FileRecentProjectsCache
 import ide.compose.infrastructure.IdePaths
 import ide.compose.ui.shell.IdeWindow
 import ide.compose.ui.workspace.ProjectStartMode
@@ -64,7 +65,12 @@ private fun launchIde() = application {
     val paths = remember { IdePaths.resolve() }
     val projectLifecycle = remember { ProjectRepositoryLifecycle() }
     val projectStartController = remember(paths) {
-        ProjectStartController(projectLifecycle, paths.templateDirectory, paths.releaseVersion)
+        ProjectStartController(
+            projectLifecycle,
+            paths.templateDirectory,
+            paths.releaseVersion,
+            FileRecentProjectsCache(paths.cacheFile),
+        )
     }
     var controller by remember { mutableStateOf<IdeController?>(null) }
     var closePromptVisible by remember { mutableStateOf(false) }
@@ -121,7 +127,7 @@ private fun launchIde() = application {
             CompositionLocalProvider(
                 LocalDensity provides Density(
                     density.density * uiZoom,
-                    density.fontScale,
+                    density.fontScale * UI_FONT_SCALE,
                 ),
             ) {
                 val activeController = controller
@@ -129,6 +135,7 @@ private fun launchIde() = application {
                     ProjectStartScreen(
                         projectsDirectory = paths.projectsDirectory.toString(),
                         controller = projectStartController,
+                        releaseVersion = paths.releaseVersion,
                         initialMode = projectStartMode,
                         onProjectReady = { project ->
                             controller = IdeController(
@@ -186,3 +193,4 @@ private fun launchIde() = application {
 private const val MIN_ZOOM = 0.75f
 private const val MAX_ZOOM = 1.5f
 private const val ZOOM_STEP = 0.05f
+private const val UI_FONT_SCALE = 1.15f

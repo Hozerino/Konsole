@@ -8,6 +8,8 @@ import java.nio.file.Path
 
 interface ProjectWorkspace {
     val root: Path
+    val projectName: String
+    val projectVersion: String
     val sourcePath: Path
     val spritesheetPath: Path
     val palettePath: Path

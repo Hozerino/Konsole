@@ -18,10 +18,14 @@ class ProcessGradleTaskRunner(private val paths: IdePaths) : GradleTaskRunner {
         onOutput: (String) -> Unit,
     ): Int {
         stopRequested.set(false)
+        // Projects set org.gradle.logging.level=quiet in gradle.properties,
+        // which hides the "> Task :..." lifecycle lines. The IDE relies on those
+        // lines to notice when compilation has finished and the run task starts.
+        val lifecycleLogging = "-Dorg.gradle.logging.level=lifecycle"
         val command = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
-            listOf("cmd.exe", "/c", "gradlew.bat", task, "--console=plain")
+            listOf("cmd.exe", "/c", "gradlew.bat", task, "--console=plain", lifecycleLogging)
         } else {
-            listOf("./gradlew", task, "--console=plain")
+            listOf("./gradlew", task, "--console=plain", lifecycleLogging)
         }
         val builder = ProcessBuilder(command)
             .directory(projectDirectory.toFile())

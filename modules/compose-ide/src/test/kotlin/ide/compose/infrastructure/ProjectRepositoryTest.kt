@@ -53,6 +53,8 @@ class ProjectRepositoryTest {
             )
 
             assertEquals(projects.resolve("Pixel Quest"), repository.root)
+            assertEquals("Pixel Quest", repository.projectName)
+            assertEquals("0.0.1", repository.projectVersion)
             assertEquals(
                 "rootProject.name = 'Pixel Quest'\n",
                 Files.readString(repository.root.resolve("settings.gradle")),

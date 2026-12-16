@@ -4,6 +4,11 @@ import ide.compose.ui.components.*
 import ide.compose.ui.palette.PaletteEditor
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ide.compose.application.controller.ProjectStartController
 import ide.compose.application.ports.ProjectWorkspace
+import ide.compose.domain.RecentProject
 import ide.compose.ui.palette.PaletteEditorItem
 import ide.compose.ui.palette.StudioPaletteStyle
 import konsole.PaletteEntry
@@ -79,6 +85,7 @@ private class NewProjectDraft(projectsDirectory: String) {
 fun ProjectStartScreen(
     projectsDirectory: String,
     controller: ProjectStartController,
+    releaseVersion: String,
     initialMode: ProjectStartMode = ProjectStartMode.CHOOSE,
     onProjectReady: (ProjectWorkspace) -> Unit,
 ) {
@@ -141,10 +148,14 @@ fun ProjectStartScreen(
         Surface(Modifier.fillMaxSize(), color = StudioTheme.Window) {
             Column(Modifier.fillMaxSize()) {
                 if (draft.mode == ProjectStartMode.CHOOSE) {
+                    val recentProjects = remember(controller) { controller.recentProjects() }
                     StartChoiceScreen(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
+                        releaseVersion = releaseVersion,
+                        recentProjects = recentProjects,
                         onCreate = { draft.mode = ProjectStartMode.CREATE },
                         onOpen = ::pickProject,
+                        onOpenRecent = { path -> openProject(Paths.get(path)) },
                         errorMessage = draft.openErrorMessage,
                     )
                 } else {
@@ -240,8 +251,11 @@ fun ProjectStartScreen(
 @Composable
 private fun StartChoiceScreen(
     modifier: Modifier,
+    releaseVersion: String,
+    recentProjects: List<RecentProject>,
     onCreate: () -> Unit,
     onOpen: () -> Unit,
+    onOpenRecent: (String) -> Unit,
     errorMessage: String?,
 ) {
     Column(
@@ -257,8 +271,16 @@ private fun StartChoiceScreen(
             letterSpacing = 2.2.sp,
         )
         Text(
+            versionLabel(releaseVersion),
+            Modifier.padding(top = 3.dp),
+            color = StudioTheme.TextFaint,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 9.sp,
+            letterSpacing = 0.8.sp,
+        )
+        Text(
             "What would you like to do?",
-            Modifier.padding(top = 12.dp, bottom = 24.dp),
+            Modifier.padding(top = 10.dp, bottom = 22.dp),
             color = StudioTheme.TextMuted,
             fontSize = 13.sp,
         )
@@ -282,13 +304,95 @@ private fun StartChoiceScreen(
         errorMessage?.let {
             Text(
                 it,
-                Modifier.padding(top = 12.dp).widthIn(max = 520.dp),
+                Modifier.padding(top = 12.dp).widthIn(max = 720.dp),
                 color = StudioTheme.Error,
                 fontSize = 10.sp,
                 lineHeight = 14.sp,
             )
         }
+        if (recentProjects.isNotEmpty()) {
+            RecentProjectsList(
+                projects = recentProjects,
+                onOpen = onOpenRecent,
+                modifier = Modifier.padding(top = 24.dp),
+            )
+        }
     }
+}
+
+@Composable
+private fun RecentProjectsList(
+    projects: List<RecentProject>,
+    onOpen: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier.widthIn(max = 720.dp).fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            "RECENT PROJECTS",
+            Modifier.padding(start = 2.dp, bottom = 1.dp),
+            color = StudioTheme.TextMuted,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.8.sp,
+        )
+        projects.forEach { project ->
+            val interaction = remember(project.path) { MutableInteractionSource() }
+            val hovered by interaction.collectIsHoveredAsState()
+            Column(
+                Modifier.fillMaxWidth()
+                    .background(if (hovered) StudioTheme.PanelRaised else StudioTheme.Panel)
+                    .border(1.dp, if (hovered) StudioTheme.BorderStrong else StudioTheme.Border)
+                    .hoverable(interaction)
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        onClick = { onOpen(project.path) },
+                    )
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        project.name,
+                        Modifier.weight(1f),
+                        color = StudioTheme.TextBright,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        versionLabel(project.version),
+                        color = StudioTheme.TextMuted,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 9.sp,
+                        maxLines = 1,
+                    )
+                }
+                Text(
+                    project.path,
+                    color = StudioTheme.TextFaint,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+private fun versionLabel(version: String): String = when {
+    version.isBlank() || version == "—" -> "—"
+    version.startsWith("v", ignoreCase = true) -> version
+    else -> "v$version"
 }
 
 @Composable
