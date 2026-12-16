@@ -2,6 +2,7 @@ package ide.compose.ui.code
 
 import ide.compose.ui.components.*
 import ide.compose.ui.spritesheet.imageBitmap
+import konsole.TileMap
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -971,6 +972,12 @@ private fun SourceEditor(
         spritesheetError,
         mapEditor,
         mapState?.revision,
+        mapState?.width,
+        mapState?.height,
+        mapState?.tileWidth,
+        mapState?.tileHeight,
+        mapState?.screenWidth,
+        mapState?.screenHeight,
         tileMapError,
     ) {
         codePreview = null
@@ -986,7 +993,18 @@ private fun SourceEditor(
             mapHeight = if (usableMap) mapState!!.height else 0,
             mapTileWidth = if (usableMap) mapState!!.tileWidth else 0,
             mapTileHeight = if (usableMap) mapState!!.tileHeight else 0,
+            screenWidth = if (usableMap) mapState!!.screenWidth else 0,
+            screenHeight = if (usableMap) mapState!!.screenHeight else 0,
             tileAt = { x, y -> mapEditor?.tileAt(x, y) ?: -1 },
+            flipBitsAt = { x, y ->
+                val map = mapEditor
+                if (map == null) {
+                    0
+                } else {
+                    (if (map.flipXAt(x, y)) TileMap.FLIP_X else 0) or
+                        (if (map.flipYAt(x, y)) TileMap.FLIP_Y else 0)
+                }
+            },
         ) ?: return@LaunchedEffect
         delay(PARAMETER_INFO_DELAY_MS)
         codePreview = preview
@@ -1735,6 +1753,33 @@ private fun CodePreviewPopup(
         }
         return
     }
+    preview.emptyMessage?.let { message ->
+        Column(
+            Modifier
+                .offset {
+                    IntOffset(
+                        x = gutterWidth + (1.dp + 12.dp).roundToPx() + endRect.left.roundToInt(),
+                        y = 7.dp.roundToPx() + max(
+                            endRect.bottom.roundToInt() + 2.dp.roundToPx(),
+                            minTopOffsetPx,
+                        ),
+                    )
+                }
+                .widthIn(max = 390.dp)
+                .background(StudioTheme.PanelRaised)
+                .border(1.dp, StudioTheme.BorderStrong)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+        ) {
+            Text(
+                message,
+                color = StudioTheme.TextMuted,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+            )
+        }
+        return
+    }
     val tileMapBitmap = remember(preview, sheetRevision) {
         if (preview.kind == CodePreview.Kind.TILEMAP) {
             renderTileMapPreviewImage(
@@ -1750,16 +1795,8 @@ private fun CodePreviewPopup(
     if (preview.kind == CodePreview.Kind.SPRITE && sheetBitmap == null) return
     if (preview.kind == CodePreview.Kind.TILEMAP && tileMapBitmap == null) return
 
-    val sourcePixelWidth = if (preview.kind == CodePreview.Kind.SPRITE) {
-        preview.width
-    } else {
-        max(preview.width * preview.tileWidth, (preview.width - 1) * preview.tileWidth + 8)
-    }
-    val sourcePixelHeight = if (preview.kind == CodePreview.Kind.SPRITE) {
-        preview.height
-    } else {
-        max(preview.height * preview.tileHeight, (preview.height - 1) * preview.tileHeight + 8)
-    }
+    val sourcePixelWidth = preview.pixelWidth
+    val sourcePixelHeight = preview.pixelHeight
     val longestSide = max(sourcePixelWidth, sourcePixelHeight).coerceAtLeast(1)
     val targetLongestDp = when {
         longestSide <= 8 -> 48f

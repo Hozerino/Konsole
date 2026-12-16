@@ -122,6 +122,8 @@ class Graphics(
                     "Map cell (${tileX + mapX}, ${tileY + mapY}) uses tile $tile, " +
                         "but the sprite sheet has ${sheet.tileCount} tiles."
                 }
+                val mapCellX = tileX + mapX
+                val mapCellY = tileY + mapY
                 sheet.drawTile(
                     framebuffer,
                     tile % sheet.columns,
@@ -130,6 +132,8 @@ class Graphics(
                     y + mapY * map.tileHeight,
                     1,
                     1,
+                    map.flipXAt(mapCellX, mapCellY),
+                    map.flipYAt(mapCellX, mapCellY),
                 )
             }
         }
@@ -147,12 +151,32 @@ class Graphics(
 
     /** Sets the tile at map coordinates `(x, y)`. Use -1 to clear the cell. */
     @ApiDoc(
-        description = "Sets the tile index at a map cell. Use -1 to clear the cell.",
-        example = "graphics.mset(4, 6, 12)",
+        description = "Sets the tile index at a map cell, optionally flipping it horizontally or vertically. Use -1 to clear the cell.",
+        example = "graphics.mset(4, 6, 12, flipX = true)",
     )
-    fun mset(x: Int, y: Int, tile: Int) {
-        requireTileMap()[x, y] = tile
+    fun mset(
+        x: Int,
+        y: Int,
+        tile: Int,
+        flipX: Boolean = false,
+        flipY: Boolean = false,
+    ) {
+        requireTileMap().setFlipped(x, y, tile, flipX, flipY)
     }
+
+    /** Returns whether the map cell at `(x, y)` is mirrored horizontally. */
+    @ApiDoc(
+        description = "Returns whether a map cell is mirrored horizontally. Empty and outside cells return false.",
+        example = "if (graphics.mflipX(4, 6)) { ... }",
+    )
+    fun mflipX(x: Int, y: Int): Boolean = requireTileMap().flipXAt(x, y)
+
+    /** Returns whether the map cell at `(x, y)` is mirrored vertically. */
+    @ApiDoc(
+        description = "Returns whether a map cell is mirrored vertically. Empty and outside cells return false.",
+        example = "if (graphics.mflipY(4, 6)) { ... }",
+    )
+    fun mflipY(x: Int, y: Int): Boolean = requireTileMap().flipYAt(x, y)
 
     /**
      * Returns whether sprite-sheet tile [tileIndex] has [flag].

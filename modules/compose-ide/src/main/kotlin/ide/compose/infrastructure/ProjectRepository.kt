@@ -315,18 +315,12 @@ class ProjectRepository private constructor(override val root: Path) : ProjectWo
                 settings.tilemapTileHeight,
             )
         }
-        val resized = TileMap(
+        val resized = current.resized(
             settings.mapWidth,
             settings.mapHeight,
-            IntArray(settings.mapWidth * settings.mapHeight) { TileMap.EMPTY },
             settings.tilemapTileWidth,
             settings.tilemapTileHeight,
         )
-        for (y in 0 until minOf(current.height, resized.height)) {
-            for (x in 0 until minOf(current.width, resized.width)) {
-                resized[x, y] = current[x, y]
-            }
-        }
         Files.createDirectories(tileMapPath.parent)
         Files.writeString(tileMapPath, TileMapFormat.format(resized))
     }
@@ -806,20 +800,18 @@ class ProjectRepository private constructor(override val root: Path) : ProjectWo
             gameProperties.remove("map.height")
             if (!gameProperties.containsKey("version")) gameProperties.setProperty("version", "1.0.0")
             writeIfMissing(gameAssets.resolve("palette.txt"), PaletteFormat.format(PaletteFormat.DEFAULT))
-            val migratedMap = TileMap(
+            val migratedMap = existingMap?.resized(
+                settings.mapWidth,
+                settings.mapHeight,
+                settings.tilemapTileWidth,
+                settings.tilemapTileHeight,
+            ) ?: TileMap(
                 settings.mapWidth,
                 settings.mapHeight,
                 IntArray(settings.mapWidth * settings.mapHeight) { TileMap.EMPTY },
                 settings.tilemapTileWidth,
                 settings.tilemapTileHeight,
             )
-            if (existingMap != null) {
-                for (y in 0 until minOf(existingMap.height, migratedMap.height)) {
-                    for (x in 0 until minOf(existingMap.width, migratedMap.width)) {
-                        migratedMap[x, y] = existingMap[x, y]
-                    }
-                }
-            }
             Files.writeString(mapPath, TileMapFormat.format(migratedMap))
             writeIfMissing(
                 gameAssets.resolve("tileflags.txt"),

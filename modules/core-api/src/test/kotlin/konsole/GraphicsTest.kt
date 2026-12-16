@@ -80,7 +80,6 @@ class GraphicsTest {
     }
 
     @Test
-    @Test
     fun `spr draws a tile at destination coordinates before source coordinates`() {
         val sheet = SpriteSheet(
             width = 16,
@@ -181,6 +180,55 @@ class GraphicsTest {
 
         assertEquals(Colors.TRANSPARENT, framebuffer.getPixel(0, 0))
         assertEquals(TestColors.RED, framebuffer.getPixel(8, 0))
+    }
+
+    @Test
+    fun `map draws flipped cells using the stored orientation`() {
+        val sheet = SpriteSheet(
+            width = 8,
+            height = 8,
+            pixels = IntArray(64) { index ->
+                val x = index % 8
+                val y = index / 8
+                when {
+                    x < 4 && y < 4 -> TestColors.RED
+                    x >= 4 && y < 4 -> TestColors.GREEN
+                    x < 4 -> TestColors.BLUE
+                    else -> TestColors.YELLOW
+                }
+            },
+        )
+        val map = TileMap(3, 1, intArrayOf(0, 0, 0))
+        map.setFlipped(0, 0, 0, flipX = true, flipY = false)
+        map.setFlipped(1, 0, 0, flipX = false, flipY = true)
+        map.setFlipped(2, 0, 0, flipX = true, flipY = true)
+        val framebuffer = Framebuffer(24, 8)
+        val graphics = Graphics(framebuffer, sheet, map)
+
+        graphics.map(x = 0, y = 0)
+
+        assertEquals(TestColors.GREEN, framebuffer.getPixel(0, 0))
+        assertEquals(TestColors.BLUE, framebuffer.getPixel(8, 0))
+        assertEquals(TestColors.YELLOW, framebuffer.getPixel(16, 0))
+        assertTrue(graphics.mflipX(0, 0))
+        assertTrue(graphics.mflipY(1, 0))
+    }
+
+    @Test
+    fun `mset stores cell flips and mget returns the plain tile`() {
+        val sheet = SpriteSheet(8, 8, IntArray(64) { TestColors.RED })
+        val map = TileMap(1, 1, intArrayOf(-1))
+        val graphics = Graphics(Framebuffer(8, 8), sheet, map)
+
+        graphics.mset(0, 0, 4, flipX = true, flipY = true)
+        assertEquals(4, graphics.mget(0, 0))
+        assertTrue(graphics.mflipX(0, 0))
+        assertTrue(graphics.mflipY(0, 0))
+
+        graphics.mset(0, 0, 4)
+        assertEquals(4, graphics.mget(0, 0))
+        assertFalse(graphics.mflipX(0, 0))
+        assertFalse(graphics.mflipY(0, 0))
     }
 
     @Test

@@ -19,7 +19,7 @@ class ApiDocumentationTest {
         })
         assertTrue(entries.any {
             it.category == "Graphics" &&
-                it.signature.contains("width: Int = ...")
+                it.signature.contains("widthTiles: Int = ...")
         })
         assertTrue(entries.any { it.category == "Input" && it.name == "isPressed" })
         assertTrue(entries.any { it.category == "Input" && it.name == "Button.A" })

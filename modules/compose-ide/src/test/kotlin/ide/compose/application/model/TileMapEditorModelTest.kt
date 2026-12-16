@@ -102,6 +102,32 @@ class TileMapEditorModelTest {
     }
 
     @Test
+    fun rectangleToolPaintsAnInclusiveOutlineFromAnyDragDirection() {
+        val root = Files.createTempDirectory("compose-tilemap-rectangle")
+        try {
+            val editor = TileMapEditorModel(root.resolve("tilemap.txt"), 4, 4)
+            editor.selectTile(2)
+            editor.fit(VIEW, VIEW)
+            editor.selectTool(TileMapTool.RECTANGLE)
+            editor.beginStroke(xPoint(editor, 3), yPoint(editor, 2), VIEW, VIEW)
+            editor.dragTo(xPoint(editor, 0), yPoint(editor, 0), VIEW, VIEW)
+
+            assertEquals(10, editor.state.value.preview.size)
+
+            editor.endStroke()
+            assertEquals(2, editor.tileAt(0, 0))
+            assertEquals(2, editor.tileAt(0, 2))
+            assertEquals(2, editor.tileAt(3, 0))
+            assertEquals(2, editor.tileAt(3, 2))
+            assertEquals(2, editor.tileAt(1, 0))
+            assertEquals(-1, editor.tileAt(1, 1))
+            assertTrue(editor.state.value.preview.isEmpty())
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun selectToolAndDeleteClearsSelectedCells() {
         val root = Files.createTempDirectory("compose-tilemap-selection")
         try {
@@ -184,6 +210,121 @@ class TileMapEditorModelTest {
     }
 
     @Test
+    fun brushFlipsPaintMirroredTilesAndCanBeUndone() {
+        val root = Files.createTempDirectory("compose-tilemap-brush-flip")
+        try {
+            val editor = TileMapEditorModel(root.resolve("tilemap.txt"), 4, 3)
+            editor.fit(VIEW, VIEW)
+            editor.selectTile(7)
+
+            editor.toggleBrushFlipX()
+            assertTrue(editor.state.value.brushFlipX)
+            assertFalse(editor.state.value.brushFlipY)
+            paintCell(editor, 1, 1, tile = 7)
+
+            assertEquals(7, editor.tileAt(1, 1))
+            assertTrue(editor.flipXAt(1, 1))
+            assertFalse(editor.flipYAt(1, 1))
+            assertTrue(editor.state.value.isDirty)
+
+            editor.toggleBrushFlipY()
+            paintCell(editor, 2, 1, tile = 7)
+            assertTrue(editor.flipXAt(2, 1))
+            assertTrue(editor.flipYAt(2, 1))
+
+            editor.undo()
+            assertEquals(-1, editor.tileAt(2, 1))
+            assertEquals(7, editor.tileAt(1, 1))
+            assertTrue(editor.flipXAt(1, 1))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun flippingAMultiTileBrushMirrorsTheBlockAndEachTile() {
+        val root = Files.createTempDirectory("compose-tilemap-brush-block")
+        try {
+            val editor = TileMapEditorModel(root.resolve("tilemap.txt"), 4, 4)
+            editor.selectTileRange(left = 1, top = 1, width = 2, height = 1, sheetColumns = 4)
+            editor.fit(VIEW, VIEW)
+            editor.toggleBrushFlipX()
+            editor.beginStroke(xPoint(editor, 0), yPoint(editor, 0), VIEW, VIEW)
+            editor.endStroke()
+
+            assertEquals(6, editor.tileAt(0, 0))
+            assertEquals(5, editor.tileAt(1, 0))
+            assertTrue(editor.flipXAt(0, 0))
+            assertTrue(editor.flipXAt(1, 0))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun copyPastePreviewAndCutKeepFlips() {
+        val root = Files.createTempDirectory("compose-tilemap-clipboard")
+        try {
+            val editor = TileMapEditorModel(root.resolve("tilemap.txt"), 5, 5)
+            editor.fit(VIEW, VIEW)
+            editor.selectTile(3)
+            editor.toggleBrushFlipX()
+            paintCell(editor, 0, 0, tile = 3)
+            paintCell(editor, 1, 0, tile = 3)
+            editor.toggleBrushFlipX()
+
+            selectCells(editor, 0, 0, 1, 0)
+            editor.copySelection()
+            assertEquals("Selection copied", editor.state.value.status)
+
+            editor.hoverAt(xPoint(editor, 2), yPoint(editor, 2), VIEW, VIEW)
+            editor.startPaste()
+            val preview = editor.pastePreview()
+            assertTrue(preview != null)
+            assertEquals(2, preview?.width)
+            assertEquals(1, preview?.height)
+            editor.hoverAt(xPoint(editor, 3), yPoint(editor, 3), VIEW, VIEW)
+            assertEquals(3, editor.pastePreview()?.x)
+            editor.beginStroke(xPoint(editor, 3), yPoint(editor, 3), VIEW, VIEW)
+            editor.endStroke()
+
+            assertEquals(3, editor.tileAt(3, 3))
+            assertEquals(3, editor.tileAt(4, 3))
+            assertTrue(editor.flipXAt(3, 3))
+            assertTrue(editor.flipXAt(4, 3))
+            assertTrue(editor.state.value.selection == null)
+            assertEquals(null, editor.pastePreview())
+
+            editor.undo()
+            assertEquals(-1, editor.tileAt(3, 3))
+            assertEquals(3, editor.tileAt(0, 0))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun deleteSelectionClearsCellFlips() {
+        val root = Files.createTempDirectory("compose-tilemap-delete-flip")
+        try {
+            val editor = TileMapEditorModel(root.resolve("tilemap.txt"), 4, 4)
+            editor.fit(VIEW, VIEW)
+            editor.selectTile(2)
+            editor.toggleBrushFlipY()
+            paintCell(editor, 1, 1, tile = 2)
+            assertTrue(editor.flipYAt(1, 1))
+
+            selectCells(editor, 1, 1, 1, 1)
+            editor.deleteSelection()
+
+            assertEquals(-1, editor.tileAt(1, 1))
+            assertFalse(editor.flipYAt(1, 1))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun screenOverlayMatchesTheGameScreenAndStaysInsideTheMap() {
         val root = Files.createTempDirectory("compose-tilemap-screen-frame")
         try {
@@ -214,6 +355,25 @@ class TileMapEditorModelTest {
         } finally {
             root.toFile().deleteRecursively()
         }
+    }
+
+    private fun selectCells(
+        editor: TileMapEditorModel,
+        left: Int,
+        top: Int,
+        right: Int,
+        bottom: Int,
+    ) {
+        editor.selectTool(TileMapTool.SELECT)
+        editor.beginStroke(xPoint(editor, left), yPoint(editor, top), VIEW, VIEW)
+        editor.dragTo(xPoint(editor, right), yPoint(editor, bottom), VIEW, VIEW)
+        editor.endStroke()
+    }
+
+    private fun paintCell(editor: TileMapEditorModel, x: Int, y: Int, tile: Int) {
+        editor.selectTile(tile)
+        editor.beginStroke(xPoint(editor, x), yPoint(editor, y), VIEW, VIEW)
+        editor.endStroke()
     }
 
     private fun xPoint(editor: TileMapEditorModel, cell: Int): Float {

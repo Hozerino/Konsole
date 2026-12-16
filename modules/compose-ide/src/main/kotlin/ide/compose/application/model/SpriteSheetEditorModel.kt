@@ -17,9 +17,10 @@ import kotlin.math.roundToInt
 enum class SpriteTool(val label: String) {
     PENCIL("Pencil"),
     FILL("Fill"),
+    SELECT("Select"),
     LINE("Line"),
     CIRCLE("Circle"),
-    SELECT("Select"),
+    RECTANGLE("Rectangle"),
 }
 
 data class SpriteSelection(val left: Int, val top: Int, val width: Int, val height: Int)
@@ -196,7 +197,7 @@ class SpriteSheetEditorModel(
                 if (setPixel(pixel.x, pixel.y, _state.value.selectedColor)) bumpPixelRevision()
             }
             SpriteTool.FILL -> floodFill(pixel)
-            SpriteTool.LINE, SpriteTool.CIRCLE -> updatePreview(pixel)
+            SpriteTool.LINE, SpriteTool.CIRCLE, SpriteTool.RECTANGLE -> updatePreview(pixel)
             SpriteTool.SELECT -> {
                 selectionStart = pixel
                 selectionEnd = pixel
@@ -220,7 +221,8 @@ class SpriteSheetEditorModel(
                     lastPixel = pixel
                 }
             }
-            SpriteTool.LINE, SpriteTool.CIRCLE -> if (clamped != null) updatePreview(clamped)
+            SpriteTool.LINE, SpriteTool.CIRCLE, SpriteTool.RECTANGLE ->
+                if (clamped != null) updatePreview(clamped)
             SpriteTool.SELECT -> {
                 selectionEnd = clamped
                 updateSelection()
@@ -234,7 +236,7 @@ class SpriteSheetEditorModel(
     fun endStroke() {
         when (_state.value.tool) {
             SpriteTool.PENCIL -> strokeBefore?.let(::recordHistory)
-            SpriteTool.LINE, SpriteTool.CIRCLE -> commitPreview()
+            SpriteTool.LINE, SpriteTool.CIRCLE, SpriteTool.RECTANGLE -> commitPreview()
             else -> Unit
         }
         strokeBefore = null
@@ -603,6 +605,7 @@ class SpriteSheetEditorModel(
                 start,
                 hypot((end.x - start.x).toDouble(), (end.y - start.y).toDouble()).roundToInt(),
             )
+            SpriteTool.RECTANGLE -> rectanglePoints(start, end)
             else -> emptyList()
         }.filter { it.x in 0 until width && it.y in 0 until height }
         bumpRevision()
@@ -716,6 +719,23 @@ class SpriteSheetEditorModel(
             }
         }
         return points
+    }
+
+    private fun rectanglePoints(from: Pixel, to: Pixel): List<Pixel> {
+        val left = minOf(from.x, to.x)
+        val right = maxOf(from.x, to.x)
+        val top = minOf(from.y, to.y)
+        val bottom = maxOf(from.y, to.y)
+        val points = LinkedHashSet<Pixel>()
+        for (x in left..right) {
+            points.add(Pixel(x, top))
+            points.add(Pixel(x, bottom))
+        }
+        for (y in top..bottom) {
+            points.add(Pixel(left, y))
+            points.add(Pixel(right, y))
+        }
+        return points.toList()
     }
 
     private fun circlePoints(center: Pixel, radius: Int): List<Pixel> {

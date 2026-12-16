@@ -3,6 +3,7 @@ package konsole
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class TileMapTest {
@@ -81,5 +82,52 @@ class TileMapTest {
         map.fill(5)
 
         assertTrue(map.tiles().all { it == 5 })
+    }
+
+    @Test
+    fun formatRoundTripKeepsPerCellFlips() {
+        val map = TileMap(3, 1, intArrayOf(0, 1, 2))
+        map.setFlipped(0, 0, 0, flipX = true, flipY = false)
+        map.setFlipped(1, 0, 1, flipX = false, flipY = true)
+        map.setFlipped(2, 0, 2, flipX = true, flipY = true)
+
+        val text = TileMapFormat.format(map)
+        assertTrue(text.contains("version=2"))
+        assertTrue(text.contains("0x,1y,2xy"))
+
+        val parsed = TileMapFormat.parse(text)
+        assertEquals(listOf(0, 1, 2), parsed.tiles().toList())
+        assertTrue(parsed.flipXAt(0, 0))
+        assertTrue(parsed.flipYAt(1, 0))
+        assertTrue(parsed.flipXAt(2, 0))
+        assertTrue(parsed.flipYAt(2, 0))
+    }
+
+    @Test
+    fun plainMapsStayVersionOneAndRejectEmptyCellFlips() {
+        val map = TileMap(2, 1, intArrayOf(-1, 3))
+        val text = TileMapFormat.format(map)
+        assertTrue(text.contains("version=1"))
+        assertFalse(text.contains("3x"))
+
+        assertFailsWith<IllegalArgumentException> {
+            TileMapFormat.parse("version=2\nwidth=1\nheight=1\ntiles:\n-1x\n")
+        }
+    }
+
+    @Test
+    fun resizingPreservesFlipsAndClearsRemovedCells() {
+        val map = TileMap(2, 1, intArrayOf(0, 1))
+        map.setFlipped(0, 0, 0, flipX = true, flipY = false)
+        map.setFlipped(1, 0, 1, flipX = false, flipY = true)
+
+        val resized = map.resized(1, 2)
+        assertTrue(resized.flipXAt(0, 0))
+        assertEquals(-1, resized[1, 0])
+        assertEquals(-1, resized[0, 1])
+
+        val grown = map.resized(3, 1)
+        assertTrue(grown.flipYAt(1, 0))
+        assertEquals(-1, grown[2, 0])
     }
 }

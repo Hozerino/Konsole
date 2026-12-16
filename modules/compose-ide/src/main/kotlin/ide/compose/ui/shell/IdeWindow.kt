@@ -7,6 +7,7 @@ import ide.compose.ui.spritesheet.SpritesheetScreen
 import ide.compose.ui.tilemap.TileMapScreen
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -58,9 +60,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import ide.compose.application.controller.IdeController
 import ide.compose.application.model.IdeScreen
 import ide.compose.application.model.IdeUiState
+import ide.compose.application.model.ProjectBuildStatus
 import kotlinx.coroutines.launch
 import java.awt.Cursor
 
@@ -184,7 +189,7 @@ fun IdeWindow(
                                 .coerceIn(80.dp, maxOutputHeight)
                         },
                     )
-                    BuildOutput(state, visibleOutputHeight)
+                    BuildOutput(state, visibleOutputHeight, hasUnsavedSprites)
                     StatusBar(state, caretLine, caretColumn)
                 }
             }
@@ -457,12 +462,13 @@ private fun Toolbar(
         ToolbarSeparator()
         StudioButton(
             when {
-                !state.isBuilding -> "Run"
+                state.runQueued -> "Queued…"
+                !state.isBuilding || state.isProjectBuild -> "Run"
                 state.gameStatus in setOf("Starting", "Running", "Stopping") -> "Running…"
                 else -> "Building…"
             },
             onClick = onRun,
-            enabled = state.sourceLoaded && !state.isBuilding,
+            enabled = state.sourceLoaded && (!state.isBuilding || state.isProjectBuild),
             variant = StudioButtonVariant.Primary,
             compact = true,
             leading = { color -> StudioGlyph(StudioGlyphKind.Play, color, Modifier.size(10.dp)) },
@@ -475,16 +481,33 @@ private fun Toolbar(
             leading = { color -> StudioGlyph(StudioGlyphKind.Stop, color, Modifier.size(9.dp)) },
         )
         ToolbarSeparator()
-        Text(
-            "GAME ${state.gameStatus.uppercase()}",
-            color = when (state.gameStatus) {
-                "Running", "Starting" -> StudioTheme.Accent
-                "Failed" -> StudioTheme.Error
-                else -> StudioTheme.TextMuted
+        val currentBuildStatus = effectiveBuildStatus(state, hasUnsavedSprites)
+        ToolbarStatusLight(
+            label = "BUILD",
+            description = when (currentBuildStatus) {
+                ProjectBuildStatus.PENDING_CHANGES -> "Build: pending changes"
+                ProjectBuildStatus.COMPILING -> "Build: compiling"
+                ProjectBuildStatus.COMPILED -> "Build: compiled"
+                ProjectBuildStatus.FAILED -> "Build: failed"
             },
-            fontFamily = FontFamily.Monospace,
-            fontSize = 9.sp,
-            letterSpacing = 0.4.sp,
+            color = when (currentBuildStatus) {
+                ProjectBuildStatus.PENDING_CHANGES -> StudioTheme.Warning
+                ProjectBuildStatus.COMPILING -> StudioTheme.StatusBuilding
+                ProjectBuildStatus.COMPILED -> StudioTheme.StatusRunning
+                ProjectBuildStatus.FAILED -> StudioTheme.StatusCrashed
+            },
+        )
+        Spacer(Modifier.width(4.dp))
+        ToolbarStatusLight(
+            label = "RUNNER",
+            description = "Game ${state.gameStatus.lowercase()}",
+            color = when (state.gameStatus) {
+                "Running" -> StudioTheme.StatusRunning
+                "Starting" -> StudioTheme.StatusBuilding
+                "Stopping" -> StudioTheme.Warning
+                "Failed" -> StudioTheme.StatusCrashed
+                else -> StudioTheme.TextFaint
+            },
         )
         ToolbarSeparator()
         StudioButton(
@@ -493,6 +516,51 @@ private fun Toolbar(
             compact = true,
             leading = { color -> StudioGlyph(StudioGlyphKind.Folder, color, Modifier.size(11.dp)) },
         )
+    }
+}
+
+@Composable
+private fun ToolbarStatusLight(label: String, description: String, color: Color) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Column(
+        Modifier.hoverable(interaction),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+    ) {
+        Text(
+            label,
+            color = StudioTheme.TextFaint,
+            fontSize = 7.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.6.sp,
+            maxLines = 1,
+        )
+        Box(
+            Modifier.size(10.dp)
+                .background(color, CircleShape)
+                .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape),
+        )
+    }
+    if (hovered) {
+        Popup(
+            alignment = Alignment.TopCenter,
+            offset = with(LocalDensity.current) { IntOffset(0, 27.dp.roundToPx()) },
+            onDismissRequest = {},
+            properties = PopupProperties(focusable = false),
+        ) {
+            Text(
+                description,
+                Modifier.hoverable(interaction)
+                    .background(StudioTheme.PanelRaised)
+                    .border(1.dp, StudioTheme.BorderStrong)
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                color = StudioTheme.Text,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -587,7 +655,11 @@ private fun ResizeGutter(onDrag: (Float) -> Unit) {
 }
 
 @Composable
-private fun BuildOutput(state: IdeUiState, height: androidx.compose.ui.unit.Dp) {
+private fun BuildOutput(
+    state: IdeUiState,
+    height: androidx.compose.ui.unit.Dp,
+    hasUnsavedSprites: Boolean,
+) {
     val outputScroll = rememberScrollState()
     LaunchedEffect(state.output, outputScroll.maxValue) {
         if (outputScroll.maxValue > 0) {
@@ -616,8 +688,8 @@ private fun BuildOutput(state: IdeUiState, height: androidx.compose.ui.unit.Dp) 
                 letterSpacing = 1.sp,
             )
             Text(
-                "Build status: ${buildStatus(state)}",
-                color = if (state.isBuilding) StudioTheme.Accent else StudioTheme.TextMuted,
+                "Build status: ${buildStatusLabel(effectiveBuildStatus(state, hasUnsavedSprites))}",
+                color = buildStatusColor(effectiveBuildStatus(state, hasUnsavedSprites)),
                 fontFamily = FontFamily.Monospace,
                 fontSize = 9.sp,
                 letterSpacing = 0.5.sp,
@@ -642,16 +714,24 @@ private fun BuildOutput(state: IdeUiState, height: androidx.compose.ui.unit.Dp) 
     }
 }
 
-private fun buildStatus(state: IdeUiState): String = when {
-    state.isBuilding -> "building"
-    state.status.contains("failed", ignoreCase = true) ||
-        state.status.startsWith("Could not build", ignoreCase = true) ||
-        state.status.startsWith("Build was interrupted", ignoreCase = true) -> "failed"
-    state.status.startsWith("Game closed", ignoreCase = true) ||
-        state.status.startsWith("Game stopped", ignoreCase = true) ||
-        state.status.startsWith("Release generated", ignoreCase = true) ||
-        state.status.startsWith("Exported", ignoreCase = true) -> "complete"
-    else -> "idle"
+private fun effectiveBuildStatus(state: IdeUiState, hasUnsavedSprites: Boolean): ProjectBuildStatus = when {
+    state.buildStatus == ProjectBuildStatus.COMPILING -> ProjectBuildStatus.COMPILING
+    state.sourceDirty || hasUnsavedSprites -> ProjectBuildStatus.PENDING_CHANGES
+    else -> state.buildStatus
+}
+
+private fun buildStatusLabel(status: ProjectBuildStatus): String = when (status) {
+    ProjectBuildStatus.PENDING_CHANGES -> "pending changes"
+    ProjectBuildStatus.COMPILING -> "compiling"
+    ProjectBuildStatus.COMPILED -> "compiled"
+    ProjectBuildStatus.FAILED -> "failed"
+}
+
+private fun buildStatusColor(status: ProjectBuildStatus): Color = when (status) {
+    ProjectBuildStatus.PENDING_CHANGES -> StudioTheme.Warning
+    ProjectBuildStatus.COMPILING -> StudioTheme.Info
+    ProjectBuildStatus.COMPILED -> StudioTheme.Success
+    ProjectBuildStatus.FAILED -> StudioTheme.Error
 }
 
 @Composable

@@ -16,13 +16,29 @@ import kotlinx.coroutines.flow.asStateFlow
 enum class TileMapTool(val label: String) {
     PENCIL("Pencil"),
     FILL("Fill"),
+    SELECT("Select"),
     LINE("Line"),
     CIRCLE("Circle"),
-    SELECT("Select"),
+    RECTANGLE("Rectangle"),
 }
 
 data class TileMapRect(val left: Int, val top: Int, val width: Int, val height: Int)
 data class TileMapCell(val x: Int, val y: Int)
+data class TileMapPreviewCell(
+    val x: Int,
+    val y: Int,
+    val tile: Int,
+    val flipX: Boolean = false,
+    val flipY: Boolean = false,
+)
+data class TileMapPastePreview(
+    val x: Int,
+    val y: Int,
+    val width: Int,
+    val height: Int,
+    val tiles: IntArray,
+    val flips: ByteArray,
+)
 
 data class TileMapEditorState(
     val width: Int,
@@ -34,6 +50,8 @@ data class TileMapEditorState(
     val selectedTiles: List<Int> = listOf(0),
     val selectedTileWidth: Int = 1,
     val selectedTileHeight: Int = 1,
+    val brushFlipX: Boolean = false,
+    val brushFlipY: Boolean = false,
     val zoom: Int = 1,
     val offsetX: Float = 0f,
     val offsetY: Float = 0f,
@@ -104,13 +122,26 @@ class TileMapEditorModel(
     )
     val state: StateFlow<TileMapEditorState> = _state.asStateFlow()
 
-    private val undoHistory = ArrayDeque<IntArray>()
-    private val redoHistory = ArrayDeque<IntArray>()
-    private var strokeBefore: IntArray? = null
+    private val undoHistory = ArrayDeque<MapSnapshot>()
+    private val redoHistory = ArrayDeque<MapSnapshot>()
+    private var strokeBefore: MapSnapshot? = null
     private var dragStart: Cell? = null
     private var lastCell: Cell? = null
+    private var clipboard: MapClipboard? = null
+    private var pasteMode = false
+    private var pasteOrigin: Cell? = null
 
     private data class Cell(val x: Int, val y: Int)
+    private data class MapClipboard(
+        val width: Int,
+        val height: Int,
+        val tiles: IntArray,
+        val flips: ByteArray,
+    )
+    private data class MapSnapshot(val tiles: IntArray, val flips: ByteArray) {
+        fun contentEquals(other: MapSnapshot): Boolean =
+            tiles.contentEquals(other.tiles) && flips.contentEquals(other.flips)
+    }
 
     @Synchronized
     fun selectTool(tool: TileMapTool) {
@@ -159,6 +190,36 @@ class TileMapEditorModel(
     @Synchronized
     fun showStatus(message: String) {
         update { copy(status = message) }
+    }
+
+    /** Toggles horizontal mirroring of the brush used for the next paint. */
+    @Synchronized
+    fun toggleBrushFlipX() {
+        val next = !_state.value.brushFlipX
+        update {
+            copy(
+                brushFlipX = next,
+                status = if (next) "Brush mirrored horizontally" else "Horizontal brush mirror off",
+            )
+        }
+    }
+
+    /** Toggles vertical mirroring of the brush used for the next paint. */
+    @Synchronized
+    fun toggleBrushFlipY() {
+        val next = !_state.value.brushFlipY
+        update {
+            copy(
+                brushFlipY = next,
+                status = if (next) "Brush mirrored vertically" else "Vertical brush mirror off",
+            )
+        }
+    }
+
+    /** Clears both brush mirror toggles. */
+    @Synchronized
+    fun clearBrushFlips() {
+        update { copy(brushFlipX = false, brushFlipY = false, status = "") }
     }
 
     /** Shows or hides the movable frame that marks one game-screen of cells. */
@@ -309,6 +370,12 @@ class TileMapEditorModel(
     fun tileAt(x: Int, y: Int): Int = map[x, y]
 
     @Synchronized
+    fun flipXAt(x: Int, y: Int): Boolean = map.flipXAt(x, y)
+
+    @Synchronized
+    fun flipYAt(x: Int, y: Int): Boolean = map.flipYAt(x, y)
+
+    @Synchronized
     fun fit(viewWidth: Float, viewHeight: Float) {
         if (viewWidth <= 0f || viewHeight <= 0f) return
         val current = _state.value
@@ -363,20 +430,30 @@ class TileMapEditorModel(
     fun hoverAt(x: Float?, y: Float?, viewWidth: Float, viewHeight: Float) {
         val cell = if (x == null || y == null) null else cellAt(x, y, viewWidth, viewHeight)
         update { copy(hoverX = cell?.x, hoverY = cell?.y) }
+        if (pasteMode) pasteOrigin = cell
     }
 
     @Synchronized
     fun beginStroke(x: Float, y: Float, viewWidth: Float, viewHeight: Float): Boolean {
         val cell = cellAt(x, y, viewWidth, viewHeight) ?: return false
+        if (pasteMode) {
+            pasteOrigin = cell
+            pasteSelection()
+            pasteMode = false
+            strokeBefore = null
+            dragStart = null
+            lastCell = null
+            return true
+        }
         dragStart = cell
         lastCell = cell
         when (_state.value.tool) {
             TileMapTool.PENCIL -> {
-                strokeBefore = map.tiles()
+                strokeBefore = snapshot()
                 if (paintBrush(cell)) bumpChange()
             }
             TileMapTool.FILL -> floodFill(cell)
-            TileMapTool.LINE, TileMapTool.CIRCLE -> updatePreview(cell)
+            TileMapTool.LINE, TileMapTool.CIRCLE, TileMapTool.RECTANGLE -> updatePreview(cell)
             TileMapTool.SELECT -> updateSelection(cell)
         }
         return true
@@ -395,7 +472,7 @@ class TileMapEditorModel(
                 if (previous != null && paintBrushLine(previous, cell)) bumpChange()
                 lastCell = cell
             }
-            TileMapTool.LINE, TileMapTool.CIRCLE -> updatePreview(cell)
+            TileMapTool.LINE, TileMapTool.CIRCLE, TileMapTool.RECTANGLE -> updatePreview(cell)
             TileMapTool.SELECT -> updateSelection(cell)
             TileMapTool.FILL -> Unit
         }
@@ -406,8 +483,8 @@ class TileMapEditorModel(
     fun endStroke() {
         when (_state.value.tool) {
             TileMapTool.PENCIL -> strokeBefore?.let(::recordHistory)
-            TileMapTool.LINE, TileMapTool.CIRCLE -> {
-                val before = map.tiles()
+            TileMapTool.LINE, TileMapTool.CIRCLE, TileMapTool.RECTANGLE -> {
+                val before = snapshot()
                 val start = dragStart
                 if (start != null) {
                     _state.value.preview.forEach { cell -> paintBrush(Cell(cell.x, cell.y)) }
@@ -423,15 +500,117 @@ class TileMapEditorModel(
     }
 
     @Synchronized
+    fun copySelection() {
+        val selection = _state.value.selection ?: return
+        val count = selection.width * selection.height
+        val tiles = IntArray(count)
+        val flips = ByteArray(count)
+        for (y in 0 until selection.height) {
+            for (x in 0 until selection.width) {
+                val cellX = selection.left + x
+                val cellY = selection.top + y
+                val index = y * selection.width + x
+                tiles[index] = map[cellX, cellY]
+                flips[index] = map.flipBits(cellX, cellY).toByte()
+            }
+        }
+        clipboard = MapClipboard(selection.width, selection.height, tiles, flips)
+        update { copy(status = "Selection copied") }
+    }
+
+    @Synchronized
+    fun cutSelection() {
+        if (_state.value.selection == null) return
+        copySelection()
+        deleteSelection()
+    }
+
+    @Synchronized
     fun deleteSelection() {
         val selection = _state.value.selection ?: return
-        val before = map.tiles()
+        val before = snapshot()
         for (y in selection.top until selection.top + selection.height) {
             for (x in selection.left until selection.left + selection.width) {
                 paint(Cell(x, y), TileMap.EMPTY)
             }
         }
         if (recordHistory(before)) bumpChange()
+        update { copy(selection = null) }
+    }
+
+    @Synchronized
+    fun startPaste() {
+        if (clipboard == null) return
+        pasteMode = true
+        pasteOrigin = currentCell()
+        update { copy(status = "Click the map to place the selection; Esc to cancel") }
+    }
+
+    @Synchronized
+    fun cancelPaste() {
+        pasteMode = false
+        update { copy(status = "Paste cancelled") }
+    }
+
+    /** True while the editor is waiting for a click to place the clipboard. */
+    @Synchronized
+    fun isPasting(): Boolean = pasteMode
+
+    /** The clipped clipboard block that will be placed at the current hover cell. */
+    @Synchronized
+    fun pastePreview(): TileMapPastePreview? {
+        if (!pasteMode) return null
+        val copied = clipboard ?: return null
+        val origin = pasteOrigin ?: currentCell() ?: return null
+        return TileMapPastePreview(
+            origin.x,
+            origin.y,
+            copied.width,
+            copied.height,
+            copied.tiles.copyOf(),
+            copied.flips.copyOf(),
+        )
+    }
+
+    /**
+     * The brush block that a pencil click would place at the current hover
+     * cell, already mirrored by the brush flip toggles and clipped to the map.
+     */
+    @Synchronized
+    fun brushPreview(): List<TileMapPreviewCell> {
+        if (pasteMode) return emptyList()
+        val current = _state.value
+        if (current.tool != TileMapTool.PENCIL && current.tool != TileMapTool.FILL) {
+            return emptyList()
+        }
+        val originX = current.hoverX ?: return emptyList()
+        val originY = current.hoverY ?: return emptyList()
+        val width = current.selectedTileWidth
+        val height = current.selectedTileHeight
+        if (width <= 0 || height <= 0 || current.selectedTiles.size < width * height) {
+            return emptyList()
+        }
+        val flipX = current.brushFlipX
+        val flipY = current.brushFlipY
+        val cells = ArrayList<TileMapPreviewCell>(width * height)
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val sourceX = if (flipX) width - 1 - x else x
+                val sourceY = if (flipY) height - 1 - y else y
+                val tile = current.selectedTiles[sourceY * width + sourceX]
+                val targetX = originX + x
+                val targetY = originY + y
+                if (targetX !in 0 until map.width || targetY !in 0 until map.height) continue
+                cells += TileMapPreviewCell(
+                    targetX,
+                    targetY,
+                    tile,
+                    flipX && tile != TileMap.EMPTY,
+                    flipY && tile != TileMap.EMPTY,
+                )
+            }
+        }
+        return cells
     }
 
     @Synchronized
@@ -443,14 +622,14 @@ class TileMapEditorModel(
     @Synchronized
     fun undo() {
         if (undoHistory.isEmpty()) return
-        redoHistory.addLast(map.tiles())
+        redoHistory.addLast(snapshot())
         restore(undoHistory.removeLast())
     }
 
     @Synchronized
     fun redo() {
         if (redoHistory.isEmpty()) return
-        undoHistory.addLast(map.tiles())
+        undoHistory.addLast(snapshot())
         while (undoHistory.size > MAX_HISTORY) undoHistory.removeFirst()
         restore(redoHistory.removeLast())
     }
@@ -461,18 +640,7 @@ class TileMapEditorModel(
             "Map dimensions must be between 1 and $MAX_MAP_SIZE tiles."
         }
         if (width == map.width && height == map.height) return true
-        val resized = TileMap(
-            width,
-            height,
-            IntArray(width * height) { TileMap.EMPTY },
-            map.tileWidth,
-            map.tileHeight,
-        )
-        for (y in 0 until min(map.height, height)) {
-            for (x in 0 until min(map.width, width)) {
-                resized[x, y] = map[x, y]
-            }
-        }
+        val resized = map.resized(width, height)
         map = resized
         undoHistory.clear()
         redoHistory.clear()
@@ -548,6 +716,7 @@ class TileMapEditorModel(
                 loaded.tiles(),
                 tileWidth,
                 tileHeight,
+                loaded.flips(),
             )
             writeMap(mapPath, configured)
             return configured
@@ -565,9 +734,21 @@ class TileMapEditorModel(
         return created
     }
 
-    private fun paint(cell: Cell, tile: Int): Boolean {
-        if (map[cell.x, cell.y] == tile) return false
-        map[cell.x, cell.y] = tile
+    private fun paint(
+        cell: Cell,
+        tile: Int,
+        flipX: Boolean = false,
+        flipY: Boolean = false,
+    ): Boolean {
+        val resolvedFlipX = flipX && tile != TileMap.EMPTY
+        val resolvedFlipY = flipY && tile != TileMap.EMPTY
+        if (map[cell.x, cell.y] == tile &&
+            map.flipXAt(cell.x, cell.y) == resolvedFlipX &&
+            map.flipYAt(cell.x, cell.y) == resolvedFlipY
+        ) {
+            return false
+        }
+        map.setFlipped(cell.x, cell.y, tile, resolvedFlipX, resolvedFlipY)
         return true
     }
 
@@ -582,17 +763,21 @@ class TileMapEditorModel(
     private fun paintBrush(origin: Cell): Boolean {
         var changed = false
         val selected = _state.value
-        for (y in 0 until selected.selectedTileHeight) {
-            for (x in 0 until selected.selectedTileWidth) {
+        val width = selected.selectedTileWidth
+        val height = selected.selectedTileHeight
+        if (width <= 0 || height <= 0 || selected.selectedTiles.size < width * height) {
+            return false
+        }
+        val flipX = selected.brushFlipX
+        val flipY = selected.brushFlipY
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val sourceX = if (flipX) width - 1 - x else x
+                val sourceY = if (flipY) height - 1 - y else y
                 val target = Cell(origin.x + x, origin.y + y)
                 if (target.x !in 0 until map.width || target.y !in 0 until map.height) continue
-                if (paint(
-                        target,
-                        selected.selectedTiles[y * selected.selectedTileWidth + x],
-                    )
-                ) {
-                    changed = true
-                }
+                val tile = selected.selectedTiles[sourceY * width + sourceX]
+                if (paint(target, tile, flipX, flipY)) changed = true
             }
         }
         return changed
@@ -600,7 +785,7 @@ class TileMapEditorModel(
 
     private fun floodFill(start: Cell) {
         val target = map[start.x, start.y]
-        val before = map.tiles()
+        val before = snapshot()
         val fillCells = ArrayList<Cell>()
         val visited = BooleanArray(map.width * map.height)
         val queue = ArrayDeque<Cell>()
@@ -628,6 +813,7 @@ class TileMapEditorModel(
                 start,
                 abs(start.x - end.x).coerceAtLeast(abs(start.y - end.y)),
             )
+            TileMapTool.RECTANGLE -> rectanglePoints(start, end)
             else -> emptyList()
         }
         val visible = points
@@ -653,21 +839,53 @@ class TileMapEditorModel(
         }
     }
 
-    private fun recordHistory(before: IntArray): Boolean {
-        if (before.contentEquals(map.tiles())) return false
+    private fun pasteSelection() {
+        val copied = clipboard ?: return
+        val origin = pasteOrigin ?: return
+        val before = snapshot()
+        for (y in 0 until copied.height) {
+            for (x in 0 until copied.width) {
+                val targetX = origin.x + x
+                val targetY = origin.y + y
+                if (targetX !in 0 until map.width || targetY !in 0 until map.height) continue
+                val index = y * copied.width + x
+                val flips = copied.flips[index].toInt()
+                paint(
+                    Cell(targetX, targetY),
+                    copied.tiles[index],
+                    flips and TileMap.FLIP_X != 0,
+                    flips and TileMap.FLIP_Y != 0,
+                )
+            }
+        }
+        if (recordHistory(before)) bumpChange()
+        update { copy(selection = null, status = "Pasted selection") }
+    }
+
+    private fun snapshot(): MapSnapshot = MapSnapshot(map.tiles(), map.flips())
+
+    private fun currentCell(): Cell? {
+        val x = _state.value.hoverX ?: return null
+        val y = _state.value.hoverY ?: return null
+        return Cell(x, y)
+    }
+
+    private fun recordHistory(before: MapSnapshot): Boolean {
+        if (before.contentEquals(snapshot())) return false
         undoHistory.addLast(before)
         while (undoHistory.size > MAX_HISTORY) undoHistory.removeFirst()
         redoHistory.clear()
         return true
     }
 
-    private fun restore(snapshot: IntArray) {
+    private fun restore(snapshot: MapSnapshot) {
         map = TileMap(
             map.width,
             map.height,
-            snapshot,
+            snapshot.tiles,
             map.tileWidth,
             map.tileHeight,
+            snapshot.flips,
         )
         _state.value = _state.value.copy(
             isDirty = true,
@@ -725,6 +943,23 @@ class TileMapEditorModel(
             }
         }
         return points
+    }
+
+    private fun rectanglePoints(from: Cell, to: Cell): List<Cell> {
+        val left = min(from.x, to.x)
+        val right = max(from.x, to.x)
+        val top = min(from.y, to.y)
+        val bottom = max(from.y, to.y)
+        val points = linkedSetOf<Cell>()
+        for (x in left..right) {
+            points += Cell(x, top)
+            points += Cell(x, bottom)
+        }
+        for (y in top..bottom) {
+            points += Cell(left, y)
+            points += Cell(right, y)
+        }
+        return points.toList()
     }
 
     private fun circlePoints(center: Cell, radius: Int): List<Cell> {

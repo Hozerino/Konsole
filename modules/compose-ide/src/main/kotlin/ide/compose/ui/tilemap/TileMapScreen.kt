@@ -49,8 +49,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -82,6 +85,7 @@ import ide.compose.application.model.SpriteSheetEditorModel
 import ide.compose.application.model.SpriteTool
 import ide.compose.application.model.TileMapEditorModel
 import ide.compose.application.model.TileMapEditorState
+import ide.compose.application.model.TileMapPreviewCell
 import ide.compose.application.model.TileMapTool
 import ide.compose.ui.spritesheet.SpriteToolIcon
 import konsole.TileMap
@@ -144,39 +148,55 @@ private fun MapTools(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TileMapTool.entries.forEach { tool ->
-            val spriteTool = when (tool) {
-                TileMapTool.PENCIL -> SpriteTool.PENCIL
-                TileMapTool.FILL -> SpriteTool.FILL
-                TileMapTool.LINE -> SpriteTool.LINE
-                TileMapTool.CIRCLE -> SpriteTool.CIRCLE
-                TileMapTool.SELECT -> SpriteTool.SELECT
-            }
-            val interaction = remember(tool) { MutableInteractionSource() }
-            val hovered by interaction.collectIsHoveredAsState()
-            Box(Modifier.hoverable(interaction)) {
-                StudioIconButton(
-                    onClick = { editor.selectTool(tool) },
-                    selected = state.tool == tool,
-                    size = 30.dp,
-                ) { color -> SpriteToolIcon(spriteTool, color) }
-                if (hovered) {
-                    Popup(
-                        alignment = Alignment.TopCenter,
-                        offset = with(LocalDensity.current) { IntOffset(0, 32.dp.roundToPx()) },
-                        properties = PopupProperties(focusable = false),
-                    ) {
-                        Box(
-                            Modifier.background(StudioTheme.PanelRaised)
-                                .border(1.dp, StudioTheme.BorderStrong)
-                                .padding(horizontal = 8.dp, vertical = 5.dp),
+        val toolGroups = listOf(
+            listOf(TileMapTool.PENCIL, TileMapTool.FILL, TileMapTool.SELECT),
+            listOf(TileMapTool.LINE, TileMapTool.CIRCLE, TileMapTool.RECTANGLE),
+        )
+        toolGroups.forEachIndexed { groupIndex, tools ->
+            if (groupIndex > 0) EditorToolbarDivider()
+            tools.forEach { tool ->
+                val spriteTool = when (tool) {
+                    TileMapTool.PENCIL -> SpriteTool.PENCIL
+                    TileMapTool.FILL -> SpriteTool.FILL
+                    TileMapTool.SELECT -> SpriteTool.SELECT
+                    TileMapTool.LINE -> SpriteTool.LINE
+                    TileMapTool.CIRCLE -> SpriteTool.CIRCLE
+                    TileMapTool.RECTANGLE -> SpriteTool.RECTANGLE
+                }
+                val interaction = remember(tool) { MutableInteractionSource() }
+                val hovered by interaction.collectIsHoveredAsState()
+                Box(Modifier.hoverable(interaction)) {
+                    StudioIconButton(
+                        onClick = { editor.selectTool(tool) },
+                        selected = state.tool == tool,
+                        size = 30.dp,
+                    ) { color -> SpriteToolIcon(spriteTool, color) }
+                    if (hovered) {
+                        Popup(
+                            alignment = Alignment.TopCenter,
+                            offset = with(LocalDensity.current) { IntOffset(0, 32.dp.roundToPx()) },
+                            properties = PopupProperties(focusable = false),
                         ) {
-                            Text(tool.label, color = StudioTheme.TextBright, fontSize = 10.sp)
+                            Box(
+                                Modifier.background(StudioTheme.PanelRaised)
+                                    .border(1.dp, StudioTheme.BorderStrong)
+                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                            ) {
+                                Text(tool.label, color = StudioTheme.TextBright, fontSize = 10.sp)
+                            }
                         }
                     }
                 }
             }
         }
+        EditorToolbarDivider()
+        BrushFlipControls(
+            flipX = state.brushFlipX,
+            flipY = state.brushFlipY,
+            onToggleFlipX = editor::toggleBrushFlipX,
+            onToggleFlipY = editor::toggleBrushFlipY,
+        )
+        EditorToolbarDivider()
         val screenInteraction = remember { MutableInteractionSource() }
         val screenHovered by screenInteraction.collectIsHoveredAsState()
         Box(Modifier.hoverable(screenInteraction)) {
@@ -244,11 +264,16 @@ private fun MapTools(
             maxLines = 1,
         )
         Box(Modifier.weight(1f))
+        val flipLabel = buildString {
+            if (state.brushFlipX) append(" · FLIP X")
+            if (state.brushFlipY) append(" · FLIP Y")
+        }
         Text(
             if (state.selectedTile == TileMap.EMPTY) {
-                "EMPTY CELL"
+                "EMPTY CELL$flipLabel"
             } else {
-                "TILE ${state.selectedTile} · BRUSH ${state.selectedTileWidth}×${state.selectedTileHeight}"
+                "TILE ${state.selectedTile} · BRUSH " +
+                    "${state.selectedTileWidth}×${state.selectedTileHeight}$flipLabel"
             },
             color = StudioTheme.Accent,
             fontFamily = FontFamily.Monospace,
@@ -315,6 +340,9 @@ private fun MapCanvas(
                     when (event.key) {
                         Key.Z -> { editor.undo(); true }
                         Key.Y -> { editor.redo(); true }
+                        Key.C -> { editor.copySelection(); true }
+                        Key.X -> { editor.cutSelection(); true }
+                        Key.V -> { editor.startPaste(); true }
                         else -> false
                     }
                 } else if (
@@ -346,6 +374,9 @@ private fun MapCanvas(
                             state.overlayY + step,
                         )
                     }
+                    true
+                } else if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                    editor.cancelPaste()
                     true
                 } else if (event.type == KeyEventType.KeyDown &&
                     (event.key == Key.Delete || event.key == Key.Backspace)
@@ -394,6 +425,7 @@ private fun MapCanvas(
                     ) <= grabBand
                     val movingFrame = pressState.screenOverlayVisible &&
                         !panning &&
+                        !editor.isPasting() &&
                         (nearFrameBorder ||
                             (downEvent.keyboardModifiers.isAltPressed && insideFrame))
                     val frameStartX = pressState.overlayX
@@ -502,13 +534,15 @@ private fun MapCanvas(
                     continue
                 }
                 if (bitmap != null && columns > 0 && tile in 0 until sheetTiles) {
-                    drawImage(
-                        image = bitmap,
-                        srcOffset = IntOffset((tile % columns) * 8, (tile / columns) * 8),
-                        srcSize = IntSize(8, 8),
-                        dstOffset = IntOffset(dstLeft, dstTop),
-                        dstSize = IntSize(cellPx, cellPx),
-                        filterQuality = FilterQuality.None,
+                    drawTileBitmap(
+                        bitmap = bitmap,
+                        columns = columns,
+                        tile = tile,
+                        dstLeft = dstLeft,
+                        dstTop = dstTop,
+                        cellPx = cellPx,
+                        flipX = editor.flipXAt(x, y),
+                        flipY = editor.flipYAt(x, y),
                     )
                 } else {
                     drawRect(
@@ -548,6 +582,34 @@ private fun MapCanvas(
             }
         }
 
+        val pastePreview = editor.pastePreview()
+        if (pastePreview != null) {
+            val ghostCells = pastePreview.tiles.indices.mapNotNull { index ->
+                val x = pastePreview.x + index % pastePreview.width
+                val y = pastePreview.y + index / pastePreview.width
+                if (x !in 0 until state.width || y !in 0 until state.height) return@mapNotNull null
+                val flips = pastePreview.flips[index].toInt()
+                TileMapPreviewCell(
+                    x = x,
+                    y = y,
+                    tile = pastePreview.tiles[index],
+                    flipX = flips and TileMap.FLIP_X != 0,
+                    flipY = flips and TileMap.FLIP_Y != 0,
+                )
+            }
+            drawBrushGhost(bitmap, columns, sheetTiles, ghostCells, left, top, zoom)
+        } else {
+            drawBrushGhost(
+                bitmap,
+                columns,
+                sheetTiles,
+                editor.brushPreview(),
+                left,
+                top,
+                zoom,
+            )
+        }
+
         state.preview.forEach { cell ->
             drawRect(
                 StudioTheme.Accent.copy(alpha = 0.32f),
@@ -566,7 +628,7 @@ private fun MapCanvas(
                 StudioTheme.Accent,
                 Offset(left + selection.left * zoom, top + selection.top * zoom),
                 Size(selection.width * zoom, selection.height * zoom),
-                style = Stroke(width = max(1f, 1.5.dp.toPx())),
+                style = dottedStroke(max(1f, 1.5.dp.toPx())),
             )
         }
 
@@ -685,7 +747,10 @@ private fun TileMapSidePanel(
                         "Middle / Space" to "Pan",
                         "Wheel" to "Zoom",
                         "Ctrl+Z / Y" to "Undo / redo",
+                        "Ctrl+C / X / V" to "Copy / cut / paste selection",
+                        "Esc" to "Cancel paste",
                         "Delete" to "Clear selection",
+                        "Flip X / Y" to "Mirror the brush before painting",
                         "Screen button" to "Show/hide screen frame",
                         "Drag frame edge" to "Move frame (Alt+drag inside)",
                         "Arrow keys" to "Nudge frame (Shift: 4 cells)",
@@ -857,6 +922,8 @@ private fun SelectedTileSummary(
     ) {
         SelectedTilePreview(
             tile = tile,
+            flipX = state.brushFlipX,
+            flipY = state.brushFlipY,
             spriteEditor = spriteEditor,
             spriteState = spriteState,
             side = 32.dp,
@@ -894,6 +961,8 @@ private fun SelectedTileSummary(
 @Composable
 private fun SelectedTilePreview(
     tile: Int,
+    flipX: Boolean,
+    flipY: Boolean,
     spriteEditor: SpriteSheetEditorModel?,
     spriteState: SpriteEditorState?,
     side: Dp,
@@ -910,14 +979,18 @@ private fun SelectedTilePreview(
     ) {
         val columns = spriteEditor?.tileColumns ?: 0
         val tileCount = spriteEditor?.let { it.tileColumns * it.tileRows } ?: 0
-        if (bitmap != null && columns > 0 && tile in 0 until tileCount) {
-            drawImage(
-                image = bitmap,
-                srcOffset = IntOffset((tile % columns) * 8, (tile / columns) * 8),
-                srcSize = IntSize(8, 8),
-                dstOffset = IntOffset.Zero,
-                dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
-                filterQuality = FilterQuality.None,
+        if (bitmap != null && columns > 0 && tile in 0 until tileCount &&
+            tile != TileMap.EMPTY
+        ) {
+            drawTileBitmap(
+                bitmap = bitmap,
+                columns = columns,
+                tile = tile,
+                dstLeft = 0,
+                dstTop = 0,
+                cellPx = size.width.roundToInt(),
+                flipX = flipX,
+                flipY = flipY,
             )
         } else {
             drawLine(
@@ -1093,4 +1166,113 @@ private fun TilePicker(
             )
         }
     }
+}
+
+/**
+ * Draws one 8x8 spritesheet tile into [dstLeft], [dstTop]. Mirroring reuses the
+ * same source tile and flips the destination about its own center, matching
+ * the game runtime's `drawTile` flip behavior.
+ */
+private fun DrawScope.drawTileBitmap(
+    bitmap: ImageBitmap,
+    columns: Int,
+    tile: Int,
+    dstLeft: Int,
+    dstTop: Int,
+    cellPx: Int,
+    flipX: Boolean,
+    flipY: Boolean,
+    alpha: Float = 1f,
+) {
+    val pivot = Offset(dstLeft + cellPx / 2f, dstTop + cellPx / 2f)
+    withTransform({
+        if (flipX || flipY) {
+            scale(
+                scaleX = if (flipX) -1f else 1f,
+                scaleY = if (flipY) -1f else 1f,
+                pivot = pivot,
+            )
+        }
+    }) {
+        drawImage(
+            image = bitmap,
+            srcOffset = IntOffset((tile % columns) * 8, (tile / columns) * 8),
+            srcSize = IntSize(8, 8),
+            dstOffset = IntOffset(dstLeft, dstTop),
+            dstSize = IntSize(cellPx, cellPx),
+            alpha = alpha,
+            filterQuality = FilterQuality.None,
+        )
+    }
+}
+
+/** Translucent preview of the cells a pencil click or a paste would write. */
+private fun DrawScope.drawBrushGhost(
+    bitmap: ImageBitmap?,
+    columns: Int,
+    sheetTiles: Int,
+    cells: List<TileMapPreviewCell>,
+    left: Float,
+    top: Float,
+    zoom: Float,
+) {
+    if (cells.isEmpty()) return
+    cells.forEach { cell ->
+        val dstLeft = (left + cell.x * zoom).roundToInt()
+        val dstTop = (top + cell.y * zoom).roundToInt()
+        val cellPx = zoom.roundToInt().coerceAtLeast(1)
+        if (cell.tile != TileMap.EMPTY &&
+            bitmap != null &&
+            columns > 0 &&
+            cell.tile in 0 until sheetTiles
+        ) {
+            drawTileBitmap(
+                bitmap = bitmap,
+                columns = columns,
+                tile = cell.tile,
+                dstLeft = dstLeft,
+                dstTop = dstTop,
+                cellPx = cellPx,
+                flipX = cell.flipX,
+                flipY = cell.flipY,
+                alpha = 0.62f,
+            )
+        } else {
+            drawEmptyGhost(dstLeft, dstTop, cellPx)
+        }
+    }
+    val minX = cells.minOf { it.x }
+    val minY = cells.minOf { it.y }
+    val maxX = cells.maxOf { it.x }
+    val maxY = cells.maxOf { it.y }
+    drawRect(
+        StudioTheme.Accent.copy(alpha = 0.9f),
+        Offset(left + minX * zoom, top + minY * zoom),
+        Size((maxX - minX + 1) * zoom, (maxY - minY + 1) * zoom),
+        style = Stroke(width = max(1f, 1.5f * zoom / 8f)),
+    )
+}
+
+private fun DrawScope.drawEmptyGhost(dstLeft: Int, dstTop: Int, cellPx: Int) {
+    val side = cellPx.toFloat()
+    drawRect(
+        StudioTheme.Warning.copy(alpha = 0.14f),
+        Offset(dstLeft.toFloat(), dstTop.toFloat()),
+        Size(side, side),
+    )
+    val inset = side * 0.22f
+    val line = StudioTheme.Warning.copy(alpha = 0.55f)
+    val stroke = max(1f, side / 10f)
+    drawLine(
+        line,
+        Offset(dstLeft + inset, dstTop + inset),
+        Offset(dstLeft + side - inset, dstTop + side - inset),
+        strokeWidth = stroke,
+    )
+    drawLine(
+        line,
+        Offset(dstLeft + side - inset, dstTop + inset),
+        Offset(dstLeft + inset, dstTop + side - inset),
+        strokeWidth = stroke,
+    )
 }

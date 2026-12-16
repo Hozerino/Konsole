@@ -17,6 +17,9 @@ class CodePreviewTest {
         mapHeight: Int = 8,
         mapTileWidth: Int = 8,
         mapTileHeight: Int = 8,
+        screenWidth: Int = 64,
+        screenHeight: Int = 64,
+        flipBitsAt: (Int, Int) -> Int = { _, _ -> 0 },
         tileAt: (Int, Int) -> Int = { x, y -> if (x == 0 && y == 0) 0 else TileMap.EMPTY },
     ): CodePreview? = analyzeCodePreview(
         source = source,
@@ -27,7 +30,10 @@ class CodePreviewTest {
         mapHeight = mapHeight,
         mapTileWidth = mapTileWidth,
         mapTileHeight = mapTileHeight,
+        screenWidth = screenWidth,
+        screenHeight = screenHeight,
         tileAt = tileAt,
+        flipBitsAt = flipBitsAt,
     )
 
     @Test
@@ -152,13 +158,97 @@ class CodePreviewTest {
     }
 
     @Test
-    fun previewsLargeValidTileMapsBeyond4096Tiles() {
+    fun clipsMapPreviewToProjectScreenStartingAtSelectedSourceCell() {
+        val preview = analyze(
+            "graphics.map(0, 0, 4, 1)",
+            mapWidth = 20,
+            mapHeight = 20,
+            screenWidth = 32,
+            screenHeight = 16,
+        ) { x, y -> y * 8 + x }
+
+        assertNotNull(preview)
+        assertEquals(CodePreview.Kind.TILEMAP, preview.kind)
+        assertEquals(4, preview.left)
+        assertEquals(1, preview.top)
+        assertEquals(4, preview.width)
+        assertEquals(2, preview.height)
+        assertEquals(listOf(12, 13, 14, 15, 20, 21, 22, 23), preview.tiles)
+        assertEquals(32, preview.pixelWidth)
+        assertEquals(16, preview.pixelHeight)
+    }
+
+    @Test
+    fun clipsOversizedExplicitMapDimensionsButKeepsSmallerDimensions() {
+        val oversized = analyze(
+            "graphics.map(px, py, 2, 3, 10, 10)",
+            mapWidth = 20,
+            mapHeight = 20,
+            screenWidth = 24,
+            screenHeight = 16,
+        ) { x, y -> (y % 8) * 8 + (x % 8) }
+        assertNotNull(oversized)
+        assertEquals(3, oversized.width)
+        assertEquals(2, oversized.height)
+        assertEquals(6, oversized.tiles.size)
+        assertEquals(2, oversized.left)
+        assertEquals(3, oversized.top)
+
+        val smaller = analyze(
+            "graphics.map(px, py, 2, 3, 2, 1)",
+            mapWidth = 20,
+            mapHeight = 20,
+            screenWidth = 24,
+            screenHeight = 16,
+        )
+        assertNotNull(smaller)
+        assertEquals(2, smaller.width)
+        assertEquals(1, smaller.height)
+    }
+
+    @Test
+    fun clipsPartialLastTilePixelsForCustomTileSpacing() {
+        val preview = analyze(
+            "graphics.map(cameraX, -cameraY, 1, 2, 4, 4)",
+            mapWidth = 8,
+            mapHeight = 8,
+            mapTileWidth = 10,
+            mapTileHeight = 8,
+            screenWidth = 14,
+            screenHeight = 9,
+        ) { x, y -> y * 8 + x }
+
+        assertNotNull(preview)
+        assertEquals(2, preview.width)
+        assertEquals(2, preview.height)
+        assertEquals(14, preview.pixelWidth)
+        assertEquals(9, preview.pixelHeight)
+        assertEquals(listOf(17, 18, 25, 26), preview.tiles)
+    }
+
+    @Test
+    fun showsEmptyStateWhenVisibleMapRegionHasNoDrawableTiles() {
+        val preview = analyze(
+            "graphics.map(0, 0, 4, 1)",
+            mapWidth = 8,
+            mapHeight = 8,
+            screenWidth = 16,
+            screenHeight = 16,
+        ) { _, _ -> TileMap.EMPTY }
+
+        assertNotNull(preview)
+        assertEquals(CodePreview.Kind.TILEMAP, preview.kind)
+        assertEquals("No map tiles in the visible screen-sized region.", preview.emptyMessage)
+    }
+
+    @Test
+    fun clipsLargeValidTileMapsBeforeApplyingPreviewCellLimit() {
         val source = "graphics.map(0, 0)"
         val preview = analyze(source, mapWidth = 80, mapHeight = 80) { _, _ -> 0 }
         assertNotNull(preview)
-        assertEquals(80, preview.width)
-        assertEquals(80, preview.height)
-        assertEquals(6400, preview.tiles.size)
+        assertEquals(8, preview.width)
+        assertEquals(8, preview.height)
+        assertEquals(64, preview.tiles.size)
     }
 
     @Test
@@ -254,5 +344,64 @@ class CodePreviewTest {
         assertEquals(1f, pixelMap[0, 0].red)
         assertEquals(1f, pixelMap[0, 0].alpha)
         assertEquals(0f, pixelMap[8, 0].alpha)
+    }
+
+    @Test
+    fun cropsRenderedMapPreviewAtScreenPixelBoundary() {
+        val sheetWidth = 16
+        val sheetHeight = 8
+        val pixels = IntArray(sheetWidth * sheetHeight)
+        for (y in 0 until 8) {
+            for (x in 0 until 8) pixels[y * sheetWidth + x] = 0xFF0000FF.toInt()
+            for (x in 8 until 16) pixels[y * sheetWidth + x] = 0x00FF00FF
+        }
+        val preview = CodePreview(
+            kind = CodePreview.Kind.TILEMAP,
+            left = 0,
+            top = 0,
+            width = 2,
+            height = 1,
+            closeParenIndex = 17,
+            tiles = listOf(0, 1),
+            columns = 2,
+            tileWidth = 10,
+            screenWidth = 14,
+            screenHeight = 8,
+        )
+
+        val bitmap = renderTileMapPreviewImage(preview, sheetWidth, sheetHeight, pixels)
+        assertNotNull(bitmap)
+        val pixelMap = bitmap.toPixelMap()
+        assertEquals(14, pixelMap.width)
+        assertEquals(8, pixelMap.height)
+        assertEquals(1f, pixelMap[9, 0].red)
+        assertEquals(1f, pixelMap[10, 0].green)
+        assertEquals(1f, pixelMap[13, 0].green)
+    }
+
+    @Test
+    fun recordsAndRendersPerCellMapFlips() {
+        val sheetWidth = 8
+        val sheetHeight = 8
+        val pixels = IntArray(sheetWidth * sheetHeight) { index ->
+            if (index % sheetWidth < 4) 0xFF0000FF.toInt() else 0x00FF00FF
+        }
+        val preview = analyze(
+            "graphics.map(0, 0)",
+            sheetWidth = sheetWidth,
+            sheetHeight = sheetHeight,
+            tileAt = { _, _ -> 0 },
+            flipBitsAt = { _, _ -> TileMap.FLIP_X },
+        )
+
+        assertNotNull(preview)
+        assertEquals(List(64) { TileMap.FLIP_X }, preview.tileFlips)
+
+        val bitmap = renderTileMapPreviewImage(preview, sheetWidth, sheetHeight, pixels)
+        assertNotNull(bitmap)
+        val pixelMap = bitmap.toPixelMap()
+        // The source tile is red on the left and green on the right; flipping puts green first.
+        assertEquals(1f, pixelMap[0, 0].green)
+        assertEquals(1f, pixelMap[7, 0].red)
     }
 }

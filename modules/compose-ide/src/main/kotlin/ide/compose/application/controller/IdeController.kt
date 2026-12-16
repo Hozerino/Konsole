@@ -6,6 +6,7 @@ import ide.compose.domain.SourceDocument
 import ide.compose.domain.ProjectSettings
 import ide.compose.application.model.IdeScreen
 import ide.compose.application.model.IdeUiState
+import ide.compose.application.model.ProjectBuildStatus
 import ide.compose.application.model.SpriteSheetEditorModel
 import ide.compose.application.model.TileMapEditorModel
 import ide.compose.application.ports.GradleTaskRunner
@@ -225,6 +226,9 @@ class IdeController(
                 status = "Opened project ${newProject.root.fileName}",
                 output = "Project opened: ${newProject.root}\n",
                 isBuilding = false,
+                isProjectBuild = false,
+                runQueued = false,
+                buildStatus = ProjectBuildStatus.PENDING_CHANGES,
                 gameStatus = "Stopped",
             )
             prepareBuild()
@@ -519,6 +523,9 @@ class IdeController(
         }
         _state.value = current.copy(
             isBuilding = true,
+            isProjectBuild = true,
+            runQueued = false,
+            buildStatus = ProjectBuildStatus.PENDING_CHANGES,
             status = "Saving project changes…",
             output = "",
         )
@@ -554,14 +561,21 @@ class IdeController(
             if (!failed) {
                 refreshSourceDirtyState("Saved project changes; building project…")
                 buildProjectGradle()
+                launchQueuedRunAfterProjectBuild()
             } else {
-                _state.value = _state.value.copy(isBuilding = false)
+                _state.value = _state.value.copy(
+                    isBuilding = false,
+                    isProjectBuild = false,
+                    runQueued = false,
+                    buildStatus = ProjectBuildStatus.PENDING_CHANGES,
+                )
                 refreshSourceDirtyState()
             }
         }
     }
 
     private fun buildProjectGradle() {
+        _state.update { it.copy(buildStatus = ProjectBuildStatus.COMPILING) }
         try {
             appendOutput("Running Gradle build…\n")
             val exitCode = gradleRunner.run(
@@ -574,6 +588,12 @@ class IdeController(
             stopRequested = false
             _state.value = _state.value.copy(
                 isBuilding = false,
+                isProjectBuild = false,
+                buildStatus = when {
+                    stopped -> ProjectBuildStatus.PENDING_CHANGES
+                    exitCode == 0 -> ProjectBuildStatus.COMPILED
+                    else -> ProjectBuildStatus.FAILED
+                },
                 status = when {
                     stopped -> "Build stopped"
                     exitCode == 0 -> "Project built successfully"
@@ -583,23 +603,44 @@ class IdeController(
         } catch (error: CancellationException) {
             throw error
         } catch (error: IOException) {
+            _state.value = _state.value.copy(buildStatus = ProjectBuildStatus.FAILED)
             reportFailure("Could not build the project", error)
         } catch (error: InterruptedException) {
             Thread.currentThread().interrupt()
+            _state.value = _state.value.copy(buildStatus = ProjectBuildStatus.FAILED)
             reportFailure("Project build was interrupted", error)
         } catch (error: SecurityException) {
+            _state.value = _state.value.copy(buildStatus = ProjectBuildStatus.FAILED)
             reportFailure("The build could not access the project", error)
         } finally {
             stopRequested = false
-            _state.value = _state.value.copy(isBuilding = false)
+            _state.value = _state.value.copy(isBuilding = false, isProjectBuild = false)
         }
+    }
+
+    private fun launchQueuedRunAfterProjectBuild() {
+        val shouldRun = _state.value.runQueued
+        _state.update { it.copy(isBuilding = false, isProjectBuild = false, runQueued = false) }
+        if (shouldRun) compileAndRun()
     }
 
     fun compileAndRun() {
         val current = _state.value
-        if (current.isBuilding || !current.sourceLoaded) return
+        if (!current.sourceLoaded) return
+        if (current.isBuilding) {
+            if (current.isProjectBuild) {
+                _state.value = current.copy(
+                    runQueued = true,
+                    status = "Run queued until the project build finishes",
+                )
+            }
+            return
+        }
         _state.value = current.copy(
             isBuilding = true,
+            isProjectBuild = false,
+            runQueued = false,
+            buildStatus = ProjectBuildStatus.COMPILING,
             status = "Building and launching cartridge…",
             output = "",
             gameStatus = "Starting",
@@ -612,6 +653,7 @@ class IdeController(
                 if (!saveSourceFiles(current.openSourceFiles)) {
                     _state.value = _state.value.copy(
                         isBuilding = false,
+                        buildStatus = ProjectBuildStatus.PENDING_CHANGES,
                         status = "Could not save game source",
                         gameStatus = "Stopped",
                     )
@@ -619,7 +661,11 @@ class IdeController(
                 }
                 refreshSourceDirtyState()
                 if (!saveEditorAssetsForBuild()) {
-                    _state.value = _state.value.copy(gameStatus = "Failed")
+                    _state.value = _state.value.copy(
+                        isBuilding = false,
+                        buildStatus = ProjectBuildStatus.PENDING_CHANGES,
+                        gameStatus = "Failed",
+                    )
                     return@launch
                 }
                 stagedSheet = spriteSheetEditor?.let {
@@ -628,13 +674,18 @@ class IdeController(
                 stagedMap = tileMapEditor?.let {
                     Files.createTempFile("fantasykonsole-compose-map-", ".txt").also(it::exportTo)
                 }
-                val exitCode = compileAndRunGradle(stagedSheet, stagedMap)
+                val (exitCode, compilationSucceeded) = compileAndRunGradle(stagedSheet, stagedMap)
                 stagedSheet?.let(Files::deleteIfExists)
                 stagedSheet = null
                 stagedMap?.let(Files::deleteIfExists)
                 stagedMap = null
                 _state.value = _state.value.copy(
                     isBuilding = false,
+                    buildStatus = when {
+                        compilationSucceeded || exitCode == 0 -> ProjectBuildStatus.COMPILED
+                        stopRequested -> ProjectBuildStatus.PENDING_CHANGES
+                        else -> ProjectBuildStatus.FAILED
+                    },
                     status = when {
                         stopRequested -> "Game stopped"
                         exitCode == 0 -> "Game closed"
@@ -646,14 +697,23 @@ class IdeController(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: IOException) {
-                _state.value = _state.value.copy(gameStatus = "Failed")
+                _state.value = _state.value.copy(
+                    buildStatus = ProjectBuildStatus.FAILED,
+                    gameStatus = "Failed",
+                )
                 reportFailure("Could not build the game", error)
             } catch (error: InterruptedException) {
                 Thread.currentThread().interrupt()
-                _state.value = _state.value.copy(gameStatus = "Failed")
+                _state.value = _state.value.copy(
+                    buildStatus = ProjectBuildStatus.FAILED,
+                    gameStatus = "Failed",
+                )
                 reportFailure("Build was interrupted", error)
             } catch (error: SecurityException) {
-                _state.value = _state.value.copy(gameStatus = "Failed")
+                _state.value = _state.value.copy(
+                    buildStatus = ProjectBuildStatus.FAILED,
+                    gameStatus = "Failed",
+                )
                 reportFailure("The build could not access the project", error)
             } finally {
                 stagedSheet?.let { path ->
@@ -677,21 +737,35 @@ class IdeController(
     private fun compileAndRunGradle(
         stagedSheet: java.nio.file.Path?,
         stagedMap: java.nio.file.Path?,
-    ): Int {
+    ): Pair<Int, Boolean> {
         val environment = buildMap {
             stagedSheet?.let { put("KONSOLE_SPRITESHEET", it.toString()) }
             stagedMap?.let { put("KONSOLE_TILEMAP", it.toString()) }
         }
-        return gradleRunner.run(
+        var compilationSucceeded = false
+        val exitCode = gradleRunner.run(
             project.root,
             runTask(),
             environment = environment,
             onStarted = {
-                _state.value = _state.value.copy(gameStatus = "Running")
                 if (stopRequested) gradleRunner.stop()
             },
-            onOutput = ::appendOutput,
+            onOutput = { output ->
+                appendOutput(output)
+                val runTaskMarker = "> Task :${runTask()}"
+                val runTaskStarted = output.lineSequence().any { outputLine ->
+                    outputLine.trim() == runTaskMarker
+                }
+                if (runTaskStarted) {
+                    compilationSucceeded = true
+                    _state.value = _state.value.copy(
+                        buildStatus = ProjectBuildStatus.COMPILED,
+                        gameStatus = "Running",
+                    )
+                }
+            },
         )
+        return exitCode to compilationSucceeded
     }
 
     fun stop() {
@@ -699,6 +773,14 @@ class IdeController(
         val current = _state.value
         _state.value = current.copy(
             status = "Stopping game…",
+            runQueued = false,
+            buildStatus = if (current.buildStatus == ProjectBuildStatus.COMPILING &&
+                current.gameStatus != "Running"
+            ) {
+                ProjectBuildStatus.PENDING_CHANGES
+            } else {
+                current.buildStatus
+            },
             gameStatus = if (current.gameStatus == "Stopped") current.gameStatus else "Stopping",
         )
         gradleRunner.stop()
@@ -710,6 +792,7 @@ class IdeController(
         stopRequested = false
         _state.value = current.copy(
             isBuilding = true,
+            buildStatus = ProjectBuildStatus.COMPILING,
             status = "Generating release...",
             output = "",
         )
@@ -718,16 +801,21 @@ class IdeController(
                 if (!saveSourceFiles(current.openSourceFiles)) {
                     _state.value = _state.value.copy(
                         isBuilding = false,
+                        buildStatus = ProjectBuildStatus.PENDING_CHANGES,
                         status = "Could not save game source",
                     )
                     return@launch
                 }
                 refreshSourceDirtyState()
 
-                if (!saveAssetsForRelease()) return@launch
+                if (!saveAssetsForRelease()) {
+                    _state.value = _state.value.copy(buildStatus = ProjectBuildStatus.PENDING_CHANGES)
+                    return@launch
+                }
 
                 generateReleaseGradle()
             } catch (error: Exception) {
+                _state.value = _state.value.copy(buildStatus = ProjectBuildStatus.FAILED)
                 reportFailure("Could not generate release", error)
             }
         }
@@ -739,6 +827,7 @@ class IdeController(
         stopRequested = false
         _state.value = current.copy(
             isBuilding = true,
+            buildStatus = ProjectBuildStatus.COMPILING,
             status = "Exporting game cartridge…",
             output = "",
         )
@@ -747,14 +836,19 @@ class IdeController(
                 if (!saveSourceFiles(current.openSourceFiles)) {
                     _state.value = _state.value.copy(
                         isBuilding = false,
+                        buildStatus = ProjectBuildStatus.PENDING_CHANGES,
                         status = "Could not save game source",
                     )
                     return@launch
                 }
                 refreshSourceDirtyState()
-                if (!saveAssetsForRelease()) return@launch
+                if (!saveAssetsForRelease()) {
+                    _state.value = _state.value.copy(buildStatus = ProjectBuildStatus.PENDING_CHANGES)
+                    return@launch
+                }
                 runDistributionTask("packageGameCartridge", "Cartridge exported", ".kcart")
             } catch (error: Exception) {
+                _state.value = _state.value.copy(buildStatus = ProjectBuildStatus.FAILED)
                 reportFailure("Could not export game cartridge", error)
             }
         }
@@ -770,6 +864,7 @@ class IdeController(
         if (exitCode != 0) {
             _state.value = _state.value.copy(
                 isBuilding = false,
+                buildStatus = ProjectBuildStatus.FAILED,
                 status = "$successLabel failed (exit $exitCode)",
             )
             return
@@ -782,6 +877,7 @@ class IdeController(
         }
         _state.value = _state.value.copy(
             isBuilding = false,
+            buildStatus = ProjectBuildStatus.COMPILED,
             status = "$successLabel: ${archive.fileName}",
             output = _state.value.output + "$successLabel saved to $archive\n",
         )
@@ -809,6 +905,7 @@ class IdeController(
             }
             _state.value = _state.value.copy(
                 isBuilding = false,
+                buildStatus = ProjectBuildStatus.COMPILED,
                 status = "Release generated: ${archive.fileName}",
                 output = (_state.value.output +
                     "Release saved to $releaseDir\n" +
@@ -817,6 +914,7 @@ class IdeController(
         } else {
             _state.value = _state.value.copy(
                 isBuilding = false,
+                buildStatus = ProjectBuildStatus.FAILED,
                 status = "Release failed (exit $exitCode)",
             )
         }
@@ -1039,18 +1137,52 @@ class IdeController(
     private fun prepareTask(): String = "classes"
 
     private fun prepareBuild() {
+        _state.update {
+            it.copy(
+                isBuilding = true,
+                isProjectBuild = true,
+                buildStatus = ProjectBuildStatus.COMPILING,
+            )
+        }
         scope.launch {
+            var buildSucceeded = false
             try {
                 _state.update { it.copy(status = "Preparing project...") }
                 appendOutput("Preparing project build...\n")
 
-                gradleRunner.run(project.root, prepareTask(), onOutput = { appendOutput(" [PREPARE] $it") })
+                val exitCode = gradleRunner.run(
+                    project.root,
+                    prepareTask(),
+                    onStarted = { if (stopRequested) gradleRunner.stop() },
+                    onOutput = { appendOutput(" [PREPARE] $it") },
+                )
 
-                appendOutput("Project prepared successfully.\n")
-                _state.update { it.copy(status = "Ready") }
+                buildSucceeded = exitCode == 0
+                if (buildSucceeded) {
+                    appendOutput("Project prepared successfully.\n")
+                    _state.update { it.copy(status = "Ready") }
+                } else {
+                    appendOutput("Project preparation failed (exit $exitCode).\n")
+                    _state.update { it.copy(status = "Preparation failed") }
+                }
             } catch (error: Exception) {
                 appendOutput("Project preparation failed: ${error.message}\n")
                 _state.update { it.copy(status = "Preparation failed") }
+            } finally {
+                val stopped = stopRequested
+                stopRequested = false
+                _state.update {
+                    it.copy(
+                        isBuilding = false,
+                        isProjectBuild = false,
+                        buildStatus = when {
+                            stopped -> ProjectBuildStatus.PENDING_CHANGES
+                            buildSucceeded -> ProjectBuildStatus.COMPILED
+                            else -> ProjectBuildStatus.FAILED
+                        },
+                    )
+                }
+                launchQueuedRunAfterProjectBuild()
             }
         }
     }

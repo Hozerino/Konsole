@@ -286,24 +286,33 @@ releases/template/assets/game/tileflags.txt  # flag registry + per-tile flags
 
 `tilemap.txt` is a small header followed by cells. Empty cells are `-1`; `0` is
 a real tile. The default map covers one full screen in each direction, measured
-in 8×8 tiles. For a 64×64 screen that is 8×8 cells.
+in 8×8 tiles. For a 64×64 screen that is 8×8 cells. A cell may carry an `x`
+and/or `y` suffix to mirror that spritesheet tile horizontally and/or
+vertically, so one cell can read `3x`, `3y`, or `3xy`.
 
 ```text
-version=1
+version=2
 width=8
 height=8
 tile.width=8
 tile.height=8
 tiles:
--1,-1,0,1,...
+-1,-1,0,1x,2y,3xy,...
 ```
 
-In memory, `TileMap` keeps its dimensions and a copied `IntArray` in row-major
-order: cell `(x, y)` is at `y * width + x`. Each value is a spritesheet tile
-index; `-1` means empty, while `0` is tile zero. The map stores no pixel data:
+Version 1 files parse unchanged. When no cell is flipped, the IDE writes
+`version=1` and plain values, so maps stay readable by older tools; it writes
+`version=2` only when a flip suffix is needed. Empty cells cannot be flipped.
+
+In memory, `TileMap` keeps its dimensions, a copied `IntArray` of tile indices
+in row-major order, and a matching byte per cell holding flip bits: cell
+`(x, y)` is at `y * width + x`. Each tile value is a spritesheet tile index;
+`-1` means empty, while `0` is tile zero. The map stores no pixel data:
 `Graphics.map()` resolves each non-empty index against the separately loaded
-spritesheet, and `mget`/`mset` read and write the same cell array.
-The `tile.width` and `tile.height` headers in `tilemap.txt` mirror the
+spritesheet and applies the cell's flip bits, and `mget`/`mset` read and write
+the same cells. `mset` accepts optional `flipX`/`flipY` arguments, `mflipX` and
+`mflipY` report a cell's orientation, and flips are cleared when a cell becomes
+empty. The `tile.width` and `tile.height` headers in `tilemap.txt` mirror the
 `tilemap.tile.width` and `tilemap.tile.height` settings.
 
 Map dimensions live in `assets/game/konsole.properties` as `tilemap.width` and
@@ -458,14 +467,21 @@ and each swatch reports how many pixels currently use that color. Colors read
 from a sheet are added to the palette immediately and can be named in place;
 **Save** or **Compile & Run** persists the names for the runtime.
 
-The Map screen edits the single project map. Pencil, fill, line, circle, and
-selection tools work on logical cells; the mouse wheel zooms, and space or the
-middle button pans. The side panel chooses one or more paint tiles from the
-spritesheet; an **Empty** tile card with a checkerboard swatch clears cells
-instead. Map dimensions are configured
+The Map screen edits the single project map. Pencil, fill, selection, line,
+circle, and rectangle tools work on logical cells; the toolbar's **Flip X** and **Flip Y**
+buttons toggle a mirrored brush and show the flipped result in the selected-tile
+card, so the next stamp paints the mirrored tile (or mirrors a multi-tile brush
+as a block) instead of changing the map. The mouse wheel zooms, and space or the
+middle button pans. While the pencil or fill tool is active, a translucent
+preview of the tiles that will be placed follows the pointer. Copy, cut, and
+paste use Ctrl+C/X/V; a paste follows the pointer as a translucent preview,
+places on click, and can be cancelled with Escape. The side panel chooses one or
+more paint tiles from the spritesheet; an **Empty** tile card with a checkerboard
+swatch clears cells instead. Map dimensions are configured
 on the startup screen. Resizing an existing map keeps the overlapping top-left
-cells, fills added cells with `-1`, and removes cells outside smaller bounds.
-Empty cells are stored as `-1`, while tile `0` is a normal tile.
+cells, fills added cells with `-1`, preserves cell flips, and removes cells
+outside smaller bounds. Empty cells are stored as `-1`, while tile `0` is a
+normal tile.
 
 The toolbar's **screen frame** button overlays the project's game-screen size on
 the map, using the width and height from the project settings. The frame dims
@@ -519,10 +535,11 @@ its project template. The IDE therefore creates and runs projects in the same
 layout used by the portable release.
 
 The Compose spritesheet tab supports pencil, fill, line, circle, and rectangular
-selection tools; palette editing; wheel zoom; space or middle-button panning;
-and Ctrl+Z/Y, Ctrl+X/C/V, Delete, and Escape shortcuts. **Save** persists its PNG,
-palette, and flags, while **Compile & Run** stages the current in-memory sheet
-and map without requiring an asset save.
+selection tools; palette editing; wheel zoom; space or middle-button
+panning; and Ctrl+Z/Y, Ctrl+X/C/V, Delete, and Escape shortcuts. **Save**
+persists its PNG, palette, and flags, while **Compile & Run** stages the current
+in-memory sheet and map without requiring an asset save. Tile flipping is a map
+editor brush feature; the spritesheet itself is edited in place.
 Use **Ctrl+mouse wheel** anywhere in the IDE to scale the full interface from
 75% to 150%; plain wheel scrolling over the spritesheet continues to zoom its
 canvas.

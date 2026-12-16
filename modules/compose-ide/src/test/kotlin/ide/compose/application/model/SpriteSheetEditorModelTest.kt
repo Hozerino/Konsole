@@ -70,6 +70,31 @@ class SpriteSheetEditorModelTest {
     }
 
     @Test
+    fun rectangleToolDrawsAnInclusiveOutlineAndCommitsPreview() {
+        val fixture = fixture()
+        try {
+            val editor = fixture.editor
+            editor.fit(100f, 100f)
+            editor.selectedColor(RED)
+            editor.selectTool(SpriteTool.RECTANGLE)
+            editor.beginStroke(point(3, editor.zoom), point(2, editor.zoom), 100f, 100f)
+            editor.dragTo(point(0, editor.zoom), point(0, editor.zoom), 100f, 100f)
+
+            assertEquals(10, editor.previewPixels().size)
+            assertEquals(0, editor.pixelCount(RED))
+
+            editor.endStroke()
+            assertEquals(10, editor.pixelCount(RED))
+            assertEquals(0, editor.pixelsSnapshot()[1 * 4 + 1])
+            assertEquals(RED, editor.pixelsSnapshot()[0])
+            assertEquals(RED, editor.pixelsSnapshot()[2 * 4 + 3])
+            assertTrue(editor.canUndo())
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
     fun selectionCanBeCopiedPastedAndDeleted() {
         val fixture = fixture()
         try {

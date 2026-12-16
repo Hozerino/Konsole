@@ -37,6 +37,12 @@ internal object StudioTheme {
     val Error = Color(0xFFE06C6C)
     val Info = Color(0xFF6FAFD4)
 
+    // Toolbar status lights: a deep solid blue while building, a vivid green
+    // while the game runs, and an unmistakable red when it ends in a crash.
+    val StatusBuilding = Color(0xFF205FAF)
+    val StatusRunning = Color(0xFF2ECC40)
+    val StatusCrashed = Color(0xFFFF3B30)
+
     // Syntax colors, deliberately low-chroma.
     val CodeKeyword = Color(0xFFE0A458)
     val CodeString = Color(0xFF8FBF7A)

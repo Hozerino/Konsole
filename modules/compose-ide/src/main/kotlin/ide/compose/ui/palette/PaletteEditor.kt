@@ -383,7 +383,7 @@ private fun PaletteColorDetails(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             StudioButton(
-                if (item.alias.isBlank()) "Name color" else "Rename",
+                "Save name",
                 onClick = { onRename(item.key, trimmed) },
                 enabled = canApply,
                 variant = StudioButtonVariant.Primary,

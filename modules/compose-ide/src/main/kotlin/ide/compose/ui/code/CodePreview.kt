@@ -3,7 +3,9 @@ package ide.compose.ui.code
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import java.awt.image.BufferedImage
+import konsole.TileMap
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** A statically verifiable sprite or map region at the caret. */
@@ -17,12 +19,31 @@ internal data class CodePreview(
     val flipX: Boolean = false,
     val flipY: Boolean = false,
     val tiles: List<Int> = emptyList(),
+    /** Per-cell flip bits for [tiles], row-major. Zero means unflipped. */
+    val tileFlips: List<Int> = emptyList(),
     val columns: Int = 0,
     val tileWidth: Int = 8,
     val tileHeight: Int = 8,
+    val screenWidth: Int = Int.MAX_VALUE,
+    val screenHeight: Int = Int.MAX_VALUE,
     val errorMessage: String? = null,
+    val emptyMessage: String? = null,
 ) {
     enum class Kind { SPRITE, TILEMAP, ERROR }
+
+    val pixelWidth: Int
+        get() = if (kind == Kind.TILEMAP) {
+            min(screenWidth, max(width * tileWidth, (width - 1) * tileWidth + SHEET_TILE_SIZE))
+        } else {
+            width
+        }
+
+    val pixelHeight: Int
+        get() = if (kind == Kind.TILEMAP) {
+            min(screenHeight, max(height * tileHeight, (height - 1) * tileHeight + SHEET_TILE_SIZE))
+        } else {
+            height
+        }
 }
 
 private data class PreviewMethodSpec(
@@ -74,6 +95,9 @@ internal fun analyzeCodePreview(
     mapHeight: Int,
     mapTileWidth: Int,
     mapTileHeight: Int,
+    screenWidth: Int,
+    screenHeight: Int,
+    flipBitsAt: (Int, Int) -> Int = { _, _ -> 0 },
     tileAt: (Int, Int) -> Int,
 ): CodePreview? {
     if (cursor !in 0..source.length || sheetWidth <= 0 || sheetHeight <= 0) return null
@@ -189,7 +213,9 @@ internal fun analyzeCodePreview(
             )
         }
         else -> {
-            if (mapWidth <= 0 || mapHeight <= 0 || mapTileWidth <= 0 || mapTileHeight <= 0) return null
+            if (mapWidth <= 0 || mapHeight <= 0 || mapTileWidth <= 0 || mapTileHeight <= 0 ||
+                screenWidth <= 0 || screenHeight <= 0
+            ) return null
             if (!hasRequired(values, "x", "y")) return null
             if (!hasValidDestinationArgs("x", "y")) return null
             val tileX = intLiteral("tileX", 0) ?: return null
@@ -211,12 +237,15 @@ internal fun analyzeCodePreview(
                     "Map region ($tileX, $tileY) ${widthTiles}x${heightTiles} extends beyond the ${mapWidth}x${mapHeight} tile map.",
                 )
             }
-            val cellCount = widthTiles.toLong() * heightTiles.toLong()
+            val previewWidthTiles = min(widthTiles, ceilDiv(screenWidth, mapTileWidth))
+            val previewHeightTiles = min(heightTiles, ceilDiv(screenHeight, mapTileHeight))
+            val cellCount = previewWidthTiles.toLong() * previewHeightTiles.toLong()
             if (cellCount > MAX_VALIDATED_MAP_CELLS) return null
             val sheetTiles = (sheetWidth / SHEET_TILE_SIZE) * (sheetHeight / SHEET_TILE_SIZE)
             val tiles = ArrayList<Int>(cellCount.toInt())
-            for (row in tileY until tileY + heightTiles) {
-                for (column in tileX until tileX + widthTiles) {
+            val tileFlips = ArrayList<Int>(cellCount.toInt())
+            for (row in tileY until tileY + previewHeightTiles) {
+                for (column in tileX until tileX + previewWidthTiles) {
                     val tile = tileAt(column, row)
                     if (tile < -1 || tile >= sheetTiles) {
                         return errorPreview(
@@ -225,19 +254,28 @@ internal fun analyzeCodePreview(
                         )
                     }
                     tiles += tile
+                    tileFlips += if (tile == -1) 0 else flipBitsAt(column, row)
                 }
             }
             CodePreview(
                 kind = CodePreview.Kind.TILEMAP,
                 left = tileX,
                 top = tileY,
-                width = widthTiles,
-                height = heightTiles,
+                width = previewWidthTiles,
+                height = previewHeightTiles,
                 closeParenIndex = call.closeParenIndex,
                 tiles = tiles,
-                columns = widthTiles,
+                tileFlips = tileFlips,
+                columns = previewWidthTiles,
                 tileWidth = mapTileWidth,
                 tileHeight = mapTileHeight,
+                screenWidth = screenWidth,
+                screenHeight = screenHeight,
+                emptyMessage = if (tiles.none { it >= 0 }) {
+                    "No map tiles in the visible screen-sized region."
+                } else {
+                    null
+                },
             )
         }
     }
@@ -271,8 +309,8 @@ internal fun renderTileMapPreviewImage(
     val sheetTileCount = sheetCols * sheetRows
     if (sheetTileCount <= 0 || sheetPixels.size < sheetWidth * sheetHeight) return null
 
-    val fullWidth = max(preview.width * preview.tileWidth, (preview.width - 1) * preview.tileWidth + SHEET_TILE_SIZE)
-    val fullHeight = max(preview.height * preview.tileHeight, (preview.height - 1) * preview.tileHeight + SHEET_TILE_SIZE)
+    val fullWidth = preview.pixelWidth
+    val fullHeight = preview.pixelHeight
     if (fullWidth <= 0 || fullHeight <= 0) return null
 
     val scale = max(fullWidth, fullHeight).let { longest ->
@@ -285,19 +323,27 @@ internal fun renderTileMapPreviewImage(
     if (scale == 1f) {
         for (row in 0 until preview.height) {
             for (col in 0 until preview.width) {
-                val tile = preview.tiles.getOrNull(row * preview.columns + col) ?: continue
+                val cellIndex = row * preview.columns + col
+                val tile = preview.tiles.getOrNull(cellIndex) ?: continue
                 if (tile !in 0 until sheetTileCount) continue
+                val flips = preview.tileFlips.getOrNull(cellIndex) ?: 0
+                val flipX = flips and TileMap.FLIP_X != 0
+                val flipY = flips and TileMap.FLIP_Y != 0
                 val srcX = (tile % sheetCols) * SHEET_TILE_SIZE
                 val srcY = (tile / sheetCols) * SHEET_TILE_SIZE
                 val dstX = col * preview.tileWidth
                 val dstY = row * preview.tileHeight
-                for (py in 0 until SHEET_TILE_SIZE) {
+                for (py in 0 until preview.tileHeight) {
                     val targetY = dstY + py
                     if (targetY !in 0 until outHeight) continue
-                    for (px in 0 until SHEET_TILE_SIZE) {
+                    val flippedPy = if (flipY) preview.tileHeight - 1 - py else py
+                    val sourcePy = flippedPy * SHEET_TILE_SIZE / preview.tileHeight
+                    for (px in 0 until preview.tileWidth) {
                         val targetX = dstX + px
                         if (targetX !in 0 until outWidth) continue
-                        val rgba = sheetPixels[(srcY + py) * sheetWidth + (srcX + px)]
+                        val flippedPx = if (flipX) preview.tileWidth - 1 - px else px
+                        val sourcePx = flippedPx * SHEET_TILE_SIZE / preview.tileWidth
+                        val rgba = sheetPixels[(srcY + sourcePy) * sheetWidth + (srcX + sourcePx)]
                         if (rgba and 0xFF != 0) {
                             image.setRGB(targetX, targetY, rgbaToArgb(rgba))
                         }
@@ -310,16 +356,30 @@ internal fun renderTileMapPreviewImage(
             val mapPy = ((outY / scale).toInt()).coerceIn(0, fullHeight - 1)
             val row = mapPy / preview.tileHeight
             val py = mapPy % preview.tileHeight
-            if (row !in 0 until preview.height || py >= SHEET_TILE_SIZE) continue
+            if (row !in 0 until preview.height) continue
             for (outX in 0 until outWidth) {
                 val mapPx = ((outX / scale).toInt()).coerceIn(0, fullWidth - 1)
                 val col = mapPx / preview.tileWidth
                 val px = mapPx % preview.tileWidth
-                if (col !in 0 until preview.width || px >= SHEET_TILE_SIZE) continue
-                val tile = preview.tiles.getOrNull(row * preview.columns + col) ?: continue
+                if (col !in 0 until preview.width) continue
+                val cellIndex = row * preview.columns + col
+                val tile = preview.tiles.getOrNull(cellIndex) ?: continue
                 if (tile !in 0 until sheetTileCount) continue
-                val srcX = (tile % sheetCols) * SHEET_TILE_SIZE + px
-                val srcY = (tile / sheetCols) * SHEET_TILE_SIZE + py
+                val flips = preview.tileFlips.getOrNull(cellIndex) ?: 0
+                val flippedPx = if (flips and TileMap.FLIP_X != 0) {
+                    preview.tileWidth - 1 - px
+                } else {
+                    px
+                }
+                val flippedPy = if (flips and TileMap.FLIP_Y != 0) {
+                    preview.tileHeight - 1 - py
+                } else {
+                    py
+                }
+                val sourcePx = flippedPx * SHEET_TILE_SIZE / preview.tileWidth
+                val sourcePy = flippedPy * SHEET_TILE_SIZE / preview.tileHeight
+                val srcX = (tile % sheetCols) * SHEET_TILE_SIZE + sourcePx
+                val srcY = (tile / sheetCols) * SHEET_TILE_SIZE + sourcePy
                 val rgba = sheetPixels[srcY * sheetWidth + srcX]
                 if (rgba and 0xFF != 0) {
                     image.setRGB(outX, outY, rgbaToArgb(rgba))
@@ -343,6 +403,9 @@ private fun isValidRegion(
 ): Boolean =
     startX >= 0 && startY >= 0 && width > 0 && height > 0 &&
         startX.toLong() + width <= maxWidth && startY.toLong() + height <= maxHeight
+
+private fun ceilDiv(value: Int, divisor: Int): Int =
+    ((value.toLong() + divisor - 1) / divisor).toInt()
 
 private fun findCallAtCaret(text: String, cursor: Int): CallSpan? {
     // 1. Caret immediately after ')'.

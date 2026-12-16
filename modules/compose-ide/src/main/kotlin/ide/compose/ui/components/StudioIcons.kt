@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -30,6 +31,8 @@ internal enum class StudioGlyphKind {
     Pencil,
     Help,
     Screen,
+    FlipHorizontal,
+    FlipVertical,
 }
 
 @Composable
@@ -322,6 +325,73 @@ internal fun StudioGlyph(
                     cap = StrokeCap.Round,
                 )
             }
+            StudioGlyphKind.FlipHorizontal -> {
+                val axis = color.copy(alpha = 0.7f)
+                val axisStroke = stroke * 0.8f
+                for (segment in 0 until 3) {
+                    val top = h * (0.14f + segment * 0.29f)
+                    drawLine(
+                        axis,
+                        Offset(w * 0.5f, top),
+                        Offset(w * 0.5f, top + h * 0.14f),
+                        strokeWidth = axisStroke,
+                        cap = StrokeCap.Round,
+                    )
+                }
+                fillTriangle(
+                    color,
+                    Offset(w * 0.12f, h * 0.22f),
+                    Offset(w * 0.12f, h * 0.78f),
+                    Offset(w * 0.38f, h * 0.5f),
+                )
+                fillTriangle(
+                    color,
+                    Offset(w * 0.88f, h * 0.22f),
+                    Offset(w * 0.88f, h * 0.78f),
+                    Offset(w * 0.62f, h * 0.5f),
+                )
+            }
+            StudioGlyphKind.FlipVertical -> {
+                val axis = color.copy(alpha = 0.7f)
+                val axisStroke = stroke * 0.8f
+                for (segment in 0 until 3) {
+                    val left = w * (0.14f + segment * 0.29f)
+                    drawLine(
+                        axis,
+                        Offset(left, h * 0.5f),
+                        Offset(left + w * 0.14f, h * 0.5f),
+                        strokeWidth = axisStroke,
+                        cap = StrokeCap.Round,
+                    )
+                }
+                fillTriangle(
+                    color,
+                    Offset(w * 0.22f, h * 0.12f),
+                    Offset(w * 0.78f, h * 0.12f),
+                    Offset(w * 0.5f, h * 0.38f),
+                )
+                fillTriangle(
+                    color,
+                    Offset(w * 0.22f, h * 0.88f),
+                    Offset(w * 0.78f, h * 0.88f),
+                    Offset(w * 0.5f, h * 0.62f),
+                )
+            }
         }
     }
+}
+
+private fun DrawScope.fillTriangle(
+    color: Color,
+    first: Offset,
+    second: Offset,
+    third: Offset,
+) {
+    val path = Path().apply {
+        moveTo(first.x, first.y)
+        lineTo(second.x, second.y)
+        lineTo(third.x, third.y)
+        close()
+    }
+    drawPath(path, color)
 }

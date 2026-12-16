@@ -45,17 +45,7 @@ object TileMapLoader {
             tileWidth == loaded.tileWidth && tileHeight == loaded.tileHeight
         ) return loaded
 
-        val configured = TileMap(
-            width,
-            height,
-            IntArray(width * height) { TileMap.EMPTY },
-            tileWidth,
-            tileHeight,
-        )
-        for (y in 0 until minOf(height, loaded.height)) {
-            for (x in 0 until minOf(width, loaded.width)) configured[x, y] = loaded[x, y]
-        }
-        return configured
+        return loaded.resized(width, height, tileWidth, tileHeight)
     }
 
     private fun configuredDimension(

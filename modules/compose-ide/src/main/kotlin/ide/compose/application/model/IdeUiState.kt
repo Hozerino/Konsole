@@ -13,6 +13,13 @@ enum class IdeScreen(val label: String) {
     API("API"),
 }
 
+enum class ProjectBuildStatus {
+    PENDING_CHANGES,
+    COMPILING,
+    COMPILED,
+    FAILED,
+}
+
 data class IdeUiState(
     val screen: IdeScreen = IdeScreen.CODE,
     val selectedApiEntry: ApiEntry? = null,
@@ -31,6 +38,9 @@ data class IdeUiState(
     val status: String = "Loading project…",
     val output: String = "",
     val isBuilding: Boolean = false,
+    val isProjectBuild: Boolean = false,
+    val runQueued: Boolean = false,
+    val buildStatus: ProjectBuildStatus = ProjectBuildStatus.PENDING_CHANGES,
     val gameStatus: String = "Stopped",
 ) {
     val activeSourceDocument: SourceDocument?

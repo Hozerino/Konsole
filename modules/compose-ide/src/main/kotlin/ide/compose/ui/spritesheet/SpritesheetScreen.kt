@@ -122,32 +122,39 @@ private fun EditorTools(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SpriteTool.entries.forEach { tool ->
-            val selected = state.tool == tool
-            val interactionSource = remember { MutableInteractionSource() }
-            val hovered by interactionSource.collectIsHoveredAsState()
-            Box {
-                StudioIconButton(
-                    onClick = { editor.selectTool(tool) },
-                    selected = selected,
-                    size = 30.dp,
-                ) { color ->
-                    SpriteToolIcon(tool, color)
-                }
-                if (hovered) {
-                    Popup(
-                        alignment = Alignment.TopCenter,
-                        offset = with(LocalDensity.current) {
-                            IntOffset(0, 32.dp.roundToPx())
-                        },
-                        properties = PopupProperties(focusable = false),
-                    ) {
-                        Box(
-                            Modifier.background(StudioTheme.PanelRaised)
-                                .border(1.dp, StudioTheme.BorderStrong)
-                                .padding(horizontal = 8.dp, vertical = 5.dp),
+        val toolGroups = listOf(
+            listOf(SpriteTool.PENCIL, SpriteTool.FILL, SpriteTool.SELECT),
+            listOf(SpriteTool.LINE, SpriteTool.CIRCLE, SpriteTool.RECTANGLE),
+        )
+        toolGroups.forEachIndexed { groupIndex, tools ->
+            if (groupIndex > 0) EditorToolbarDivider()
+            tools.forEach { tool ->
+                val selected = state.tool == tool
+                val interactionSource = remember { MutableInteractionSource() }
+                val hovered by interactionSource.collectIsHoveredAsState()
+                Box {
+                    StudioIconButton(
+                        onClick = { editor.selectTool(tool) },
+                        selected = selected,
+                        size = 30.dp,
+                    ) { color ->
+                        SpriteToolIcon(tool, color)
+                    }
+                    if (hovered) {
+                        Popup(
+                            alignment = Alignment.TopCenter,
+                            offset = with(LocalDensity.current) {
+                                IntOffset(0, 32.dp.roundToPx())
+                            },
+                            properties = PopupProperties(focusable = false),
                         ) {
-                            Text(tool.label, color = StudioTheme.TextBright, fontSize = 10.sp)
+                            Box(
+                                Modifier.background(StudioTheme.PanelRaised)
+                                    .border(1.dp, StudioTheme.BorderStrong)
+                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                            ) {
+                                Text(tool.label, color = StudioTheme.TextBright, fontSize = 10.sp)
+                            }
                         }
                     }
                 }
@@ -235,11 +242,17 @@ internal fun SpriteToolIcon(tool: SpriteTool, color: Color) {
                 center = Offset(size.width / 2f, size.height / 2f),
                 style = Stroke(width = stroke),
             )
+            SpriteTool.RECTANGLE -> drawRect(
+                color,
+                topLeft = Offset(size.width * 0.16f, size.height * 0.24f),
+                size = Size(size.width * 0.68f, size.height * 0.52f),
+                style = Stroke(width = stroke),
+            )
             SpriteTool.SELECT -> drawRect(
                 color,
                 topLeft = Offset(size.width * 0.2f, size.height * 0.2f),
                 size = Size(size.width * 0.6f, size.height * 0.6f),
-                style = Stroke(width = stroke),
+                style = dottedStroke(stroke),
             )
         }
     }
@@ -419,7 +432,7 @@ private fun SpriteCanvas(
                 Color(0xFFFFE066),
                 Offset(left + selection.left * state.zoom, top + selection.top * state.zoom),
                 Size(selection.width * state.zoom.toFloat(), selection.height * state.zoom.toFloat()),
-                style = Stroke(width = 1.5.dp.toPx()),
+                style = dottedStroke(1.5.dp.toPx()),
             )
         }
         if (state.hoverX != null && state.hoverY != null) {
