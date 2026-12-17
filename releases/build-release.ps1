@@ -56,6 +56,44 @@ if (((Test-Path $installDirectory) -or (Test-Path $runnerDirectory)) -and -not $
     throw "Release output already exists. Choose another OutputDirectory or pass -Force to replace it."
 }
 
+function Stop-PackagedReleaseGradleDaemons {
+    param([string]$InstallDirectory)
+    $templateDirectory = Join-Path $InstallDirectory "templates\project"
+    $wrapperPath = Join-Path $templateDirectory "gradlew.bat"
+    $gradleHome = Join-Path $InstallDirectory "runtime\gradle"
+    $jdkHome = Join-Path $InstallDirectory "runtime\jdk"
+    if (-not (Test-Path -LiteralPath $wrapperPath) -or
+        -not (Test-Path -LiteralPath $gradleHome) -or
+        -not (Test-Path -LiteralPath (Join-Path $jdkHome "bin\java.exe"))) {
+        return
+    }
+    Write-Host "[release] Stopping Gradle daemons started from the previous release folder..."
+    $previousGradleUserHome = $env:GRADLE_USER_HOME
+    $previousJavaHome = $env:JAVA_HOME
+    $previousPath = $env:PATH
+    $previousErrorActionPreference = $ErrorActionPreference
+    Push-Location $templateDirectory
+    try {
+        $env:GRADLE_USER_HOME = $gradleHome
+        $env:JAVA_HOME = $jdkHome
+        $env:PATH = (Join-Path $jdkHome "bin") + [System.IO.Path]::PathSeparator + $previousPath
+        $ErrorActionPreference = "Continue"
+        & $wrapperPath --stop --console=plain 2>&1 | ForEach-Object { Write-Host $_ }
+    } catch {
+        Write-Host "[release] Could not stop previous Gradle daemons: $($_.Exception.Message)"
+    } finally {
+        $ErrorActionPreference = $previousErrorActionPreference
+        $env:GRADLE_USER_HOME = $previousGradleUserHome
+        $env:JAVA_HOME = $previousJavaHome
+        $env:PATH = $previousPath
+        Pop-Location
+    }
+}
+
+if (Test-Path -LiteralPath $installDirectory) {
+    Stop-PackagedReleaseGradleDaemons -InstallDirectory $installDirectory
+}
+
 $mode = if ($Offline) { "offline" } else { "online (first run warms the template Gradle home)" }
 $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 Write-Host "FantasyKonsole release build"
