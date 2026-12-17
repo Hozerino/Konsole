@@ -341,10 +341,16 @@ private fun RecentProjectsList(
         projects.forEach { project ->
             val interaction = remember(project.path) { MutableInteractionSource() }
             val hovered by interaction.collectIsHoveredAsState()
+            val press = rememberStudioPressLevel(interaction)
+            val baseBackground = if (hovered) StudioTheme.PanelRaised else StudioTheme.Panel
+            val pressedBackground = pressColor(StudioTheme.PressedStrong, StudioTheme.Accent, 0.20f)
+            val baseBorder = if (hovered) StudioTheme.BorderStrong else StudioTheme.Border
             Column(
                 Modifier.fillMaxWidth()
-                    .background(if (hovered) StudioTheme.PanelRaised else StudioTheme.Panel)
-                    .border(1.dp, if (hovered) StudioTheme.BorderStrong else StudioTheme.Border)
+                    .background(pressColor(baseBackground, pressedBackground, press))
+                    .border(1.dp, pressColor(baseBorder, StudioTheme.Accent, press))
+                    .studioPressLeftBar(press, StudioTheme.Accent, 3.dp)
+                    .studioPressedInset(press, highlightColor = StudioTheme.Accent)
                     .hoverable(interaction)
                     .clickable(
                         interactionSource = interaction,
@@ -370,7 +376,7 @@ private fun RecentProjectsList(
                     )
                     Text(
                         versionLabel(project.version),
-                        color = StudioTheme.TextMuted,
+                        color = pressColor(StudioTheme.TextMuted, StudioTheme.TextBright, press),
                         fontFamily = FontFamily.Monospace,
                         fontSize = 9.sp,
                         maxLines = 1,
@@ -378,7 +384,7 @@ private fun RecentProjectsList(
                 }
                 Text(
                     project.path,
-                    color = StudioTheme.TextFaint,
+                    color = pressColor(StudioTheme.TextFaint, StudioTheme.Text, press),
                     fontFamily = FontFamily.Monospace,
                     fontSize = 9.sp,
                     maxLines = 1,

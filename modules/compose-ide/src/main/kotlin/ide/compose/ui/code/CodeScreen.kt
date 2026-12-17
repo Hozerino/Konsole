@@ -449,10 +449,20 @@ private fun expandedAncestors(nodes: List<ProjectTreeNode>, targetPath: String):
 private fun ProjectAssetItem(asset: ProjectAsset, onOpen: () -> Unit) {
     val interaction = remember(asset.path) { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val press = rememberStudioPressLevel(interaction)
     Row(
         Modifier.fillMaxWidth()
             .height(StudioMetric.Row)
-            .background(if (hovered) StudioTheme.Hover else Color.Transparent)
+            .background(
+                pressColor(
+                    if (hovered) StudioTheme.Hover else Color.Transparent,
+                    StudioTheme.Pressed,
+                    press,
+                ),
+            )
+            .border(1.dp, pressColor(Color.Transparent, StudioTheme.PressedBorder, press))
+            .studioPressLeftBar(press)
+            .studioPressedInset(press)
             .hoverable(interaction)
             .clickable(
                 interactionSource = interaction,
@@ -476,7 +486,7 @@ private fun ProjectAssetItem(asset: ProjectAsset, onOpen: () -> Unit) {
         Spacer(Modifier.width(7.dp))
         Text(
             asset.name,
-            color = StudioTheme.Text,
+            color = pressColor(StudioTheme.Text, StudioTheme.TextBright, press),
             fontFamily = FontFamily.Monospace,
             fontSize = 10.sp,
             maxLines = 1,
@@ -567,20 +577,28 @@ private fun EditorWorkspace(
                 val selected = document.path == state.activeSourceFile
                 val interaction = remember(document.path) { MutableInteractionSource() }
                 val hovered by interaction.collectIsHoveredAsState()
+                val press = rememberStudioPressLevel(interaction)
+                val baseBackground = when {
+                    selected -> EditorBackground
+                    hovered -> StudioTheme.Hover
+                    else -> Color.Transparent
+                }
+                val pressedBackground = if (selected) StudioTheme.PressedStrong else StudioTheme.Pressed
                 Box(
                     Modifier.fillMaxHeight()
-                        .background(
-                            when {
-                                selected -> EditorBackground
-                                hovered -> StudioTheme.Hover
-                                else -> Color.Transparent
-                            },
-                        )
+                        .background(pressColor(baseBackground, pressedBackground, press))
+                        .border(1.dp, pressColor(Color.Transparent, StudioTheme.PressedBorder, press))
+                        .studioPressedInset(press)
                         .drawBehind {
-                            if (selected) {
+                            val underline = when {
+                                selected -> StudioTheme.Accent
+                                press > 0.001f -> StudioTheme.Accent.copy(alpha = press * 0.85f)
+                                else -> Color.Transparent
+                            }
+                            if (underline.alpha > 0f) {
                                 val stroke = 2.dp.toPx()
                                 drawRect(
-                                    StudioTheme.Accent,
+                                    underline,
                                     topLeft = Offset(0f, 0f),
                                     size = Size(size.width, stroke),
                                 )
@@ -611,7 +629,11 @@ private fun EditorWorkspace(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             document.path.substringAfterLast('/'),
-                            color = if (selected) StudioTheme.TextBright else StudioTheme.TextMuted,
+                            color = if (selected) {
+                                StudioTheme.TextBright
+                            } else {
+                                pressColor(StudioTheme.TextMuted, StudioTheme.TextBright, press)
+                            },
                             fontSize = 10.sp,
                             maxLines = 1,
                         )
@@ -763,6 +785,7 @@ private fun ProjectTreeItem(
     val selected = !node.isDirectory && node.path == selectedPath
     val interaction = remember(node.path) { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val press = rememberStudioPressLevel(interaction)
 
     Box(
         Modifier.fillMaxWidth().pointerInput(node.path, isEditableGameEntry) {
@@ -779,16 +802,18 @@ private fun ProjectTreeItem(
             }
         },
     ) {
+        val baseBackground = when {
+            selected -> StudioTheme.Selection
+            hovered -> StudioTheme.Hover
+            else -> Color.Transparent
+        }
+        val pressedBackground = if (selected) StudioTheme.PressedStrong else StudioTheme.Pressed
         Row(
             Modifier.fillMaxWidth()
                 .height(StudioMetric.Row)
-                .background(
-                    when {
-                        selected -> StudioTheme.Selection
-                        hovered -> StudioTheme.Hover
-                        else -> Color.Transparent
-                    },
-                )
+                .background(pressColor(baseBackground, pressedBackground, press))
+                .border(1.dp, pressColor(Color.Transparent, StudioTheme.PressedBorder, press))
+                .studioPressedInset(press)
                 .hoverable(interaction)
                 .clickable(
                     interactionSource = interaction,
@@ -805,7 +830,13 @@ private fun ProjectTreeItem(
         ) {
             Box(
                 Modifier.width(2.dp).fillMaxHeight()
-                    .background(if (selected) StudioTheme.Accent else Color.Transparent),
+                    .background(
+                        when {
+                            selected -> StudioTheme.Accent
+                            press > 0.001f -> StudioTheme.Accent.copy(alpha = press * 0.9f)
+                            else -> Color.Transparent
+                        },
+                    ),
             )
             Row(
                 Modifier.weight(1f).padding(start = (depth * 12 + 10).dp),
@@ -835,9 +866,9 @@ private fun ProjectTreeItem(
                     color = when {
                         selected -> StudioTheme.TextBright
                         isKotlinSource -> StudioTheme.Accent
-                        node.isDirectory -> StudioTheme.Text
-                        isOpenableFile -> StudioTheme.Text
-                        else -> StudioTheme.TextMuted
+                        node.isDirectory -> pressColor(StudioTheme.Text, StudioTheme.TextBright, press)
+                        isOpenableFile -> pressColor(StudioTheme.Text, StudioTheme.TextBright, press)
+                        else -> pressColor(StudioTheme.TextMuted, StudioTheme.Text, press)
                     },
                     fontWeight = if (isKotlinSource) {
                         androidx.compose.ui.text.font.FontWeight.SemiBold
@@ -1529,13 +1560,25 @@ private fun SourceEditor(
                         items = completions,
                         key = { _, completion -> "completion:${completion.label}" },
                     ) { index, completion ->
+                        val interaction = remember(completion.label) { MutableInteractionSource() }
+                        val hovered by interaction.collectIsHoveredAsState()
+                        val press = rememberStudioPressLevel(interaction)
+                        val baseBackground = when {
+                            index == selectedCompletion -> StudioTheme.Selection
+                            hovered -> StudioTheme.Hover
+                            else -> Color.Transparent
+                        }
                         Row(
                             Modifier.fillMaxWidth()
-                                .background(
-                                    if (index == selectedCompletion) StudioTheme.Selection
-                                    else Color.Transparent,
+                                .background(pressColor(baseBackground, StudioTheme.PressedStrong, press))
+                                .border(1.dp, pressColor(Color.Transparent, StudioTheme.PressedBorder, press))
+                                .studioPressedInset(press)
+                                .hoverable(interaction)
+                                .clickable(
+                                    interactionSource = interaction,
+                                    indication = null,
+                                    onClick = { acceptCompletion(completion) },
                                 )
-                                .clickable { acceptCompletion(completion) }
                                 .padding(horizontal = 6.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -2073,20 +2116,38 @@ private fun FindBarIcon(
     enabled: Boolean = true,
     active: Boolean = false,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val press = rememberStudioPressLevel(interaction, enabled)
+    val baseBackground = when {
+        active -> StudioTheme.Selection
+        hovered && enabled -> StudioTheme.Hover
+        else -> Color.Transparent
+    }
+    val pressedBackground = if (active) StudioTheme.PressedStrong else StudioTheme.Pressed
+    val background = if (enabled) pressColor(baseBackground, pressedBackground, press) else baseBackground
+    val pressedBorder = if (active) StudioTheme.Accent else StudioTheme.PressedBorder
     Box(
         Modifier.height(26.dp)
             .width(if (label.length > 1) 30.dp else 26.dp)
-            .background(
-                if (active) StudioTheme.Selection else Color.Transparent,
-            )
-            .clickable(enabled = enabled, onClick = onClick),
+            .background(background)
+            .border(1.dp, pressColor(Color.Transparent, pressedBorder, press))
+            .studioPressedInset(press)
+            .hoverable(interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
             color = when {
                 !enabled -> StudioTheme.TextMuted.copy(alpha = 0.45f)
-                active -> StudioTheme.TextBright
+                active || press > 0f -> StudioTheme.TextBright
+                hovered -> StudioTheme.TextBright
                 else -> StudioTheme.Text
             },
             fontFamily = FontFamily.Monospace,
@@ -2102,12 +2163,39 @@ private fun FindBarTextAction(
     enabled: Boolean,
     accent: Boolean = false,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val press = rememberStudioPressLevel(interaction, enabled)
+    val baseBackground = if (accent) StudioTheme.Accent else StudioTheme.PanelRaised
+    val hoverBackground = if (accent) {
+        pressColor(StudioTheme.Accent, Color.White, 0.10f)
+    } else {
+        pressColor(StudioTheme.PanelRaised, Color.White, 0.06f)
+    }
+    val restingBackground = if (enabled && hovered) hoverBackground else baseBackground
+    val pressedBackground = if (accent) {
+        pressColor(StudioTheme.Accent, Color.Black, 0.20f)
+    } else {
+        StudioTheme.PressedStrong
+    }
+    val background = if (enabled) pressColor(restingBackground, pressedBackground, press) else baseBackground
+    val pressedBorder = if (accent) {
+        pressColor(StudioTheme.Accent, Color.White, 0.35f)
+    } else {
+        StudioTheme.PressedBorder
+    }
     Box(
         Modifier.height(26.dp)
-            .background(
-                if (accent) StudioTheme.Accent else StudioTheme.PanelRaised,
+            .background(background)
+            .border(1.dp, pressColor(Color.Transparent, pressedBorder, press))
+            .studioPressedInset(press)
+            .hoverable(interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
             )
-            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 9.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -2116,7 +2204,7 @@ private fun FindBarTextAction(
             color = when {
                 !enabled -> StudioTheme.TextMuted.copy(alpha = 0.45f)
                 accent -> EditorBackground
-                else -> StudioTheme.Text
+                else -> pressColor(StudioTheme.Text, StudioTheme.TextBright, press)
             },
             fontSize = 11.sp,
         )

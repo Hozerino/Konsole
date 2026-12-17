@@ -18,6 +18,9 @@ internal object StudioTheme {
     val Border = Color(0xFF292D34)
     val BorderStrong = Color(0xFF3A4049)
     val Hover = Color(0x0DFFFFFF)
+    val Pressed = Color(0xFF303845)
+    val PressedStrong = Color(0xFF394455)
+    val PressedBorder = Color(0xFF5C687B)
 
     // Text.
     val Text = Color(0xFFC4CAD2)

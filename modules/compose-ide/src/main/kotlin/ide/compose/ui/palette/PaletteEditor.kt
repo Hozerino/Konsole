@@ -229,16 +229,30 @@ private fun PaletteTile(
 ) {
     val interaction = remember(item.key) { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val press = rememberStudioPressLevel(interaction)
+    val baseBackground = when {
+        selected -> style.selection.copy(alpha = 0.30f)
+        hovered -> style.tileRaised
+        else -> style.tile
+    }
+    val pressedBackground = if (selected) {
+        pressColor(style.selection, style.accent, 0.24f)
+    } else {
+        pressColor(style.tileRaised, StudioTheme.PressedStrong, 0.85f)
+    }
+    val pressedBorder = if (selected) {
+        pressColor(style.accent, Color.White, 0.35f)
+    } else {
+        style.accent
+    }
     Column(
         Modifier.width(width)
-            .background(
-                when {
-                    selected -> style.selection.copy(alpha = 0.30f)
-                    hovered -> style.tileRaised
-                    else -> style.tile
-                },
+            .background(pressColor(baseBackground, pressedBackground, press))
+            .border(
+                1.dp,
+                pressColor(if (selected) style.accent else style.border, pressedBorder, press),
             )
-            .border(1.dp, if (selected) style.accent else style.border)
+            .studioPressedInset(press, highlightColor = style.accent)
             .hoverable(interaction)
             .clickable(
                 interactionSource = interaction,
@@ -264,7 +278,11 @@ private fun PaletteTile(
         }
         Text(
             item.alias.ifBlank { if (item.editable) "Unnamed" else "Eraser" },
-            color = if (item.alias.isBlank() && item.editable) style.error else style.text,
+            color = if (item.alias.isBlank() && item.editable) {
+                style.error
+            } else {
+                pressColor(style.text, style.accent, press * 0.55f)
+            },
             fontSize = 9.sp,
             fontWeight = if (item.alias.isBlank()) FontWeight.Normal else FontWeight.Medium,
             maxLines = 1,

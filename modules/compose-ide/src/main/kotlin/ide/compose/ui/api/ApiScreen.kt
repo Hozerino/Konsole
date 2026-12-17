@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -204,10 +205,14 @@ private fun ApiGroupHeader(
 ) {
     val interaction = remember(category) { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val press = rememberStudioPressLevel(interaction)
+    val baseBackground = if (hovered) StudioTheme.Hover else StudioTheme.Window
     Row(
         Modifier.fillMaxWidth()
             .height(StudioMetric.Row)
-            .background(if (hovered) StudioTheme.Hover else StudioTheme.Window)
+            .background(pressColor(baseBackground, StudioTheme.Pressed, press))
+            .border(1.dp, pressColor(Color.Transparent, StudioTheme.PressedBorder, press))
+            .studioPressedInset(press)
             .hoverable(interaction)
             .clickable(
                 interactionSource = interaction,
@@ -225,7 +230,7 @@ private fun ApiGroupHeader(
         Text(
             category.uppercase(),
             Modifier.weight(1f).padding(start = 7.dp),
-            color = StudioTheme.Text,
+            color = pressColor(StudioTheme.Text, StudioTheme.TextBright, press),
             fontSize = 9.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.7.sp,
@@ -301,16 +306,19 @@ private fun ApiDetails(
 private fun ApiEntryRow(entry: ApiEntry, selected: Boolean, onClick: () -> Unit) {
     val interaction = remember(entry) { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val press = rememberStudioPressLevel(interaction)
+    val baseBackground = when {
+        selected -> StudioTheme.Selection
+        hovered -> StudioTheme.Hover
+        else -> Color.Transparent
+    }
+    val pressedBackground = if (selected) StudioTheme.PressedStrong else StudioTheme.Pressed
     Row(
         Modifier.fillMaxWidth()
             .height(30.dp)
-            .background(
-                when {
-                    selected -> StudioTheme.Selection
-                    hovered -> StudioTheme.Hover
-                    else -> androidx.compose.ui.graphics.Color.Transparent
-                },
-            )
+            .background(pressColor(baseBackground, pressedBackground, press))
+            .border(1.dp, pressColor(Color.Transparent, StudioTheme.PressedBorder, press))
+            .studioPressedInset(press)
             .hoverable(interaction)
             .clickable(
                 interactionSource = interaction,
@@ -322,12 +330,18 @@ private fun ApiEntryRow(entry: ApiEntry, selected: Boolean, onClick: () -> Unit)
         Box(
             Modifier.width(2.dp)
                 .fillMaxHeight()
-                .background(if (selected) StudioTheme.Accent else androidx.compose.ui.graphics.Color.Transparent),
+                .background(
+                    when {
+                        selected -> StudioTheme.Accent
+                        press > 0.001f -> StudioTheme.Accent.copy(alpha = press * 0.9f)
+                        else -> Color.Transparent
+                    },
+                ),
         )
         Column(Modifier.weight(1f).padding(start = 9.dp, end = 8.dp)) {
             Text(
                 entry.name,
-                color = if (selected) StudioTheme.TextBright else StudioTheme.Text,
+                color = if (selected || press > 0f) StudioTheme.TextBright else StudioTheme.Text,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 10.sp,
                 maxLines = 1,

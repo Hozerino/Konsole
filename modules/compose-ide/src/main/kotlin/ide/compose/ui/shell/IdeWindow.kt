@@ -332,6 +332,9 @@ private fun TitleBar(
             .ifBlank { "Project" }
     }
     val hasChanges = state.sourceDirty || hasUnsavedSprites
+    val aboutInteraction = remember { MutableInteractionSource() }
+    val aboutHovered by aboutInteraction.collectIsHoveredAsState()
+    val aboutPress = rememberStudioPressLevel(aboutInteraction)
     Row(
         Modifier.fillMaxWidth()
             .height(StudioMetric.TitleBar)
@@ -381,8 +384,28 @@ private fun TitleBar(
         )
         Text(
             "About",
-            Modifier.clickable(onClick = onShowAbout).padding(horizontal = 8.dp, vertical = 5.dp),
-            color = StudioTheme.TextMuted,
+            Modifier
+                .background(
+                    pressColor(
+                        if (aboutHovered) StudioTheme.Hover else Color.Transparent,
+                        StudioTheme.Pressed,
+                        aboutPress,
+                    ),
+                )
+                .border(1.dp, pressColor(Color.Transparent, StudioTheme.PressedBorder, aboutPress))
+                .studioPressedInset(aboutPress)
+                .hoverable(aboutInteraction)
+                .clickable(
+                    interactionSource = aboutInteraction,
+                    indication = null,
+                    onClick = onShowAbout,
+                )
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            color = pressColor(
+                if (aboutHovered) StudioTheme.Text else StudioTheme.TextMuted,
+                StudioTheme.TextBright,
+                aboutPress,
+            ),
             fontSize = 10.sp,
             fontWeight = FontWeight.Medium,
         )
@@ -410,10 +433,15 @@ private fun TopBarMenu(
     var anchorHeight by remember(label) { mutableStateOf(0) }
     val interaction = remember(label) { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val press = rememberStudioPressLevel(interaction, enabled)
+    val baseBackground = if (hovered && enabled) StudioTheme.Hover else Color.Transparent
+    val background = if (enabled) pressColor(baseBackground, StudioTheme.Pressed, press) else baseBackground
     Box {
         Text(
             label,
-            Modifier.background(if (hovered && enabled) StudioTheme.Hover else Color.Transparent)
+            Modifier.background(background)
+                .border(1.dp, pressColor(Color.Transparent, StudioTheme.PressedBorder, press))
+                .studioPressedInset(press)
                 .hoverable(interaction)
                 .clickable(
                     interactionSource = interaction,
@@ -425,6 +453,7 @@ private fun TopBarMenu(
                 .onSizeChanged { anchorHeight = it.height },
             color = when {
                 !enabled -> StudioTheme.TextFaint
+                press > 0f -> StudioTheme.TextBright
                 hovered -> StudioTheme.TextBright
                 else -> StudioTheme.TextMuted
             },
@@ -638,20 +667,28 @@ private fun ScreenTabs(state: IdeUiState, onSelect: (IdeScreen) -> Unit) {
             val selected = state.screen == screen
             val interaction = remember(screen) { MutableInteractionSource() }
             val hovered by interaction.collectIsHoveredAsState()
+            val press = rememberStudioPressLevel(interaction)
+            val baseBackground = when {
+                selected -> StudioTheme.Panel
+                hovered -> StudioTheme.Hover
+                else -> Color.Transparent
+            }
+            val pressedBackground = if (selected) StudioTheme.PressedStrong else StudioTheme.Pressed
             Box(
                 Modifier.fillMaxHeight()
-                    .background(
-                        when {
-                            selected -> StudioTheme.Panel
-                            hovered -> StudioTheme.Hover
-                            else -> Color.Transparent
-                        },
-                    )
+                    .background(pressColor(baseBackground, pressedBackground, press))
+                    .border(1.dp, pressColor(Color.Transparent, StudioTheme.PressedBorder, press))
+                    .studioPressedInset(press)
                     .drawBehind {
-                        if (selected) {
+                        val underline = when {
+                            selected -> StudioTheme.Accent
+                            press > 0.001f -> StudioTheme.Accent.copy(alpha = press * 0.85f)
+                            else -> Color.Transparent
+                        }
+                        if (underline.alpha > 0f) {
                             val stroke = 2.dp.toPx()
                             drawRect(
-                                StudioTheme.Accent,
+                                underline,
                                 topLeft = Offset(0f, size.height - stroke),
                                 size = Size(size.width, stroke),
                             )
@@ -668,7 +705,11 @@ private fun ScreenTabs(state: IdeUiState, onSelect: (IdeScreen) -> Unit) {
             ) {
                 Text(
                     screen.label.uppercase(),
-                    color = if (selected) StudioTheme.TextBright else StudioTheme.TextMuted,
+                    color = if (selected || press > 0f) {
+                        StudioTheme.TextBright
+                    } else {
+                        StudioTheme.TextMuted
+                    },
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 1.1.sp,

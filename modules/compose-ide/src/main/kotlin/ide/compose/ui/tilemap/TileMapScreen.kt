@@ -831,11 +831,27 @@ private fun TileMapSidePanel(
                             if (state.selectedTile >= 0) {
                                 val manageInteraction = remember { MutableInteractionSource() }
                                 val manageHovered by manageInteraction.collectIsHoveredAsState()
+                                val managePress = rememberStudioPressLevel(manageInteraction)
                                 Row(
                                     Modifier.fillMaxWidth()
-                                        .background(if (manageHovered) StudioTheme.Hover else Color.Transparent)
+                                        .background(
+                                            pressColor(
+                                                if (manageHovered) StudioTheme.Hover else Color.Transparent,
+                                                StudioTheme.Pressed,
+                                                managePress,
+                                            ),
+                                        )
+                                        .border(
+                                            1.dp,
+                                            pressColor(Color.Transparent, StudioTheme.PressedBorder, managePress),
+                                        )
+                                        .studioPressedInset(managePress)
                                         .hoverable(manageInteraction)
-                                        .clickable { tab = MapSidePanelTab.FLAGS }
+                                        .clickable(
+                                            interactionSource = manageInteraction,
+                                            indication = null,
+                                            onClick = { tab = MapSidePanelTab.FLAGS },
+                                        )
                                         .padding(horizontal = 2.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -846,14 +862,18 @@ private fun TileMapSidePanel(
                                             "${selectedFlags.size} flags on this tile"
                                         },
                                         Modifier.weight(1f),
-                                        color = StudioTheme.TextMuted,
+                                        color = pressColor(StudioTheme.TextMuted, StudioTheme.TextBright, managePress),
                                         fontSize = 9.sp,
                                     )
-                                    Text("Manage", color = StudioTheme.Accent, fontSize = 9.sp)
+                                    Text(
+                                        "Manage",
+                                        color = pressColor(StudioTheme.Accent, Color.White, managePress * 0.35f),
+                                        fontSize = 9.sp,
+                                    )
                                     Spacer(Modifier.width(3.dp))
                                     StudioGlyph(
                                         StudioGlyphKind.ChevronRight,
-                                        StudioTheme.Accent,
+                                        pressColor(StudioTheme.Accent, Color.White, managePress * 0.35f),
                                         Modifier.size(10.dp),
                                     )
                                 }
@@ -1019,16 +1039,24 @@ private fun EmptyTileChoice(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val press = rememberStudioPressLevel(interaction)
+    val baseBackground = when {
+        selected -> StudioTheme.Selection
+        hovered -> StudioTheme.PanelRaised
+        else -> StudioTheme.EditorBackground
+    }
+    val pressedBackground = if (selected) StudioTheme.PressedStrong else StudioTheme.Pressed
+    val baseBorder = if (selected) StudioTheme.Accent else StudioTheme.Border
+    val pressedBorder = if (selected) {
+        pressColor(StudioTheme.Accent, Color.White, 0.35f)
+    } else {
+        StudioTheme.Accent
+    }
     Column(
         Modifier.width(68.dp)
-            .background(
-                when {
-                    selected -> StudioTheme.Selection
-                    hovered -> StudioTheme.PanelRaised
-                    else -> StudioTheme.EditorBackground
-                },
-            )
-            .border(1.dp, if (selected) StudioTheme.Accent else StudioTheme.Border)
+            .background(pressColor(baseBackground, pressedBackground, press))
+            .border(1.dp, pressColor(baseBorder, pressedBorder, press))
+            .studioPressedInset(press, highlightColor = StudioTheme.Accent)
             .hoverable(interaction)
             .clickable(
                 interactionSource = interaction,
@@ -1041,7 +1069,7 @@ private fun EmptyTileChoice(
         EmptyTileSwatch(Modifier.fillMaxWidth().aspectRatio(1f))
         Text(
             "Empty",
-            color = if (selected) StudioTheme.TextBright else StudioTheme.Text,
+            color = if (selected || press > 0f) StudioTheme.TextBright else StudioTheme.Text,
             fontSize = 9.sp,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
             maxLines = 1,

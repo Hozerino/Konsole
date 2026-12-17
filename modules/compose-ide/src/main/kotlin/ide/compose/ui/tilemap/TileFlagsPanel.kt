@@ -199,16 +199,20 @@ private fun FlagRow(
 ) {
     val interaction = remember(name) { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val press = rememberStudioPressLevel(interaction, enabled)
+    val baseBackground = when {
+        editing -> StudioTheme.Selection
+        hovered -> StudioTheme.Hover
+        else -> Color.Transparent
+    }
+    val pressedBackground = if (editing) StudioTheme.PressedStrong else StudioTheme.Pressed
+    val background = if (enabled) pressColor(baseBackground, pressedBackground, press) else baseBackground
     Row(
         Modifier.fillMaxWidth()
             .height(StudioMetric.ControlSmall)
-            .background(
-                when {
-                    editing -> StudioTheme.Selection
-                    hovered -> StudioTheme.Hover
-                    else -> Color.Transparent
-                },
-            )
+            .background(background)
+            .border(1.dp, pressColor(Color.Transparent, StudioTheme.PressedBorder, press))
+            .studioPressedInset(press)
             .hoverable(interaction)
             .clickable(
                 interactionSource = interaction,
@@ -223,12 +227,20 @@ private fun FlagRow(
         Box(Modifier.size(6.dp).background(flagColor(name)))
         Box(
             Modifier.size(13.dp)
-                .background(if (checked) StudioTheme.Accent else Color.Transparent)
+                .background(
+                    if (checked) {
+                        pressColor(StudioTheme.Accent, StudioTheme.PressedStrong, press * 0.4f)
+                    } else {
+                        Color.Transparent
+                    },
+                )
                 .border(
                     1.dp,
                     when {
-                        checked -> StudioTheme.Accent
-                        hovered && enabled -> StudioTheme.BorderStrong
+                        !enabled -> StudioTheme.Border
+                        checked -> pressColor(StudioTheme.Accent, StudioTheme.PressedBorder, press)
+                        press > 0f -> StudioTheme.PressedBorder
+                        hovered -> StudioTheme.BorderStrong
                         else -> StudioTheme.Border
                     },
                 ),
@@ -241,7 +253,11 @@ private fun FlagRow(
         Text(
             name,
             Modifier.weight(1f),
-            color = if (enabled) StudioTheme.Text else StudioTheme.TextMuted,
+            color = when {
+                !enabled -> StudioTheme.TextMuted
+                press > 0f -> pressColor(StudioTheme.Text, StudioTheme.TextBright, press)
+                else -> StudioTheme.Text
+            },
             fontSize = 11.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
