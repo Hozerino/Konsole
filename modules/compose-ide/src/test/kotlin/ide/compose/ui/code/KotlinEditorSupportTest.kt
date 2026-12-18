@@ -152,7 +152,7 @@ class KotlinEditorSupportTest {
     @Test
     fun resolvesParameterTypesFromTheCurrentFile() {
         val source = """
-            class FakeGame : Game {
+            class KGame : Game {
                 override fun draw(graphics: Graphics) {
                     graphics.
                 }

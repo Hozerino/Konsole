@@ -10,7 +10,7 @@ class Player(
     var y: Int,
 )
 
-class FakeGame(
+class KGame(
     private val graphics: Graphics,
     private val input: Input,
 ) : Game {

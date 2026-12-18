@@ -2,6 +2,7 @@ package konsole.runner.adapters.out.content
 
 import konsole.Palette
 import konsole.runner.application.ports.GameContentPort
+import java.lang.reflect.Modifier
 import java.net.URLClassLoader
 import java.nio.file.Files
 import java.nio.file.Path
@@ -38,27 +39,24 @@ internal class GameFolder private constructor(
             val root = path.toAbsolutePath().normalize()
             require(Files.isDirectory(root)) { "Game folder does not exist: $root" }
 
-            val outputDirectories = listOf(
+            val classDirectories = listOf(
                 root.resolve("build/classes/kotlin/main"),
                 root.resolve("build/classes/java/main"),
-                root.resolve("build/resources/main"),
+                root.resolve("build/tmp/kotlin-classes/main"),
             ).filter(Files::isDirectory)
-            val entryPoint = System.getProperty("konsole.gameClass", "game.FakeGame")
-            val classFile = Path.of(entryPoint.replace('.', '/') + ".class")
-            val hasGameClass = outputDirectories.any { Files.isRegularFile(it.resolve(classFile)) } ||
-                Files.isRegularFile(root.resolve(classFile))
-            require(hasGameClass) {
+            require(classDirectories.isNotEmpty()) {
                 "Game folder has no compiled output. Build the game first, then select its project folder."
             }
 
             val assets = root.resolve("assets").takeIf(Files::isDirectory) ?: root
-            val classDirectories = outputDirectories +
-                listOf(root.takeIf { Files.isRegularFile(it.resolve(classFile)) }).filterNotNull()
             val urls = classDirectories
-                .distinct()
-                .filter(Files::isDirectory)
                 .map { it.toUri().toURL() }
                 .toMutableList()
+            listOf(
+                root.resolve("build/resources/main"),
+                root.resolve("build/classes/java/main"),
+                root.resolve("build/tmp/kotlin-classes/main"),
+            ).filter(Files::isDirectory).distinct().forEach { urls += it.toUri().toURL() }
             if (Files.isDirectory(root.resolve("assets"))) {
                 urls += root.resolve("assets").toUri().toURL()
             }
@@ -77,11 +75,60 @@ internal class GameFolder private constructor(
                 }
             }
 
-            return GameFolder(
-                entryPoint,
-                assets,
-                URLClassLoader(urls.toTypedArray(), GameFolder::class.java.classLoader),
-            )
+            val loader = URLClassLoader(urls.distinct().toTypedArray(), GameFolder::class.java.classLoader)
+            try {
+                val discovered = discoverGameImplementations(classDirectories, loader)
+                val requested = System.getProperty("konsole.gameClass")?.trim()?.takeIf { it.isNotEmpty() }
+                val entryPoint = when {
+                    requested != null && requested in discovered -> requested
+                    discovered.size == 1 -> discovered.single()
+                    discovered.isEmpty() -> throw IllegalArgumentException(
+                        "Game folder has no class that implements konsole.Game. Build the game first, " +
+                            "then select its project folder.",
+                    )
+                    else -> throw IllegalArgumentException(
+                        "Game folder must define exactly one class that implements konsole.Game, " +
+                            "but found ${discovered.size}: ${discovered.joinToString(", ")}",
+                    )
+                }
+                return GameFolder(entryPoint, assets, loader)
+            } catch (error: Throwable) {
+                loader.close()
+                throw error
+            }
+        }
+
+        private fun discoverGameImplementations(
+            classDirectories: List<Path>,
+            loader: ClassLoader,
+        ): List<String> {
+            val gameType = konsole.Game::class.java
+            val found = sortedSetOf<String>()
+            classDirectories.forEach { directory ->
+                Files.walk(directory).use { paths ->
+                    paths.filter { path ->
+                        Files.isRegularFile(path) && path.fileName.toString().endsWith(".class")
+                    }.forEach { classFile ->
+                        val className = directory.relativize(classFile)
+                            .joinToString(".") { it.toString() }
+                            .removeSuffix(".class")
+                        if (className == "module-info" || className == "package-info" ||
+                            className.startsWith("META-INF.")
+                        ) {
+                            return@forEach
+                        }
+                        val type = runCatching {
+                            Class.forName(className, false, loader)
+                        }.getOrNull() ?: return@forEach
+                        if (!type.isInterface && !type.isAnnotation && !type.isEnum && !type.isSynthetic &&
+                            !Modifier.isAbstract(type.modifiers) && gameType.isAssignableFrom(type)
+                        ) {
+                            found.add(className)
+                        }
+                    }
+                }
+            }
+            return found.toList()
         }
     }
 }

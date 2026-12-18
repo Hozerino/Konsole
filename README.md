@@ -17,6 +17,28 @@ class MyGame(
 }
 ```
 
+The starter project puts its game in `src/main/kotlin/game/KGame.kt`, but that
+filename and class name are not special. After the project is compiled, the IDE
+and folder-mode runner use reflection to find the single concrete class that
+implements `konsole.Game`. A project must define exactly one such class.
+
+```mermaid
+flowchart LR
+    source["Kotlin source<br/>(any .kt file)"] --> compile["Gradle compiles<br/>the project"]
+    compile --> classes["build/classes/..."]
+    classes --> reflect["Reflection scans compiled<br/>classes for konsole.Game"]
+    reflect -->|"exactly one"| entry["Game class + source file"]
+    entry --> ide["IDE opens and protects<br/>that source file"]
+    entry --> runner["Runner creates<br/>that game class"]
+    reflect -->|"none or more than one"| invalid["Project validation error"]
+```
+
+Before the first build there are no classes to inspect, so the IDE only checks
+that a Kotlin source file exists under `src/main/kotlin`, opens the project, and
+compiles it on the first run. The standalone folder-mode runner requires
+compiled classes and can use `-Dkonsole.gameClass=<name>` to choose one when a
+project intentionally has more than one implementation.
+
 The runner manages the game loop, calling these methods in order:
 
 ### 1. `initialize()`

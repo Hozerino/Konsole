@@ -1,8 +1,12 @@
 # Konsole game project
 
-This Gradle project contains your game source at
-`src/main/kotlin/game/FakeGame.kt`, and its spritesheet and palette under
-`assets/game/`. Import this folder into your external editor to edit the game.
+This Gradle project starts with its game source at
+`src/main/kotlin/game/KGame.kt`, and its spritesheet and palette under
+`assets/game/`. `KGame.kt` is only the starter filename: once the project is
+compiled, the IDE and folder-mode runner find the single concrete
+`konsole.Game` implementation by reflection, so that class can live in any
+Kotlin source file under `src/main/kotlin`. Import this folder into your
+external editor to edit the game.
 
 The project uses the Gradle wrapper and includes the Konsole engine and desktop
 runner as a fat JAR in `libs/`. To add another dependency, declare it in
@@ -16,16 +20,19 @@ To develop or debug this project by running it directly in IntelliJ IDEA,
 create or edit an Application run configuration for
 `konsole.runner.Lwjgl3Launcher` and set:
 
-**VM options**
-
-```text
--Dkonsole.gameClass=game.FakeGame
-```
-
 **Program arguments**
 
 ```text
 --game-dir "$PROJECT_DIR$"
+```
+
+Folder mode discovers the single concrete `konsole.Game` implementation from
+compiled classes. The IDE's project validation requires exactly one
+implementation. When launching folder mode directly and the project
+intentionally contains more than one, add this VM option to choose one:
+
+```text
+-Dkonsole.gameClass=game.KGame
 ```
 
 The project's screen resolution belongs in `assets/game/konsole.properties`
@@ -57,8 +64,11 @@ From a shell, create a cartridge with:
 gradlew.bat packageGameCartridge
 ```
 
-The `.kcart` is written under `build/distributions/`. To create the standalone
-ZIP with its private Java runtime, run:
+The `.kcart` is written under `build/distributions/`. A cartridge stores its
+entry point explicitly as `entryPoint=game.KGame` in
+`META-INF/konsole-cartridge.properties`; if you rename the game class, update
+`generateCartridgeManifest` in `build.gradle` too. To create the standalone ZIP
+with its private Java runtime, run:
 
 ```text
 gradlew.bat packageGameRelease
@@ -77,5 +87,6 @@ java -jar libs/konsole_runner.jar --game-dir .
 
 The runner reads compiled classes and resources from `build/`, assets from
 `assets/`, and extra dependency JARs from `build/runner-libs/`, `libs/`, or
-`lib/`. The folder mode requires compiled game classes; it does not compile
+`lib/`. Folder mode requires compiled game classes and discovers the single
+concrete `konsole.Game` implementation by reflection; it does not compile
 source code.

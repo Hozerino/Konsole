@@ -42,6 +42,7 @@ class IdeController(
     private val _state = MutableStateFlow(
         IdeUiState(
             projectPath = project.root.toString(),
+            gameEntryPath = projectEntryPath(project),
             sourcePath = project.sourcePath.toString(),
             spritesheetPath = project.spritesheetPath.toString(),
         ),
@@ -219,6 +220,7 @@ class IdeController(
                 projectSettings = newSettings,
                 externalEditorEnabled = false,
                 projectPath = newProject.root.toString(),
+                gameEntryPath = projectEntryPath(newProject),
                 sourcePath = newProject.sourcePath.toString(),
                 spritesheetPath = newProject.spritesheetPath.toString(),
                 spritesheetError = null,
@@ -1131,6 +1133,9 @@ class IdeController(
             output = (_state.value.output + "$reason\n").takeLast(MAX_OUTPUT_LENGTH),
         )
     }
+
+    private fun projectEntryPath(workspace: ProjectWorkspace): String =
+        workspace.root.relativize(workspace.sourcePath).toString().replace('\\', '/')
 
     private fun runTask(): String = "run"
 

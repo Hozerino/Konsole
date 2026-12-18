@@ -31,6 +31,7 @@ data class IdeUiState(
     val projectSettings: ProjectSettings = ProjectSettings(),
     val externalEditorEnabled: Boolean = false,
     val projectPath: String = "",
+    val gameEntryPath: String = "",
     val sourcePath: String = "",
     val spritesheetPath: String = "",
     val spritesheetError: String? = null,

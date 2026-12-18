@@ -145,8 +145,21 @@ progress and stream Gradle output.
 `ProjectRepository.createProject()` copies the staged starter template, then
 creates the requested spritesheet, palette, default tile map, tile-flag file,
 project settings, and project name. `ProjectRepository.openProject()` validates
-the Gradle wrapper, build files, required game entry point, spritesheet, and
-runner JAR before the IDE opens the project.
+the Gradle wrapper, build files, exactly one concrete `konsole.Game`
+implementation (found reflectively from compiled classes, with a source-tree
+fallback before the first build), spritesheet, and runner JAR before the IDE
+opens the project.
+
+```mermaid
+flowchart LR
+    source["Project source<br/>any .kt under src/main/kotlin"] --> build["Gradle build"]
+    build --> classes["Compiled classes"]
+    classes --> scan["Reflection scans for<br/>concrete konsole.Game"]
+    scan -->|"exactly one"| sourceFile["Read class SourceFile metadata<br/>and resolve its .kt file"]
+    sourceFile --> ide["IDE opens/protects entry source"]
+    scan -->|"none or multiple"| error["Validation error"]
+    source -.->|"no compiled classes yet"| fallback["Accept source tree,<br/>compile after opening"]
+```
 
 The IDE stages `releases/template` into
 `modules/compose-ide/build/bundled-project` with the Gradle wrapper and
@@ -188,10 +201,13 @@ Its `build.gradle` owns game-specific tasks:
 - `packageGameRelease` packages the cartridge and runner into a
   platform-specific app image and ZIP containing a private Java runtime.
 
-The template's `konsole.gameClass` property selects the folder-mode game
-entry point; cartridges carry their entry point in
-`META-INF/konsole-cartridge.properties`. The project palette, spritesheet, tile
-map, tile flags, and resolution settings live under `assets/game/`.
+Folder mode discovers the single concrete `konsole.Game` implementation from
+the compiled classes. The template's `konsole.gameClass` property is an
+optional override for choosing one class when a project intentionally contains
+more than one implementation. Cartridges still carry an explicit entry point in
+`META-INF/konsole-cartridge.properties`; the template writes `game.KGame` by
+default. The project palette, spritesheet, tile map, tile flags, and resolution
+settings live under `assets/game/`.
 
 ## Root build and portable IDE release
 

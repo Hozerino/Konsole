@@ -25,13 +25,55 @@ import konsole.TileMapFormat
 class ProjectRepository private constructor(override val root: Path) : ProjectWorkspace {
     override val projectName: String by lazy { readProjectName() }
     override val projectVersion: String by lazy { readProjectVersion() }
-    override val sourcePath: Path = root.resolve("src/main/kotlin/game/FakeGame.kt")
+    override val sourcePath: Path = resolveGameSourcePath()
     override val spritesheetPath: Path = root.resolve("assets/game/sprites.png")
     override val palettePath: Path = root.resolve("assets/game/palette.txt")
     override val tileFlagsPath: Path = root.resolve("assets/game/tileflags.txt")
     override val tileMapPath: Path = root.resolve("assets/game/tilemap.txt")
     val propertiesPath: Path = spritesheetPath.parent.resolve("konsole.properties")
     private val sourceDirectory: Path = sourcePath.parent
+
+    private fun resolveGameSourcePath(): Path {
+        val reflected = findGameImplementations(root)
+            .singleOrNull()
+            ?.relativePath
+            ?.let { root.resolve(it).normalize() }
+            ?.takeIf { Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) && !hasSymlinkFromRoot(it) }
+        if (reflected != null) return reflected
+
+        val conventional = root.resolve("src/main/kotlin/game/KGame.kt")
+        if (Files.isRegularFile(conventional, LinkOption.NOFOLLOW_LINKS) &&
+            !hasSymlinkFromRoot(conventional)
+        ) {
+            return conventional
+        }
+
+        val sourceRoot = root.resolve("src/main/kotlin")
+        if (Files.isDirectory(sourceRoot, LinkOption.NOFOLLOW_LINKS) &&
+            !Files.isSymbolicLink(sourceRoot)
+        ) {
+            val firstSource = mutableListOf<Path>()
+            Files.walkFileTree(sourceRoot, object : SimpleFileVisitor<Path>() {
+                override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    if (dir != sourceRoot && (attrs.isSymbolicLink || Files.isSymbolicLink(dir))) {
+                        return FileVisitResult.SKIP_SUBTREE
+                    }
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    if (attrs.isRegularFile && !attrs.isSymbolicLink &&
+                        file.fileName.toString().endsWith(".kt")
+                    ) {
+                        firstSource.add(file)
+                    }
+                    return FileVisitResult.CONTINUE
+                }
+            })
+            firstSource.sortedBy { it.toString() }.firstOrNull()?.let { return it }
+        }
+        return root.resolve("src/main/kotlin/game/KGame.kt")
+    }
 
     override fun sourceFiles(): List<String> = Files.walk(sourceDirectory).use { paths ->
         paths.filter { path ->
@@ -426,7 +468,7 @@ class ProjectRepository private constructor(override val root: Path) : ProjectWo
             }
         }
         require(!containsGameEntryPoint(source)) {
-            "The game entry point FakeGame.kt cannot be renamed."
+            "The game entry point ${sourcePath.fileName} cannot be renamed."
         }
         val target = source.resolveSibling(newName)
         Files.move(source, target)
@@ -436,7 +478,7 @@ class ProjectRepository private constructor(override val root: Path) : ProjectWo
     override fun deleteSourceEntry(projectRelativePath: String) {
         val target = resolveSourceEntry(projectRelativePath)
         require(!containsGameEntryPoint(target)) {
-            "The game entry point FakeGame.kt cannot be deleted."
+            "The game entry point ${sourcePath.fileName} cannot be deleted."
         }
         Files.walkFileTree(target, object : SimpleFileVisitor<Path>() {
             override fun visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult {
@@ -467,11 +509,8 @@ class ProjectRepository private constructor(override val root: Path) : ProjectWo
         return candidate
     }
 
-    private fun containsGameEntryPoint(path: Path): Boolean {
-        val gameEntryPoint = sourceDirectory.resolve("FakeGame.kt")
-        return (path == gameEntryPoint || gameEntryPoint.startsWith(path)) &&
-            Files.exists(gameEntryPoint, LinkOption.NOFOLLOW_LINKS)
-    }
+    private fun containsGameEntryPoint(path: Path): Boolean =
+        sourcePath.startsWith(path) && Files.exists(sourcePath, LinkOption.NOFOLLOW_LINKS)
 
     private fun readProjectName(): String {
         val settings = root.resolve("settings.gradle")
@@ -651,7 +690,11 @@ class ProjectRepository private constructor(override val root: Path) : ProjectWo
                     "$PROJECT_FORMAT_VERSION_KEY=$CURRENT_PROJECT_FORMAT_VERSION\n" +
                         "$PROJECT_RELEASE_VERSION_KEY=$currentReleaseVersion\n",
                 )
-                return openProject(target, currentReleaseVersion = currentReleaseVersion)
+                // The project was just copied from the starter template and has
+                // not been compiled yet. Its entry source is resolved lazily;
+                // the IDE's prepare step compiles the classes used by later
+                // reflection-based validation.
+                return ProjectRepository(target)
             } catch (error: Exception) {
                 target.toFile().deleteRecursively()
                 throw error
@@ -986,11 +1029,30 @@ class ProjectRepository private constructor(override val root: Path) : ProjectWo
                 return "Missing Gradle wrapper (gradlew.bat or gradlew)."
             }
 
-            val bundledSource = root.resolve("src/main/kotlin/game/FakeGame.kt")
-            val bundledSprites = root.resolve("assets/game/sprites.png")
-            if (!Files.isRegularFile(bundledSource)) {
-                return "Missing required game source: src/main/kotlin/game/FakeGame.kt"
+            // Reflection is authoritative once the project has compiled output.
+            // A project that has never been built has no classes to inspect, so
+            // its source tree is checked instead and the IDE compiles it after
+            // opening. This keeps freshly copied or cleaned projects openable
+            // without parsing source text.
+            if (hasCompiledClasses(root)) {
+                val gameImplementations = findGameImplementations(root)
+                if (gameImplementations.isEmpty()) {
+                    return "Project must define exactly one class that implements the Game interface, " +
+                        "but found none."
+                }
+                if (gameImplementations.size > 1) {
+                    val declarations = gameImplementations.joinToString(", ") {
+                        "${it.className} (${it.relativePath})"
+                    }
+                    return "Project must define exactly one class that implements the Game interface, " +
+                        "but found ${gameImplementations.size}: $declarations"
+                }
+            } else if (!hasGameSource(root)) {
+                return "Project must define exactly one class that implements the Game interface, " +
+                    "but found none."
             }
+
+            val bundledSprites = root.resolve("assets/game/sprites.png")
             if (!Files.isRegularFile(bundledSprites)) {
                 return "Missing required spritesheet: assets/game/sprites.png"
             }
@@ -1028,8 +1090,8 @@ class ProjectRepository private constructor(override val root: Path) : ProjectWo
             ) {
                 return "missing the Gradle wrapper files under gradle/wrapper"
             }
-            if (!Files.isRegularFile(template.resolve("src/main/kotlin/game/FakeGame.kt"))) {
-                return "missing src/main/kotlin/game/FakeGame.kt"
+            if (!hasGameSource(template)) {
+                return "missing game source under src/main/kotlin"
             }
             if (!Files.isRegularFile(template.resolve("libs/$ENGINE_LIBRARY"))) {
                 return "missing libs/$ENGINE_LIBRARY"

@@ -88,7 +88,7 @@ Gradle build files and wrapper.
 
 ```text
 <project>/
-  src/main/kotlin/game/FakeGame.kt
+  src/main/kotlin/game/KGame.kt   # template default, not a required filename
   assets/game/palette.txt
   assets/game/sprites.png
   assets/game/konsole.properties
@@ -98,6 +98,24 @@ Gradle build files and wrapper.
   gradlew, gradlew.bat
   gradle/wrapper/...
 ```
+
+`KGame.kt` is only the starter entry source. Once the project is compiled, the
+IDE and folder-mode runner use reflection to find the single concrete class
+implementing `konsole.Game`, then resolve its actual source file from the class
+metadata. Projects without compiled classes are accepted from their source
+tree and compiled after opening.
+
+```mermaid
+flowchart TD
+    start["Open project in IDE<br/>or run --game-dir"] --> built{"Compiled classes<br/>present?"}
+    built -->|"yes"| scan["Reflect over build/ classes<br/>for concrete konsole.Game"]
+    scan --> one{"Exactly one<br/>implementation?"}
+    one -->|"yes"| entry["Use that class<br/>(resolve its .kt via SourceFile)"]
+    one -->|"none"| bad["Reject: no Game implementation"]
+    one -->|"several"| multi["IDE: reject<br/>Runner: fail unless<br/>konsole.gameClass selects one"]
+    built -->|"no (IDE only)"| source{"Kotlin source under<br/>src/main/kotlin?"}
+    source -->|"yes"| accept["Accept project,<br/>compile after opening"]
+    source -->|"no"| bad
 
 The default engine and runner ship as `libs/konsole_runner.jar`. Extra
 dependencies are declared in `build.gradle`; Gradle resolves them once and
@@ -263,7 +281,10 @@ java -jar path\to\konsole_runner.jar --game-dir path\to\game-project
 The project folder must contain compiled classes under `build/classes/`,
 resources under `build/resources/`, and assets under `assets/`. The runner also
 loads dependency JARs from `build/runner-libs/`, `libs/`, or `lib/`. Folder mode
-runs compiled output; it does not compile the project's source.
+runs compiled output; it does not compile the project's source. It discovers
+the single concrete `konsole.Game` implementation reflectively.
+`-Dkonsole.gameClass=<fully.qualified.Name>` is an optional override when the
+project intentionally contains more than one implementation.
 
 ## Compile & Run
 
@@ -282,9 +303,12 @@ with:
 
 The template's `run` task launches the runner with `--game-dir <project>`.
 It loads compiled classes and resources from `build/`, assets from `assets/`,
-and the staged runtime dependency JARs from `build/runner-libs/`. The
-`KONSOLE_SPRITESHEET` environment variable is passed through as
-`-Dkonsole.spritesheet=...`. Compile & Run does not create a `.kcart`.
+and the staged runtime dependency JARs from `build/runner-libs/`. Folder mode
+uses reflection to find the project's single concrete `konsole.Game`
+implementation; `-Dkonsole.gameClass=...` is only needed to choose one when
+several implementations are present. The `KONSOLE_SPRITESHEET` environment
+variable is passed through as `-Dkonsole.spritesheet=...`. Compile & Run does
+not create a `.kcart`.
 
 The release launcher does not force `-Dkonsole.offline=true`. The bundled
 Gradle home covers the default engine jars without a network, while newly added
@@ -303,7 +327,11 @@ The runner then:
 palette, then runs `packageGameCartridge`. The resulting `.kcart` contains
 compiled game code, assets, and resolved user runtime dependencies. The runner
 and core API are not duplicated in the cartridge; the runner loads it using a
-child classloader and provides the shared API.
+child classloader and provides the shared API. Cartridges store an explicit
+`entryPoint` in `META-INF/konsole-cartridge.properties` rather than scanning
+classes; the template writes `game.KGame` by default, so update
+`generateCartridgeManifest` in the project's `build.gradle` if the game class
+was renamed.
 
 **Standalone** runs `packageGameRelease`. Gradle packages the runner JAR and
 cartridge side-by-side, and `jpackage` adds a private Java runtime. The app

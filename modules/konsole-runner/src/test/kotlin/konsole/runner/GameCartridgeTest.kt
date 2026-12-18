@@ -21,7 +21,7 @@ class GameCartridgeTest {
             val cartridge = GameCartridge.open(archive)
             val extractedDirectory = cartridge.assetsDirectory()
             cartridge.use {
-                assertEquals("game.FakeGame", cartridge.entryPoint)
+                assertEquals("game.KGame", cartridge.entryPoint)
                 assertEquals("320", cartridge.gameProperties().getProperty("screen.width"))
                 assertNotNull(cartridge.resource("game/palette.txt"))
                 cartridge.loadPalette()
@@ -48,7 +48,7 @@ class GameCartridgeTest {
             ZipOutputStream(Files.newOutputStream(path)).use { zip ->
                 val entries = listOf(
                     "META-INF/konsole-cartridge.properties" to
-                        "formatVersion=1\napiVersion=1\nentryPoint=game.FakeGame\n",
+                        "formatVersion=1\napiVersion=1\nentryPoint=game.KGame\n",
                 ) + files
                 entries.forEach { (name, contents) ->
                     zip.putNextEntry(ZipEntry(name))

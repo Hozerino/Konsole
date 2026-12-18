@@ -30,7 +30,7 @@ The project separates the game API, desktop runtime, and authoring tools:
   runtime.
 
 The starter game lives in
-`releases/template/src/main/kotlin/game/FakeGame.kt`, with its sprite sheet and
+`releases/template/src/main/kotlin/game/KGame.kt`, with its sprite sheet and
 palette in `releases/template/assets/game/`. The starter draws its player with
 `graphics.dot`, so it renders before any spritesheet art exists. The IDE edits
 those files and launches the runner with the compiled project folder.
@@ -116,8 +116,29 @@ aliases fail at runtime with an error that lists the available names.
 The intended creation loop is to edit game code and pixel assets in the IDE,
 press **Compile & Run**, see the game, read build output, and iterate. The
 Compose editor is still an early-stage tool rather than a general project
-manager or a full-featured Kotlin IDE, and currently expects the starter
-project's file layout.
+manager or a full-featured Kotlin IDE, and expects the standard project folders
+(`src/main/kotlin`, `assets/game`, and `libs`). The game entry source itself can
+use any filename or package under `src/main/kotlin`; once compiled, the IDE
+finds the single concrete `konsole.Game` implementation by reflection.
+
+```mermaid
+flowchart TD
+    open["Open project"] --> compiled{"Compiled classes<br/>present?"}
+    compiled -->|"yes"| reflect["Scan build/classes and<br/>build/tmp/kotlin-classes"]
+    reflect --> count{"Concrete konsole.Game<br/>implementations"}
+    count -->|"exactly one"| metadata["Read the class's SourceFile<br/>metadata + package"]
+    metadata --> entry["Resolve and protect the<br/>actual .kt entry file"]
+    count -->|"none or several"| reject["Reject the project"]
+    compiled -->|"no"| source{"Game source exists<br/>under src/main/kotlin?"}
+    source -->|"yes"| fallback["Accept, open, and compile<br/>(KGame.kt is the convention)"]
+    source -->|"no"| reject
+    entry --> edit["Edit, Compile & Run,<br/>or Export .kcart"]
+    fallback --> edit
+```
+
+The same rule applies to the standalone runner in folder mode: it scans the
+compiled classes and requires exactly one implementation. Cartridges are the
+exception; they carry an explicit entry point instead of scanning.
 
 ## How the mini-engine works
 
@@ -266,7 +287,7 @@ graphics.spr(x, y, 1, 0)                         // tile 1, row 0
 graphics.spr(x, y, 0, 0, widthTiles = 2)         // two adjacent tiles
 ```
 
-`FakeGame` draws its player with `graphics.dot`, so it needs no spritesheet
+`KGame` draws its player with `graphics.dot`, so it needs no spritesheet
 art to be visible. The sheet stores ordinary RGBA PNG pixels; the runtime does
 not enforce an indexed palette or a color limit. When the IDE opens a project,
 every distinct sheet color is added to the project palette as an unnamed entry
@@ -506,10 +527,12 @@ save, discard, or cancel before closing.
 Use the tree's **+** action to create Kotlin files directly in the `game`
 package. Folder creation is not supported, keeping new source files in one
 package without requiring manual package management. Right-click other Kotlin
-files and source subfolders to rename or delete them; the required `FakeGame.kt`
-entry point and game source root are protected. `.txt` files inside the game
-source tree open in read-only editor tabs; opening one leaves other documents'
-tabs intact.
+files and source subfolders to rename or delete them; the game entry point and
+game source root are protected. The entry point is found from the compiled
+class that implements `konsole.Game` via reflection (with `KGame.kt` as the
+unbuilt-project fallback), so it can live in any source file. `.txt` files
+inside the game source tree open in read-only editor tabs; opening one leaves
+other documents' tabs intact.
 Click `palette.txt`, `tilemap.txt`, or `tileflags.txt` to inspect its contents
 in a read-only editor tab without leaving the Code screen. Change palette colors
 in the Spritesheet palette panel, flags in the Map screen's **Flags** tab, and
@@ -525,8 +548,11 @@ lookup; the **Colors** category documents `TRANSPARENT`, `rgb`, and `rgba`.
 Use **Open in Explorer** to open the current project folder in the operating
 system's file manager. Choose a different project from the startup screen. The
 IDE accepts the Gradle project layout or the repository's source layout, and
-reports missing game source, spritesheet, engine library, or Gradle files as an
-invalid project. Closing the editor with unsaved spritesheet, flag, or map
+reports missing game source, a compiled project without exactly one concrete
+`konsole.Game` implementation, a missing spritesheet, engine library, or Gradle
+files as an invalid project. Projects without compiled classes are checked for
+game source and compiled by the IDE after opening. Closing the editor with
+unsaved spritesheet, flag, or map
 changes asks whether to save them first.
 
 The `:compose-ide:run` task stages the Gradle starter project under
@@ -547,7 +573,11 @@ canvas.
 **Compile & Run** runs `gradlew run` in the project folder. Gradle compiles the
 game and launches the runner with `--game-dir <project>`, loading compiled
 classes and resources from `build/` and assets from `assets/`; this does not
-create a temporary `.kcart`. The live spritesheet and map are staged through
+create a temporary `.kcart`. Folder mode scans the compiled classes and uses
+the single concrete `konsole.Game` implementation. IDE validation requires
+exactly one implementation. When launching folder mode directly, the template's
+`konsole.gameClass` property is an optional override for selecting one class
+when several implementations exist. The live spritesheet and map are staged through
 temporary files passed with `KONSOLE_SPRITESHEET` and `KONSOLE_TILEMAP`, which
 the template maps to the runner's `konsole.spritesheet` and `konsole.tilemap`
 system properties. Palette and flag files are written into the project first,
@@ -581,7 +611,10 @@ A `.kcart` is a ZIP containing compiled game classes, assets, runtime
 dependency JARs under `lib/`, and
 `META-INF/konsole-cartridge.properties` with the format version, API version,
 and game entry point. The current manifest values are `formatVersion=1`,
-`apiVersion=1`, and `entryPoint=game.FakeGame`.
+`apiVersion=1`, and `entryPoint=game.KGame`. Unlike folder mode, a cartridge
+does not scan for implementations: its manifest is authoritative. If you
+rename the game class, update the entry point written by the template's
+`generateCartridgeManifest` task.
 
 The runner extracts the archive to a temporary directory, uses that directory
 and the JARs in `lib/` as the game classpath, and removes the extracted files
@@ -593,7 +626,10 @@ and resources from the project's `build/` outputs, game assets from `assets/`,
 and user dependency JARs from `build/runner-libs/`, `libs/`, or `lib/`. Build
 the project and stage dependencies with `gradlew classes
 stageRunnerGameDependencies` first; this mode runs compiled output and does not
-compile source code. The runner's no-argument file picker remains cartridge-only.
+compile source code. The runner scans those classes and requires exactly one
+concrete class implementing `konsole.Game`; `-Dkonsole.gameClass=<name>` can
+select one when multiple implementations exist. The runner's no-argument file
+picker remains cartridge-only.
 
 The cartridge can be opened by a compatible Konsole runner. **Standalone**
 saves the same project files and runs the template's `packageGameRelease` task.
@@ -659,9 +695,10 @@ Keep the bundled runtime a full JDK (with `bin/jpackage` and `jmods`);
 On startup, choose an existing project or create one. New projects default to
 the `Projects` folder beside the launcher, and the location can be changed in
 the IDE. Creation sets the game resolution, spritesheet dimensions, starting
-RGBA palette, and default map size. A project contains
-`src/main/kotlin/game/FakeGame.kt` and its spritesheet, palette, tile map, tile
-flags, and resolution configuration under `assets/game/`;
+RGBA palette, and default map size. A new project starts with
+`src/main/kotlin/game/KGame.kt` (the starter filename, not a required one) and
+its spritesheet, palette, tile map, tile flags, and resolution configuration
+under `assets/game/`;
 the engine and runner implementation is a binary fat JAR in `libs/`, and the
 Gradle build files and wrapper build the game. Existing project files are
 preserved when opened. Users do not need to install Java or Gradle. This

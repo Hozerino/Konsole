@@ -137,10 +137,8 @@ fun CodeScreen(
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
     var newFileName by remember { mutableStateOf("") }
-    val gameSourceDirectory = state.sourceFiles
-        .firstOrNull { it.endsWith("/FakeGame.kt") }
-        ?.substringBeforeLast('/')
-        .orEmpty()
+    val gameEntryPath = state.gameEntryPath
+    val gameSourceDirectory = gameEntryPath.substringBeforeLast('/', "")
     var renameTarget by remember { mutableStateOf<ProjectTreeNode?>(null) }
     var renameValue by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<ProjectTreeNode?>(null) }
@@ -159,6 +157,7 @@ fun CodeScreen(
         ProjectPanel(
             state = state,
             expandedPaths = expandedPaths,
+            gameEntryPath = gameEntryPath,
             gameSourceDirectory = gameSourceDirectory,
             onToggle = { path ->
                 expandedPaths = if (path in expandedPaths) {
@@ -341,6 +340,7 @@ fun CodeScreen(
 private fun ProjectPanel(
     state: IdeUiState,
     expandedPaths: Set<String>,
+    gameEntryPath: String,
     gameSourceDirectory: String,
     onToggle: (String) -> Unit,
     onSelect: (String) -> Unit,
@@ -383,6 +383,7 @@ private fun ProjectPanel(
                         depth = 0,
                         selectedPath = state.activeSourceFile,
                         expandedPaths = expandedPaths,
+                        gameEntryPath = gameEntryPath,
                         gameSourceDirectory = gameSourceDirectory,
                         onToggle = onToggle,
                         onSelect = onSelect,
@@ -768,6 +769,7 @@ private fun ProjectTreeItem(
     depth: Int,
     selectedPath: String,
     expandedPaths: Set<String>,
+    gameEntryPath: String,
     gameSourceDirectory: String,
     onToggle: (String) -> Unit,
     onSelect: (String) -> Unit,
@@ -779,8 +781,9 @@ private fun ProjectTreeItem(
     val isKotlinSource = !node.isDirectory && node.path.endsWith(".kt")
     val isReadOnlyTextFile = !node.isDirectory && node.path.endsWith(".txt", ignoreCase = true)
     val isOpenableFile = isKotlinSource || isReadOnlyTextFile
-    val isEditableGameEntry = node.path.startsWith("$gameSourceDirectory/") &&
-        node.path != "$gameSourceDirectory/FakeGame.kt"
+    val isEditableGameEntry = gameSourceDirectory.isNotEmpty() &&
+        node.path.startsWith("$gameSourceDirectory/") &&
+        node.path != gameEntryPath
     val isProtectedGameDirectory = node.isDirectory && node.path == gameSourceDirectory
     val selected = !node.isDirectory && node.path == selectedPath
     val interaction = remember(node.path) { MutableInteractionSource() }
@@ -911,6 +914,7 @@ private fun ProjectTreeItem(
                 depth = depth + 1,
                 selectedPath = selectedPath,
                 expandedPaths = expandedPaths,
+                gameEntryPath = gameEntryPath,
                 gameSourceDirectory = gameSourceDirectory,
                 onToggle = onToggle,
                 onSelect = onSelect,
