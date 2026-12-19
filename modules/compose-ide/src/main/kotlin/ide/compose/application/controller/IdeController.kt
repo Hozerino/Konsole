@@ -3,6 +3,7 @@ package ide.compose.application.controller
 import ide.compose.domain.ApiDocumentation
 import ide.compose.domain.ApiEntry
 import ide.compose.domain.SourceDocument
+import ide.compose.domain.ProjectPropertiesDocument
 import ide.compose.domain.ProjectSettings
 import ide.compose.application.model.IdeScreen
 import ide.compose.application.model.IdeUiState
@@ -57,6 +58,9 @@ class IdeController(
     private var stopRequested = false
 
     init {
+        val projectNeedsUpdate = runCatching {
+            projectLifecycle.requiresMigration(project.root, currentReleaseVersion)
+        }.getOrDefault(false)
         try {
             spriteSheetEditor = SpriteSheetEditorModel(
                 project.spritesheetPath,
@@ -101,7 +105,11 @@ class IdeController(
                 projectTree = project.projectTree(),
                 projectAssets = project.projectAssets(),
                 projectSettings = project.readSettings(),
-                status = "Editing ${project.sourcePath.fileName}",
+                status = if (projectNeedsUpdate) {
+                    "Editing ${project.sourcePath.fileName} (project not updated)"
+                } else {
+                    "Editing ${project.sourcePath.fileName}"
+                },
                 output = "Ready. Save to build the project, or click Compile & Run.\n",
             )
         } catch (error: IOException) {
@@ -162,6 +170,70 @@ class IdeController(
             reportFailure("Could not save project properties", error)
             false
         }
+    }
+
+    /**
+     * Loads the current konsole.properties contents for the Settings dialog,
+     * preferring an open editor tab so unsaved edits are not lost.
+     */
+    fun projectPropertiesDocument(): ProjectPropertiesDocument {
+        val relativePath = project.textAssetPath(ide.compose.domain.ProjectAssetKind.PROPERTIES)
+        val openContent = _state.value.openSourceFiles
+            .firstOrNull { it.path == relativePath }
+            ?.content
+        if (openContent != null) {
+            return ProjectPropertiesDocument(relativePath, openContent, exists = true)
+        }
+        return try {
+            ProjectPropertiesDocument(
+                path = relativePath,
+                content = project.readTextAsset(ide.compose.domain.ProjectAssetKind.PROPERTIES),
+                exists = true,
+            )
+        } catch (error: IOException) {
+            ProjectPropertiesDocument(relativePath, "", exists = false)
+        } catch (error: SecurityException) {
+            ProjectPropertiesDocument(relativePath, "", exists = false)
+        } catch (error: IllegalArgumentException) {
+            ProjectPropertiesDocument(relativePath, "", exists = false)
+        }
+    }
+
+    /**
+     * Writes konsole.properties from the Settings dialog and refreshes any
+     * open editor tab for it. Returns an error message, or null on success.
+     */
+    fun saveProjectPropertiesFromSettings(content: String): String? {
+        return try {
+            val relativePath = project.textAssetPath(ide.compose.domain.ProjectAssetKind.PROPERTIES)
+            saveEditorDocument(relativePath, content)
+            savedSources[relativePath] = content
+            val current = _state.value
+            _state.value = current.copy(
+                openSourceFiles = current.openSourceFiles.map { document ->
+                    if (document.path == relativePath) {
+                        document.copy(content = content, isDirty = false)
+                    } else {
+                        document
+                    }
+                },
+                projectAssets = project.projectAssets(),
+            )
+            null
+        } catch (error: IOException) {
+            reportSaveProjectPropertiesFailure(error)
+        } catch (error: SecurityException) {
+            reportSaveProjectPropertiesFailure(error)
+        } catch (error: IllegalArgumentException) {
+            reportSaveProjectPropertiesFailure(error)
+        } catch (error: IllegalStateException) {
+            reportSaveProjectPropertiesFailure(error)
+        }
+    }
+
+    private fun reportSaveProjectPropertiesFailure(error: Exception): String {
+        reportFailure("Could not save project properties", error)
+        return error.message ?: "Could not save project properties."
     }
 
     fun switchProject(projectPath: String): Boolean {

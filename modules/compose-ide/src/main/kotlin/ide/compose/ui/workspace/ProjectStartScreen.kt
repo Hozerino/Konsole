@@ -98,15 +98,19 @@ fun ProjectStartScreen(
     }
     val scope = rememberCoroutineScope()
 
-    fun openProject(path: Path, migrateLegacy: Boolean = false) {
+    fun openProject(
+        path: Path,
+        migrateLegacy: Boolean = false,
+        openWithoutUpdating: Boolean = false,
+    ) {
         runCatching {
             val requiresUpdate = controller.requiresMigration(path)
-            if (!migrateLegacy && requiresUpdate) {
+            if (!migrateLegacy && !openWithoutUpdating && requiresUpdate) {
                 draft.pendingOpenPath = path.toString()
                 draft.showMigrationDialog = true
                 return
             }
-            controller.openProject(path, migrateLegacy)
+            controller.openProject(path, migrateLegacy, openWithoutUpdating)
         }
             .onSuccess { project ->
                 draft.openErrorMessage = null
@@ -208,12 +212,23 @@ fun ProjectStartScreen(
                     draft.showMigrationDialog = false
                     draft.pendingOpenPath = null
                 },
+                width = 480.dp,
                 actions = {
                     StudioButton(
                         "Not now",
                         onClick = {
                             draft.showMigrationDialog = false
                             draft.pendingOpenPath = null
+                        },
+                        variant = StudioButtonVariant.Ghost,
+                    )
+                    StudioButton(
+                        "Open without updating",
+                        onClick = {
+                            val path = draft.pendingOpenPath?.let { Paths.get(it) }
+                            draft.showMigrationDialog = false
+                            draft.pendingOpenPath = null
+                            if (path != null) openProject(path, openWithoutUpdating = true)
                         },
                         variant = StudioButtonVariant.Ghost,
                     )
@@ -230,8 +245,9 @@ fun ProjectStartScreen(
                 },
             ) {
                 Text(
-                    "This project uses an older format. The IDE will add missing project files " +
-                        "and settings while keeping existing code, assets, and configuration. Continue?",
+                    "This project uses an older format. Updating adds missing project files and " +
+                        "settings while keeping existing code, assets, and configuration. You can " +
+                        "also open it without updating and leave its files unchanged.",
                     color = studioTheme.colors.Text,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,

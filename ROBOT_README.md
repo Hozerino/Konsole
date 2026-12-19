@@ -518,7 +518,9 @@ Click `palette.txt`, `tilemap.txt`, or `tileflags.txt` to inspect its contents
 in a read-only editor tab without leaving the Code screen. Change palette colors
 in the Spritesheet palette panel, flags in the Map screen's **Flags** tab, and
 map cells on the Map screen. Click `konsole.properties` to edit the configuration
-as text; save it with **Save** or before **Compile & Run**.
+as text; save it with **Save** or before **Compile & Run**. The top **Settings**
+button also includes a **Project** tab when a project is open, showing the raw
+`konsole.properties` file so it can be edited and written with **Apply**.
 Drag the divider above **Build Output** to resize it and give the code or
 spritesheet workspace more room. The API reference groups entries under their
 parent types, such as **Game**, **Graphics**, **Input**, **Colors**, and
@@ -527,7 +529,11 @@ annotations, so signatures, descriptions, and examples are maintained alongside
 the API. The **Palette** category documents alias resolution and runtime
 lookup; the **Colors** category documents `TRANSPARENT`, `rgb`, and `rgba`.
 Use **Open in Explorer** to open the current project folder in the operating
-system's file manager. Choose a different project from the startup screen. The
+system's file manager. Choose a different project from the startup screen. When
+a project was created by an older release, the IDE asks whether to update it:
+**Update and open** adds missing project files and migrates metadata, while
+**Open without updating** opens the project as-is and leaves its files
+unchanged. The
 IDE accepts the Gradle project layout or the repository's source layout, and
 reports missing game source, spritesheet, engine library, or Gradle files as an
 invalid project. Closing the editor with unsaved spritesheet, flag, or map

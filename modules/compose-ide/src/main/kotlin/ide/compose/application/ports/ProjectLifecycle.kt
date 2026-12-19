@@ -22,6 +22,7 @@ interface ProjectLifecycle {
         migrate: Boolean,
         bundledEngineLibrary: Path,
         currentReleaseVersion: String,
+        openWithoutUpdating: Boolean = false,
     ): ProjectWorkspace
     fun createProject(spec: NewProjectSpec, templateDirectory: Path): ProjectWorkspace
 }

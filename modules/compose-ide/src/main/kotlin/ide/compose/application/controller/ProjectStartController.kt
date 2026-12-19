@@ -20,12 +20,17 @@ class ProjectStartController(
 
     fun recentProjects(): List<RecentProject> = recentProjectStore.load()
 
-    fun openProject(path: Path, migrate: Boolean = false): ProjectWorkspace {
+    fun openProject(
+        path: Path,
+        migrate: Boolean = false,
+        openWithoutUpdating: Boolean = false,
+    ): ProjectWorkspace {
         val workspace = projectLifecycle.openProject(
             projectPath = path,
             migrate = migrate,
             bundledEngineLibrary = templateDirectory.resolve("libs/konsole_runner.jar"),
             currentReleaseVersion = currentReleaseVersion,
+            openWithoutUpdating = openWithoutUpdating,
         )
         rememberRecent(workspace)
         return workspace

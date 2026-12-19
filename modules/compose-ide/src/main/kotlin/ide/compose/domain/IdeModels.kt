@@ -38,6 +38,13 @@ data class ProjectAsset(
     val kind: ProjectAssetKind,
 )
 
+/** Raw contents of a project's konsole.properties file for the Settings dialog. */
+data class ProjectPropertiesDocument(
+    val path: String,
+    val content: String,
+    val exists: Boolean = true,
+)
+
 /** Editable values stored in the project's game configuration file. */
 data class ProjectSettings(
     val screenWidth: Int = 64,

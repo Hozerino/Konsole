@@ -27,6 +27,7 @@ import ide.compose.adapters.out.desktop.DesktopProjectFolderOpener
 import ide.compose.adapters.out.process.ProcessGradleTaskRunner
 import ide.compose.adapters.out.filesystem.ProjectRepositoryLifecycle
 import ide.compose.domain.ApiDocumentation
+import ide.compose.domain.ProjectPropertiesDocument
 import ide.compose.infrastructure.FileRecentProjectsCache
 import ide.compose.infrastructure.IdePaths
 import ide.compose.infrastructure.IdeThemeStore
@@ -84,6 +85,7 @@ private fun launchIde() = application {
     val themeStore = remember(paths) { IdeThemeStore(paths.themeFile) }
     var themeSettings by remember(themeStore) { mutableStateOf(themeStore.load()) }
     var settingsDialogVisible by remember { mutableStateOf(false) }
+    var projectProperties by remember { mutableStateOf<ProjectPropertiesDocument?>(null) }
     val activeTheme = remember(themeSettings) { StudioThemeResolver.resolve(themeSettings) }
     val scope = rememberCoroutineScope()
 
@@ -157,7 +159,10 @@ private fun launchIde() = application {
                                 )
                                 projectStartMode = ProjectStartMode.CHOOSE
                             },
-                            onOpenSettings = { settingsDialogVisible = true },
+                            onOpenSettings = {
+                                projectProperties = null
+                                settingsDialogVisible = true
+                            },
                         )
                     } else {
                         IdeWindow(
@@ -193,18 +198,30 @@ private fun launchIde() = application {
                                 closeApplication()
                             },
                             onCancelClose = { closePromptVisible = false },
-                            onOpenSettings = { settingsDialogVisible = true },
+                            onOpenSettings = {
+                                projectProperties = activeController.projectPropertiesDocument()
+                                settingsDialogVisible = true
+                            },
                         )
                     }
                     if (settingsDialogVisible) {
                         ThemeSettingsDialog(
                             currentSettings = themeSettings,
-                            onCancel = { settingsDialogVisible = false },
+                            projectProperties = projectProperties,
+                            onSaveProjectProperties = { content ->
+                                activeController?.saveProjectPropertiesFromSettings(content)
+                                    ?: "Open a project to edit its settings."
+                            },
+                            onCancel = {
+                                settingsDialogVisible = false
+                                projectProperties = null
+                            },
                             onApply = { updated ->
                                 val clean = updated.sanitized()
                                 themeSettings = clean
                                 themeStore.save(clean)
                                 settingsDialogVisible = false
+                                projectProperties = null
                             },
                         )
                     }

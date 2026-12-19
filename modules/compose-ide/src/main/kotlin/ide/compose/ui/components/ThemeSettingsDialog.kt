@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,11 +28,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.IntRect
 import kotlin.math.roundToInt
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -38,12 +42,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ide.compose.domain.ProjectPropertiesDocument
 
 private enum class SettingsTab(val label: String) {
     Theme("Theme"),
     Colors("Colors"),
     Fonts("Fonts"),
     Preview("Preview"),
+    Project("Project"),
 }
 
 /**
@@ -56,12 +62,28 @@ internal fun ThemeSettingsDialog(
     currentSettings: StudioThemeSettings,
     onCancel: () -> Unit,
     onApply: (StudioThemeSettings) -> Unit,
+    projectProperties: ProjectPropertiesDocument? = null,
+    onSaveProjectProperties: ((String) -> String?)? = null,
 ) {
     var draft by remember { mutableStateOf(currentSettings.sanitized()) }
     var tab by remember { mutableStateOf(SettingsTab.Theme) }
     var advancedColors by remember { mutableStateOf(false) }
+    var projectDraft by remember(projectProperties?.path) {
+        mutableStateOf(projectProperties?.content.orEmpty())
+    }
+    var projectError by remember { mutableStateOf<String?>(null) }
     val base = StudioThemes.resolve(draft.baseId)
     val previewTheme = remember(draft) { StudioThemeResolver.resolve(draft) }
+    val tabs = if (projectProperties != null) {
+        SettingsTab.entries
+    } else {
+        SettingsTab.entries.filter { it != SettingsTab.Project }
+    }
+    val currentTab = if (tab == SettingsTab.Project && projectProperties == null) {
+        SettingsTab.Theme
+    } else {
+        tab
+    }
 
     StudioDialog(
         title = "Settings",
@@ -70,22 +92,41 @@ internal fun ThemeSettingsDialog(
         actions = {
             StudioButton(
                 "Reset",
-                onClick = { draft = draft.resetToPresetDefaults() },
+                onClick = {
+                    if (currentTab == SettingsTab.Project) {
+                        projectDraft = projectProperties?.content.orEmpty()
+                        projectError = null
+                    } else {
+                        draft = draft.resetToPresetDefaults()
+                    }
+                },
                 variant = StudioButtonVariant.Ghost,
             )
             Spacer(Modifier.weight(1f))
             StudioButton("Cancel", onClick = onCancel, variant = StudioButtonVariant.Ghost)
             StudioButton(
                 "Apply",
-                onClick = { onApply(draft.sanitized()) },
+                onClick = {
+                    val document = projectProperties
+                    val saveError = if (document != null && projectDraft != document.content) {
+                        onSaveProjectProperties?.invoke(projectDraft)
+                    } else {
+                        null
+                    }
+                    if (saveError != null) {
+                        projectError = saveError
+                    } else {
+                        onApply(draft.sanitized())
+                    }
+                },
                 variant = StudioButtonVariant.Primary,
             )
         },
     ) {
         StudioSegmentedControl(
-            labels = SettingsTab.entries.map { it.label },
-            selectedIndex = tab.ordinal,
-            onSelect = { tab = SettingsTab.entries[it] },
+            labels = tabs.map { it.label },
+            selectedIndex = tabs.indexOf(currentTab).coerceAtLeast(0),
+            onSelect = { tab = tabs[it] },
         )
         Row(
             Modifier.fillMaxWidth().height(430.dp),
@@ -95,7 +136,7 @@ internal fun ThemeSettingsDialog(
                 Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                when (tab) {
+                when (currentTab) {
                     SettingsTab.Theme -> ThemeSettingsTab(
                         draft = draft,
                         previewTheme = previewTheme,
@@ -118,6 +159,20 @@ internal fun ThemeSettingsDialog(
                         base = base,
                         previewTheme = previewTheme,
                     )
+                    SettingsTab.Project -> {
+                        val document = projectProperties
+                        if (document != null) {
+                            ProjectSettingsTab(
+                                document = document,
+                                content = projectDraft,
+                                error = projectError,
+                                onContentChange = { content ->
+                                    projectDraft = content
+                                    projectError = null
+                                },
+                            )
+                        }
+                    }
                 }
             }
             Column(Modifier.width(272.dp).fillMaxHeight()) {
@@ -128,6 +183,85 @@ internal fun ThemeSettingsDialog(
             }
         }
     }
+}
+
+@Composable
+private fun ProjectSettingsTab(
+    document: ProjectPropertiesDocument,
+    content: String,
+    error: String?,
+    onContentChange: (String) -> Unit,
+) {
+    val colors = studioTheme.colors
+    StudioSectionLabel("Project settings")
+    Text(
+        "Shows the project's konsole.properties file. Changes are written when you click Apply.",
+        color = colors.TextMuted,
+        fontSize = 10.sp,
+        lineHeight = 15.sp,
+    )
+    Row(
+        Modifier.fillMaxWidth()
+            .studioSunkenBevel(colors.Panel, colors)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            document.path,
+            Modifier.weight(1f),
+            color = colors.Text,
+            fontFamily = studioTheme.type.mono,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            if (document.exists) "FILE" else "NEW FILE",
+            color = if (document.exists) colors.TextFaint else colors.Warning,
+            fontSize = 8.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.5.sp,
+        )
+    }
+    Box(
+        Modifier.fillMaxWidth()
+            .height(300.dp)
+            .studioSunkenBevel(
+                background = colors.InputBackground,
+                colors = colors,
+                accent = if (error != null) colors.Error else null,
+            )
+            .padding(6.dp),
+    ) {
+        BasicTextField(
+            value = content,
+            onValueChange = onContentChange,
+            textStyle = TextStyle(
+                color = colors.Text,
+                fontFamily = studioTheme.type.mono,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+            ),
+            cursorBrush = SolidColor(colors.Accent),
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        )
+    }
+    if (error != null) {
+        Text(
+            error,
+            color = colors.Error,
+            fontSize = 10.sp,
+            lineHeight = 15.sp,
+        )
+    }
+    Text(
+        "Properties use key=value lines. screen.width, screen.height, tilemap.width, and " +
+            "tilemap.height control the game window and tile map size.",
+        color = colors.TextMuted,
+        fontSize = 10.sp,
+        lineHeight = 15.sp,
+    )
 }
 
 @Composable

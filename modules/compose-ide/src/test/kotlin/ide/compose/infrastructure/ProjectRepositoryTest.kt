@@ -213,6 +213,41 @@ class ProjectRepositoryTest {
     }
 
     @Test
+    fun opensOutdatedProjectWithoutUpdatingWhenRequested() {
+        val root = Files.createTempDirectory("konsole-open-outdated")
+        try {
+            Files.writeString(root.resolve("build.gradle"), "")
+            Files.writeString(root.resolve("settings.gradle"), "")
+            Files.writeString(root.resolve("gradlew.bat"), "")
+            Files.createDirectories(root.resolve("src/main/kotlin/game"))
+            Files.createDirectories(root.resolve("assets/game"))
+            Files.createDirectories(root.resolve("libs"))
+            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("assets/game/sprites.png"), "png")
+            Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
+            Files.writeString(root.resolve(".kproject"), "project.format.version=2\n")
+            val metadata = Files.readString(root.resolve(".kproject"))
+
+            assertTrue(ProjectRepository.requiresMigration(root, "0.0.2"))
+            assertFailsWith<IllegalArgumentException> {
+                ProjectRepository.openProject(root, currentReleaseVersion = "0.0.2")
+            }
+            val repository = ProjectRepository.openProject(
+                root,
+                currentReleaseVersion = "0.0.2",
+                openWithoutUpdating = true,
+            )
+
+            assertEquals(root, repository.root)
+            assertEquals(metadata, Files.readString(root.resolve(".kproject")))
+            assertFalse(Files.exists(root.resolve("assets/game/palette.txt")))
+            assertFalse(Files.exists(root.resolve("assets/game/tilemap.txt")))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun opensProjectsMarkedForTheCurrentReleaseWithoutMigration() {
         val root = Files.createTempDirectory("konsole-current-project")
         try {
