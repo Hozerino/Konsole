@@ -41,15 +41,15 @@ internal fun ArtworkEditorLayout(
 ) {
     BoxWithConstraints(
         Modifier.fillMaxSize()
-            .background(StudioTheme.EditorBackground)
-            .padding(8.dp),
+            .background(studioTheme.colors.Window)
+            .padding(6.dp),
     ) {
         val sidePanelWidth = if (maxWidth < 820.dp) 220.dp else 300.dp
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             toolbar(Modifier.fillMaxWidth())
             Row(
                 Modifier.weight(1f).fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 canvas(Modifier.weight(1f).fillMaxHeight())
                 sidePanel(Modifier.width(sidePanelWidth).fillMaxHeight())
@@ -75,11 +75,12 @@ internal fun EditorHistoryControls(
 /** Subtle vertical rule that separates toolbar tool groups. */
 @Composable
 internal fun EditorToolbarDivider() {
+    val colors = studioTheme.colors
     Box(
         Modifier.padding(horizontal = 4.dp)
-            .width(1.dp)
-            .height(16.dp)
-            .background(StudioTheme.Border),
+            .width(2.dp)
+            .height(18.dp)
+            .studioVerticalGroove(colors),
     )
 }
 
@@ -130,13 +131,16 @@ private fun EditorFlipButton(
                 },
                 properties = PopupProperties(focusable = false),
             ) {
-                Box(
-                    Modifier.background(StudioTheme.PanelRaised)
-                        .border(1.dp, StudioTheme.BorderStrong)
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                ) {
-                    Text(label, color = StudioTheme.TextBright, fontSize = 10.sp)
-                }
+                Text(
+                    label,
+                    Modifier.studioRaisedBevel(
+                        background = studioTheme.colors.Panel,
+                        colors = studioTheme.colors,
+                        outline = studioTheme.colors.BorderStrong,
+                    ).padding(horizontal = 8.dp, vertical = 5.dp),
+                    color = studioTheme.colors.Text,
+                    fontSize = 11.sp,
+                )
             }
         }
     }

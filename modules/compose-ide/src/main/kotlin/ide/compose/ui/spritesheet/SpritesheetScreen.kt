@@ -61,7 +61,6 @@ import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -73,21 +72,28 @@ import ide.compose.application.model.SpriteSheetEditorModel
 import ide.compose.application.model.SpriteTool
 import ide.compose.application.model.SpriteEditorState
 import ide.compose.ui.palette.PaletteEditorItem
-import ide.compose.ui.palette.StudioPaletteStyle
+import ide.compose.ui.palette.studioPaletteStyle
 import ide.compose.ui.palette.rgbaToComposeColor
 import konsole.Colors
 
 @Composable
 fun SpritesheetScreen(editor: SpriteSheetEditorModel?, error: String?) {
     if (editor == null) {
+        val colors = studioTheme.colors
         Box(
             Modifier.fillMaxSize()
                 .clipToBounds()
-                .background(StudioTheme.EditorBackground)
+                .background(colors.Window)
                 .padding(20.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text("Could not load spritesheet: ${error ?: "No editor available"}", color = StudioTheme.Warning)
+            Text(
+                "Could not load spritesheet: ${error ?: "No editor available"}",
+                Modifier.studioRaisedBevel(colors.Panel, colors)
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                color = colors.Error,
+                fontSize = 13.sp,
+            )
         }
         return
     }
@@ -114,11 +120,11 @@ private fun EditorTools(
     modifier: Modifier,
     onFit: () -> Unit,
 ) {
+    val colors = studioTheme.colors
     Row(
-        modifier.background(StudioTheme.Panel)
-            .border(1.dp, StudioTheme.Border)
+        modifier.studioRaisedBevel(colors.Panel, colors)
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 6.dp, vertical = 5.dp),
+            .padding(horizontal = 7.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -149,11 +155,13 @@ private fun EditorTools(
                             properties = PopupProperties(focusable = false),
                         ) {
                             Box(
-                                Modifier.background(StudioTheme.PanelRaised)
-                                    .border(1.dp, StudioTheme.BorderStrong)
-                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                                Modifier.studioRaisedBevel(
+                                    background = colors.Panel,
+                                    colors = colors,
+                                    outline = colors.BorderStrong,
+                                ).padding(horizontal = 8.dp, vertical = 5.dp),
                             ) {
-                                Text(tool.label, color = StudioTheme.TextBright, fontSize = 10.sp)
+                                Text(tool.label, color = colors.Text, fontSize = 11.sp)
                             }
                         }
                     }
@@ -169,9 +177,9 @@ private fun EditorTools(
         )
         Text(
             "ZOOM ${state.zoom}×",
-            color = StudioTheme.TextMuted,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 9.sp,
+            color = colors.TextMuted,
+            fontFamily = studioTheme.type.mono,
+            fontSize = 12.sp,
         )
         Text(
             if (state.hoverX == null || state.hoverY == null) {
@@ -179,9 +187,9 @@ private fun EditorTools(
             } else {
                 "PIXEL ${state.hoverX}, ${state.hoverY}  TILE ${state.hoverX / 8}, ${state.hoverY / 8}"
             },
-            color = StudioTheme.TextFaint,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 9.sp,
+            color = colors.TextMuted,
+            fontFamily = studioTheme.type.mono,
+            fontSize = 12.sp,
             maxLines = 1,
         )
     }
@@ -283,10 +291,11 @@ private fun SpriteCanvas(
         }
     }
 
+    val canvasColors = studioTheme.colors
     Canvas(
         modifier.clipToBounds()
-            .background(StudioTheme.EditorBackground)
-            .border(1.dp, StudioTheme.Border)
+            .background(canvasColors.WorkspaceBackground)
+            .border(1.dp, canvasColors.BorderStrong)
             .focusRequester(focusRequester)
             .onFocusChanged { if (!it.isFocused) spacePressed = false }
             .onPreviewKeyEvent { event ->
@@ -402,11 +411,11 @@ private fun SpriteCanvas(
 
         for (x in 0..editor.width step 8) {
             val gridX = left + x * state.zoom
-            drawLine(Color.White.copy(alpha = 0.16f), Offset(gridX, top), Offset(gridX, top + sheetHeight))
+            drawLine(canvasColors.WorkspaceGrid, Offset(gridX, top), Offset(gridX, top + sheetHeight))
         }
         for (y in 0..editor.height step 8) {
             val gridY = top + y * state.zoom
-            drawLine(Color.White.copy(alpha = 0.16f), Offset(left, gridY), Offset(left + sheetWidth, gridY))
+            drawLine(canvasColors.WorkspaceGrid, Offset(left, gridY), Offset(left + sheetWidth, gridY))
         }
 
         editor.previewPixels().forEach { (x, y) ->
@@ -429,7 +438,7 @@ private fun SpriteCanvas(
         }
         state.selection?.let { selection ->
             drawRect(
-                Color(0xFFFFE066),
+                canvasColors.WorkspaceGuide,
                 Offset(left + selection.left * state.zoom, top + selection.top * state.zoom),
                 Size(selection.width * state.zoom.toFloat(), selection.height * state.zoom.toFloat()),
                 style = dottedStroke(1.5.dp.toPx()),
@@ -437,7 +446,7 @@ private fun SpriteCanvas(
         }
         if (state.hoverX != null && state.hoverY != null) {
             drawRect(
-                Color.White.copy(alpha = 0.9f),
+                canvasColors.WorkspaceGridStrong,
                 Offset(left + state.hoverX * state.zoom, top + state.hoverY * state.zoom),
                 Size(state.zoom.toFloat(), state.zoom.toFloat()),
                 style = Stroke(width = maxOf(1f, state.zoom / 4f)),
@@ -489,21 +498,21 @@ private fun PalettePanel(
         else -> null
     }
 
+    val colors = studioTheme.colors
     val scrollState = rememberScrollState()
     Box(
-        modifier.background(StudioTheme.EditorBackground)
-            .border(1.dp, StudioTheme.Border),
+        modifier.studioRaisedBevel(colors.Panel, colors),
     ) {
         Column(
             Modifier.fillMaxSize()
-                .padding(9.dp)
+                .padding(10.dp)
                 .verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             PaletteEditor(
                 items = items,
                 selectedKey = selectedKey,
-                style = StudioPaletteStyle,
+                style = studioPaletteStyle(),
                 title = "PALETTE",
                 subtitle = "Pick a swatch to paint with it. Named colors can be used in code.",
                 addLabel = "Add color",
@@ -543,11 +552,11 @@ private fun PalettePanel(
                 .padding(vertical = 4.dp, horizontal = 2.dp),
             style = androidx.compose.foundation.ScrollbarStyle(
                 minimalHeight = 28.dp,
-                thickness = 6.dp,
+                thickness = 10.dp,
                 shape = androidx.compose.ui.graphics.RectangleShape,
                 hoverDurationMillis = 250,
-                unhoverColor = StudioTheme.Border.copy(alpha = 0.55f),
-                hoverColor = StudioTheme.Accent.copy(alpha = 0.8f),
+                unhoverColor = colors.Border,
+                hoverColor = colors.Accent,
             ),
         )
     }

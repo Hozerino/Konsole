@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,10 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,7 +35,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,7 +47,7 @@ import ide.compose.application.controller.ProjectStartController
 import ide.compose.application.ports.ProjectWorkspace
 import ide.compose.domain.RecentProject
 import ide.compose.ui.palette.PaletteEditorItem
-import ide.compose.ui.palette.StudioPaletteStyle
+import ide.compose.ui.palette.studioPaletteStyle
 import konsole.PaletteEntry
 import konsole.PaletteFormat
 import java.nio.file.Files
@@ -88,6 +89,7 @@ fun ProjectStartScreen(
     releaseVersion: String,
     initialMode: ProjectStartMode = ProjectStartMode.CHOOSE,
     onProjectReady: (ProjectWorkspace) -> Unit,
+    onOpenSettings: () -> Unit = {},
 ) {
     val draft = remember(projectsDirectory, initialMode) {
         NewProjectDraft(projectsDirectory).apply {
@@ -136,46 +138,38 @@ fun ProjectStartScreen(
         if (initialMode == ProjectStartMode.OPEN) pickProject()
     }
 
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            background = StudioTheme.Window,
-            surface = StudioTheme.Panel,
-            primary = StudioTheme.Accent,
-            onBackground = StudioTheme.Text,
-            onSurface = StudioTheme.Text,
-        ),
-    ) {
-        Surface(Modifier.fillMaxSize(), color = StudioTheme.Window) {
-            Column(Modifier.fillMaxSize()) {
-                if (draft.mode == ProjectStartMode.CHOOSE) {
-                    val recentProjects = remember(controller) { controller.recentProjects() }
-                    StartChoiceScreen(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        releaseVersion = releaseVersion,
-                        recentProjects = recentProjects,
-                        onCreate = { draft.mode = ProjectStartMode.CREATE },
-                        onOpen = ::pickProject,
-                        onOpenRecent = { path -> openProject(Paths.get(path)) },
-                        errorMessage = draft.openErrorMessage,
+    Box(Modifier.fillMaxSize().background(studioTheme.colors.Desktop)) {
+        Column(Modifier.fillMaxSize()) {
+            if (draft.mode == ProjectStartMode.CHOOSE) {
+                val recentProjects = remember(controller) { controller.recentProjects() }
+                StartChoiceScreen(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    releaseVersion = releaseVersion,
+                    recentProjects = recentProjects,
+                    onCreate = { draft.mode = ProjectStartMode.CREATE },
+                    onOpen = ::pickProject,
+                    onOpenRecent = { path -> openProject(Paths.get(path)) },
+                    errorMessage = draft.openErrorMessage,
+                    onOpenSettings = onOpenSettings,
+                )
+            } else {
+                Box(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    StartFlowContent(
+                        draft = draft,
+                        controller = controller,
+                        onProjectReady = onProjectReady,
+                        onOpenSettings = onOpenSettings,
+                        modifier = Modifier
+                            .widthIn(max = 760.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 22.dp, vertical = 28.dp),
                     )
-                } else {
-                    Box(
-                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                        contentAlignment = Alignment.TopCenter,
-                    ) {
-                        StartFlowContent(
-                            draft = draft,
-                            controller = controller,
-                            onProjectReady = onProjectReady,
-                            modifier = Modifier
-                                .widthIn(max = 760.dp)
-                                .fillMaxWidth()
-                                .padding(horizontal = 22.dp, vertical = 30.dp),
-                        )
-                    }
                 }
-                StartStatusBar()
             }
+            StartStatusBar()
         }
 
         if (draft.showOpenDialog) {
@@ -200,7 +194,7 @@ fun ProjectStartScreen(
             ) {
                 Text(
                     "A valid Konsole project already exists at this location. Open it instead?",
-                    color = StudioTheme.Text,
+                    color = studioTheme.colors.Text,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                 )
@@ -238,7 +232,7 @@ fun ProjectStartScreen(
                 Text(
                     "This project uses an older format. The IDE will add missing project files " +
                         "and settings while keeping existing code, assets, and configuration. Continue?",
-                    color = StudioTheme.Text,
+                    color = studioTheme.colors.Text,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                 )
@@ -257,65 +251,92 @@ private fun StartChoiceScreen(
     onOpen: () -> Unit,
     onOpenRecent: (String) -> Unit,
     errorMessage: String?,
+    onOpenSettings: () -> Unit,
 ) {
+    val colors = studioTheme.colors
     Column(
-        modifier.padding(28.dp),
+        modifier.padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(
-            "KONSOLE",
-            color = StudioTheme.TextBright,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 2.2.sp,
-        )
-        Text(
-            versionLabel(releaseVersion),
-            Modifier.padding(top = 3.dp),
-            color = StudioTheme.TextFaint,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 9.sp,
-            letterSpacing = 0.8.sp,
-        )
-        Text(
-            "What would you like to do?",
-            Modifier.padding(top = 10.dp, bottom = 22.dp),
-            color = StudioTheme.TextMuted,
-            fontSize = 13.sp,
-        )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            Modifier.widthIn(max = 760.dp)
+                .fillMaxWidth()
+                .studioRaisedBevel(colors.Window, colors, outline = colors.BorderStrong)
+                .padding(3.dp),
         ) {
-            StudioButton(
-                "Create a project",
-                onClick = onCreate,
-                variant = StudioButtonVariant.Primary,
-                modifier = Modifier.width(190.dp).height(44.dp),
-            )
-            StudioButton(
-                "Open an existing project",
-                onClick = onOpen,
-                variant = StudioButtonVariant.Secondary,
-                modifier = Modifier.width(220.dp).height(44.dp),
-            )
-        }
-        errorMessage?.let {
-            Text(
-                it,
-                Modifier.padding(top = 12.dp).widthIn(max = 720.dp),
-                color = StudioTheme.Error,
-                fontSize = 10.sp,
-                lineHeight = 14.sp,
-            )
-        }
-        if (recentProjects.isNotEmpty()) {
-            RecentProjectsList(
-                projects = recentProjects,
-                onOpen = onOpenRecent,
-                modifier = Modifier.padding(top = 24.dp),
-            )
+            Row(
+                Modifier.fillMaxWidth()
+                    .height(28.dp)
+                    .background(colors.TitleBar)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(8.dp).studioThinRaised(colors, colors.BevelSoftLight))
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    "KONSOLE",
+                    color = colors.TitleBarText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.8.sp,
+                )
+                Spacer(Modifier.weight(1f))
+                StudioSettingsButton(onClick = onOpenSettings)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    versionLabel(releaseVersion),
+                    color = colors.TitleBarTextInactive,
+                    fontFamily = studioTheme.type.mono,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.4.sp,
+                )
+            }
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    "What would you like to do?",
+                    Modifier.padding(bottom = 14.dp),
+                    color = colors.Text,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    StudioButton(
+                        "Create a project",
+                        onClick = onCreate,
+                        variant = StudioButtonVariant.Primary,
+                        modifier = Modifier.width(190.dp),
+                    )
+                    StudioButton(
+                        "Open an existing project",
+                        onClick = onOpen,
+                        variant = StudioButtonVariant.Secondary,
+                        modifier = Modifier.width(220.dp),
+                    )
+                }
+                errorMessage?.let {
+                    Text(
+                        it,
+                        Modifier.padding(top = 12.dp).widthIn(max = 720.dp),
+                        color = colors.Error,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                    )
+                }
+                if (recentProjects.isNotEmpty()) {
+                    RecentProjectsList(
+                        projects = recentProjects,
+                        onOpen = onOpenRecent,
+                        modifier = Modifier.padding(top = 18.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -326,70 +347,79 @@ private fun RecentProjectsList(
     onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = studioTheme.colors
     Column(
         modifier.widthIn(max = 720.dp).fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Text(
             "RECENT PROJECTS",
-            Modifier.padding(start = 2.dp, bottom = 1.dp),
-            color = StudioTheme.TextMuted,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Medium,
+            Modifier.padding(start = 1.dp),
+            color = colors.Text,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
             letterSpacing = 0.8.sp,
         )
-        projects.forEach { project ->
-            val interaction = remember(project.path) { MutableInteractionSource() }
-            val hovered by interaction.collectIsHoveredAsState()
-            val press = rememberStudioPressLevel(interaction)
-            val baseBackground = if (hovered) StudioTheme.PanelRaised else StudioTheme.Panel
-            val pressedBackground = pressColor(StudioTheme.PressedStrong, StudioTheme.Accent, 0.20f)
-            val baseBorder = if (hovered) StudioTheme.BorderStrong else StudioTheme.Border
-            Column(
-                Modifier.fillMaxWidth()
-                    .background(pressColor(baseBackground, pressedBackground, press))
-                    .border(1.dp, pressColor(baseBorder, StudioTheme.Accent, press))
-                    .studioPressLeftBar(press, StudioTheme.Accent, 3.dp)
-                    .studioPressedInset(press, highlightColor = StudioTheme.Accent)
-                    .hoverable(interaction)
-                    .clickable(
-                        interactionSource = interaction,
-                        indication = null,
-                        onClick = { onOpen(project.path) },
-                    )
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Column(
+            Modifier.fillMaxWidth()
+                .studioSunkenBevel(colors.InputBackground, colors)
+                .padding(3.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            projects.forEach { project ->
+                val interaction = remember(project.path) { MutableInteractionSource() }
+                val hovered by interaction.collectIsHoveredAsState()
+                val press = rememberStudioPressLevel(interaction)
+                val active = hovered || press > 0.001f
+                val rowBackground = when {
+                    press > 0.001f -> colors.PressedStrong
+                    hovered -> colors.Selection
+                    else -> Color.Transparent
+                }
+                Column(
+                    Modifier.fillMaxWidth()
+                        .background(rowBackground)
+                        .studioPressedInset(press, colors.BevelDark, colors.BevelLight)
+                        .hoverable(interaction)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            onClick = { onOpen(project.path) },
+                        )
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
                 ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            project.name,
+                            Modifier.weight(1f),
+                            color = if (active) colors.OnSelection else colors.Text,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            versionLabel(project.version),
+                            color = if (active) colors.OnSelection.copy(alpha = 0.85f) else colors.TextMuted,
+                            fontFamily = studioTheme.type.mono,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                        )
+                    }
                     Text(
-                        project.name,
-                        Modifier.weight(1f),
-                        color = StudioTheme.TextBright,
+                        project.path,
+                        color = if (active) colors.OnSelection.copy(alpha = 0.85f) else colors.TextMuted,
+                        fontFamily = studioTheme.type.mono,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        versionLabel(project.version),
-                        color = pressColor(StudioTheme.TextMuted, StudioTheme.TextBright, press),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 9.sp,
-                        maxLines = 1,
-                    )
                 }
-                Text(
-                    project.path,
-                    color = pressColor(StudioTheme.TextFaint, StudioTheme.Text, press),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 9.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }
@@ -406,37 +436,59 @@ private fun StartFlowContent(
     draft: NewProjectDraft,
     controller: ProjectStartController,
     onProjectReady: (ProjectWorkspace) -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier,
 ) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            StudioButton(
-                "Back",
-                onClick = {
-                    draft.mode = ProjectStartMode.CHOOSE
-                    draft.errorMessage = null
-                    draft.openErrorMessage = null
-                },
-                variant = StudioButtonVariant.Ghost,
-                compact = true,
-            )
-            Spacer(Modifier.width(10.dp))
+    val colors = studioTheme.colors
+    val title = if (draft.mode == ProjectStartMode.CREATE) "New project" else "Open project"
+    Column(
+        modifier.studioRaisedBevel(colors.Window, colors, outline = colors.BorderStrong).padding(3.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth()
+                .height(28.dp)
+                .background(colors.TitleBar)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(8.dp).studioThinRaised(colors, colors.BevelSoftLight))
+            Spacer(Modifier.width(7.dp))
             Text(
-                if (draft.mode == ProjectStartMode.CREATE) "Create project" else "Open project",
-                color = StudioTheme.TextBright,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
+                title,
+                color = colors.TitleBarText,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.4.sp,
             )
+            Spacer(Modifier.weight(1f))
+            StudioSettingsButton(onClick = onOpenSettings)
         }
-        when (draft.mode) {
-            ProjectStartMode.CREATE -> CreateProjectForm(
-                draft = draft,
-                controller = controller,
-                onProjectReady = onProjectReady,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            ProjectStartMode.OPEN -> Unit
-            ProjectStartMode.CHOOSE -> Unit
+        Column(
+            Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StudioButton(
+                    "Back",
+                    onClick = {
+                        draft.mode = ProjectStartMode.CHOOSE
+                        draft.errorMessage = null
+                        draft.openErrorMessage = null
+                    },
+                    variant = StudioButtonVariant.Secondary,
+                    compact = true,
+                )
+            }
+            when (draft.mode) {
+                ProjectStartMode.CREATE -> CreateProjectForm(
+                    draft = draft,
+                    controller = controller,
+                    onProjectReady = onProjectReady,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                ProjectStartMode.OPEN -> Unit
+                ProjectStartMode.CHOOSE -> Unit
+            }
         }
     }
 }
@@ -462,23 +514,15 @@ private fun CreateProjectForm(
         }.getOrNull().orEmpty()
     }
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(
-                "New project",
-                color = StudioTheme.TextBright,
-                fontSize = 23.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = (-0.2).sp,
-            )
-            Text(
-                "Set the console, spritesheet, and starter palette. The map starts at " +
-                    "one full screen of 8×8 tiles and can be resized in the editor.",
-                color = StudioTheme.TextMuted,
-                fontSize = 11.sp,
-                lineHeight = 16.sp,
-            )
-        }
+    val colors = studioTheme.colors
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            "Set the console, spritesheet, and starter palette. The map starts at " +
+                "one full screen of 8×8 tiles and can be resized in the editor.",
+            color = colors.TextMuted,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+        )
 
         FormSection("01", "Project") {
             StudioTextField(
@@ -495,15 +539,15 @@ private fun CreateProjectForm(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     "CREATED AT",
-                    color = StudioTheme.TextMuted,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Medium,
+                    color = studioTheme.colors.Text,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
                     letterSpacing = 0.7.sp,
                 )
                 Text(
                     targetPath.ifBlank { "—" },
-                    color = StudioTheme.TextFaint,
-                    fontFamily = FontFamily.Monospace,
+                    color = studioTheme.colors.TextFaint,
+                    fontFamily = studioTheme.type.mono,
                     fontSize = 10.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -537,7 +581,7 @@ private fun CreateProjectForm(
         FormSection("03", "Spritesheet") {
             Text(
                 "Each dimension must be a multiple of 8 pixels. Tiles are 8 × 8.",
-                color = StudioTheme.TextMuted,
+                color = studioTheme.colors.TextMuted,
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
             )
@@ -577,7 +621,7 @@ private fun CreateProjectForm(
             PaletteEditor(
                 items = paletteItems,
                 selectedKey = paletteItems.getOrNull(draft.selectedPaletteIndex)?.key,
-                style = StudioPaletteStyle,
+                style = studioPaletteStyle(),
                 title = "COLORS",
                 subtitle = "Name each color, then use that name in code: graphics.cls(\"BLUE\").",
                 addLabel = "Add color",
@@ -629,63 +673,68 @@ private fun CreateProjectForm(
                 modifier = Modifier.fillMaxWidth(),
             )
             paletteValidation?.let { message ->
-                Text(message, color = StudioTheme.Error, fontSize = 10.sp, lineHeight = 15.sp)
+                Text(message, color = studioTheme.colors.Error, fontSize = 10.sp, lineHeight = 15.sp)
             }
         }
 
         val blockingError = formValidation ?: paletteValidation
         draft.errorMessage?.let { message ->
-            Text(message, color = StudioTheme.Error, fontSize = 11.sp, lineHeight = 16.sp)
+            Text(message, color = studioTheme.colors.Error, fontSize = 11.sp, lineHeight = 16.sp)
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            StudioButton(
-                "Create project",
-                onClick = {
-                    draft.errorMessage = null
-                    if (blockingError != null) {
-                        draft.errorMessage = blockingError
-                        return@StudioButton
-                    }
-                    val root = runCatching { Paths.get(draft.projectsPath.trim()) }.getOrNull()
-                    if (root == null) {
-                        draft.errorMessage = "The projects directory is not a valid path."
-                        return@StudioButton
-                    }
-                    val destination = root.resolve(draft.name.trim()).normalize()
-                    if (Files.exists(destination)) {
-                        val validationError = controller.validateProjectRoot(destination)
-                        if (validationError == null) {
-                            draft.pendingOpenPath = destination.toString()
-                            draft.showOpenDialog = true
-                        } else {
-                            draft.errorMessage = "That folder exists, but it is not a valid Konsole project."
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                StudioButton(
+                    "Create project",
+                    onClick = {
+                        draft.errorMessage = null
+                        if (blockingError != null) {
+                            draft.errorMessage = blockingError
+                            return@StudioButton
                         }
-                    } else {
-                        runCatching {
-                            controller.createProject(
-                                projectsDirectory = root,
-                                projectName = draft.name.trim(),
-                                screenWidth = draft.screenWidth.toInt(),
-                                screenHeight = draft.screenHeight.toInt(),
-                                sheetWidth = draft.sheetWidth.toInt(),
-                                sheetHeight = draft.sheetHeight.toInt(),
-                                palette = draft.paletteEntries,
-                            )
-                        }.onSuccess(onProjectReady)
-                            .onFailure {
-                                draft.errorMessage = it.message ?: "Could not create the project."
+                        val root = runCatching { Paths.get(draft.projectsPath.trim()) }.getOrNull()
+                        if (root == null) {
+                            draft.errorMessage = "The projects directory is not a valid path."
+                            return@StudioButton
+                        }
+                        val destination = root.resolve(draft.name.trim()).normalize()
+                        if (Files.exists(destination)) {
+                            val validationError = controller.validateProjectRoot(destination)
+                            if (validationError == null) {
+                                draft.pendingOpenPath = destination.toString()
+                                draft.showOpenDialog = true
+                            } else {
+                                draft.errorMessage = "That folder exists, but it is not a valid Konsole project."
                             }
-                    }
-                },
-                enabled = blockingError == null,
-                variant = StudioButtonVariant.Primary,
-                modifier = Modifier.fillMaxWidth().height(34.dp),
-            )
+                        } else {
+                            runCatching {
+                                controller.createProject(
+                                    projectsDirectory = root,
+                                    projectName = draft.name.trim(),
+                                    screenWidth = draft.screenWidth.toInt(),
+                                    screenHeight = draft.screenHeight.toInt(),
+                                    sheetWidth = draft.sheetWidth.toInt(),
+                                    sheetHeight = draft.sheetHeight.toInt(),
+                                    palette = draft.paletteEntries,
+                                )
+                            }.onSuccess(onProjectReady)
+                                .onFailure {
+                                    draft.errorMessage = it.message ?: "Could not create the project."
+                                }
+                        }
+                    },
+                    enabled = blockingError == null,
+                    variant = StudioButtonVariant.Primary,
+                    modifier = Modifier.width(176.dp),
+                )
+            }
             Text(
                 "The project is created from the Gradle starter and opened immediately.",
-                color = StudioTheme.TextFaint,
-                fontSize = 9.sp,
+                color = colors.TextMuted,
+                fontSize = 10.sp,
                 lineHeight = 14.sp,
             )
         }
@@ -698,27 +747,31 @@ private fun FormSection(
     title: String,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val colors = studioTheme.colors
+    Column(
+        Modifier.fillMaxWidth()
+            .studioEtchedBorder(colors)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 index,
-                color = StudioTheme.Accent,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Medium,
+                color = colors.Accent,
+                fontFamily = studioTheme.type.mono,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
             )
-            Spacer(Modifier.width(9.dp))
+            Spacer(Modifier.width(7.dp))
             Text(
                 title.uppercase(),
-                color = StudioTheme.Text,
+                color = colors.Text,
                 fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.9.sp,
             )
-            Spacer(Modifier.width(12.dp))
-            Box(Modifier.weight(1f).height(1.dp).background(StudioTheme.Border))
         }
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
     }
 }
 
@@ -751,25 +804,55 @@ private fun NumericField(
 
 @Composable
 private fun StartStatusBar() {
+    val colors = studioTheme.colors
     Row(
         Modifier.fillMaxWidth()
             .height(StudioMetric.StatusBar)
-            .background(StudioTheme.Window)
-            .topRule()
-            .padding(horizontal = 10.dp),
+            .background(colors.Window)
+            .drawBehind {
+                val t = 1.dp.toPx().coerceAtLeast(1f)
+                drawRect(colors.BevelLight, Offset.Zero, Size(size.width, t))
+                drawRect(colors.BevelShadow, Offset(0f, t), Size(size.width, t))
+            }
+            .padding(2.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Box(Modifier.size(5.dp).background(StudioTheme.Success))
-        Spacer(Modifier.width(7.dp))
-        Text("READY", color = StudioTheme.TextMuted, fontSize = 9.sp, letterSpacing = 0.8.sp)
-        Spacer(Modifier.weight(1f))
-        Text(
-            "GRADLE TOOLCHAIN",
-            color = StudioTheme.TextFaint,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 9.sp,
-            letterSpacing = 0.5.sp,
-        )
+        Box(
+            Modifier.weight(1f)
+                .fillMaxHeight()
+                .studioThinSunken(colors)
+                .padding(horizontal = 6.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(Modifier.size(6.dp).background(colors.Success))
+                Text(
+                    "READY",
+                    color = colors.TextMuted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                )
+            }
+        }
+        Box(
+            Modifier.fillMaxHeight()
+                .studioThinSunken(colors)
+                .padding(horizontal = 7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "GRADLE TOOLCHAIN",
+                color = colors.TextMuted,
+                fontFamily = studioTheme.type.mono,
+                fontSize = 11.sp,
+                letterSpacing = 0.3.sp,
+            )
+        }
     }
 }
 

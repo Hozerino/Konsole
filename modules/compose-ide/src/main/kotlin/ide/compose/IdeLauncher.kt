@@ -29,8 +29,12 @@ import ide.compose.adapters.out.filesystem.ProjectRepositoryLifecycle
 import ide.compose.domain.ApiDocumentation
 import ide.compose.infrastructure.FileRecentProjectsCache
 import ide.compose.infrastructure.IdePaths
+import ide.compose.infrastructure.IdeThemeStore
 import ide.compose.ui.shell.IdeWindow
 import ide.compose.ui.workspace.ProjectStartMode
+import ide.compose.ui.components.StudioAppTheme
+import ide.compose.ui.components.StudioThemeResolver
+import ide.compose.ui.components.ThemeSettingsDialog
 import ide.compose.ui.workspace.ProjectStartScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -77,6 +81,10 @@ private fun launchIde() = application {
     var savingBeforeClose by remember { mutableStateOf(false) }
     var uiZoom by remember { mutableStateOf(1f) }
     var projectStartMode by remember { mutableStateOf(ProjectStartMode.CHOOSE) }
+    val themeStore = remember(paths) { IdeThemeStore(paths.themeFile) }
+    var themeSettings by remember(themeStore) { mutableStateOf(themeStore.load()) }
+    var settingsDialogVisible by remember { mutableStateOf(false) }
+    val activeTheme = remember(themeSettings) { StudioThemeResolver.resolve(themeSettings) }
     val scope = rememberCoroutineScope()
 
     fun closeApplication() {
@@ -130,60 +138,76 @@ private fun launchIde() = application {
                     density.fontScale * UI_FONT_SCALE,
                 ),
             ) {
-                val activeController = controller
-                if (activeController == null) {
-                    ProjectStartScreen(
-                        projectsDirectory = paths.projectsDirectory.toString(),
-                        controller = projectStartController,
-                        releaseVersion = paths.releaseVersion,
-                        initialMode = projectStartMode,
-                        onProjectReady = { project ->
-                            controller = IdeController(
-                                project = project,
-                                gradleRunner = ProcessGradleTaskRunner(paths),
-                                projectFolderOpener = DesktopProjectFolderOpener(),
-                                projectLifecycle = projectLifecycle,
-                                bundledEngineLibrary = paths.templateDirectory.resolve("libs/konsole_runner.jar"),
-                                currentReleaseVersion = paths.releaseVersion,
-                            )
-                            projectStartMode = ProjectStartMode.CHOOSE
-                        },
-                    )
-                } else {
-                    IdeWindow(
-                        controller = activeController,
-                        releaseVersion = paths.releaseVersion,
-                        onStartAnotherProject = {
-                            activeController.dispose()
-                            controller = null
-                            projectStartMode = ProjectStartMode.CREATE
-                        },
-                        onOpenAnotherProject = {
-                            activeController.dispose()
-                            controller = null
-                            projectStartMode = ProjectStartMode.OPEN
-                        },
-                        closePromptVisible = closePromptVisible,
-                        savingBeforeClose = savingBeforeClose,
-                        onSaveAndClose = {
-                            if (!savingBeforeClose) {
-                                savingBeforeClose = true
-                                scope.launch {
-                                    val saved = activeController.saveProjectBeforeLeaving()
-                                    savingBeforeClose = false
-                                    if (saved) {
-                                        closePromptVisible = false
-                                        closeApplication()
+                StudioAppTheme(theme = activeTheme) {
+                    val activeController = controller
+                    if (activeController == null) {
+                        ProjectStartScreen(
+                            projectsDirectory = paths.projectsDirectory.toString(),
+                            controller = projectStartController,
+                            releaseVersion = paths.releaseVersion,
+                            initialMode = projectStartMode,
+                            onProjectReady = { project ->
+                                controller = IdeController(
+                                    project = project,
+                                    gradleRunner = ProcessGradleTaskRunner(paths),
+                                    projectFolderOpener = DesktopProjectFolderOpener(),
+                                    projectLifecycle = projectLifecycle,
+                                    bundledEngineLibrary = paths.templateDirectory.resolve("libs/konsole_runner.jar"),
+                                    currentReleaseVersion = paths.releaseVersion,
+                                )
+                                projectStartMode = ProjectStartMode.CHOOSE
+                            },
+                            onOpenSettings = { settingsDialogVisible = true },
+                        )
+                    } else {
+                        IdeWindow(
+                            controller = activeController,
+                            releaseVersion = paths.releaseVersion,
+                            onStartAnotherProject = {
+                                activeController.dispose()
+                                controller = null
+                                projectStartMode = ProjectStartMode.CREATE
+                            },
+                            onOpenAnotherProject = {
+                                activeController.dispose()
+                                controller = null
+                                projectStartMode = ProjectStartMode.OPEN
+                            },
+                            closePromptVisible = closePromptVisible,
+                            savingBeforeClose = savingBeforeClose,
+                            onSaveAndClose = {
+                                if (!savingBeforeClose) {
+                                    savingBeforeClose = true
+                                    scope.launch {
+                                        val saved = activeController.saveProjectBeforeLeaving()
+                                        savingBeforeClose = false
+                                        if (saved) {
+                                            closePromptVisible = false
+                                            closeApplication()
+                                        }
                                     }
                                 }
-                            }
-                        },
-                        onDiscardAndClose = {
-                            closePromptVisible = false
-                            closeApplication()
-                        },
-                        onCancelClose = { closePromptVisible = false },
-                    )
+                            },
+                            onDiscardAndClose = {
+                                closePromptVisible = false
+                                closeApplication()
+                            },
+                            onCancelClose = { closePromptVisible = false },
+                            onOpenSettings = { settingsDialogVisible = true },
+                        )
+                    }
+                    if (settingsDialogVisible) {
+                        ThemeSettingsDialog(
+                            currentSettings = themeSettings,
+                            onCancel = { settingsDialogVisible = false },
+                            onApply = { updated ->
+                                val clean = updated.sanitized()
+                                themeSettings = clean
+                                themeStore.save(clean)
+                                settingsDialogVisible = false
+                            },
+                        )
+                    }
                 }
             }
         }

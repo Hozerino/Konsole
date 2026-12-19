@@ -69,7 +69,6 @@ import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -103,14 +102,21 @@ fun TileMapScreen(
     error: String?,
 ) {
     if (mapEditor == null) {
+        val colors = studioTheme.colors
         Box(
             Modifier.fillMaxSize()
                 .clipToBounds()
-                .background(StudioTheme.EditorBackground)
+                .background(colors.Window)
                 .padding(20.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text("Could not load tile map: ${error ?: "No editor available"}", color = StudioTheme.Warning)
+            Text(
+                "Could not load tile map: ${error ?: "No editor available"}",
+                Modifier.studioRaisedBevel(colors.Panel, colors)
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                color = colors.Error,
+                fontSize = 13.sp,
+            )
         }
         return
     }
@@ -140,11 +146,11 @@ private fun MapTools(
     modifier: Modifier,
     onFit: () -> Unit,
 ) {
+    val colors = studioTheme.colors
     Row(
-        modifier.background(StudioTheme.Panel)
-            .border(1.dp, StudioTheme.Border)
+        modifier.studioRaisedBevel(colors.Panel, colors)
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 6.dp, vertical = 5.dp),
+            .padding(horizontal = 7.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -178,11 +184,13 @@ private fun MapTools(
                             properties = PopupProperties(focusable = false),
                         ) {
                             Box(
-                                Modifier.background(StudioTheme.PanelRaised)
-                                    .border(1.dp, StudioTheme.BorderStrong)
-                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                                Modifier.studioRaisedBevel(
+                                    background = colors.Panel,
+                                    colors = colors,
+                                    outline = colors.BorderStrong,
+                                ).padding(horizontal = 8.dp, vertical = 5.dp),
                             ) {
-                                Text(tool.label, color = StudioTheme.TextBright, fontSize = 10.sp)
+                                Text(tool.label, color = colors.Text, fontSize = 11.sp)
                             }
                         }
                     }
@@ -212,9 +220,11 @@ private fun MapTools(
                     properties = PopupProperties(focusable = false),
                 ) {
                     Box(
-                        Modifier.background(StudioTheme.PanelRaised)
-                            .border(1.dp, StudioTheme.BorderStrong)
-                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        Modifier.studioRaisedBevel(
+                            background = colors.Panel,
+                            colors = colors,
+                            outline = colors.BorderStrong,
+                        ).padding(horizontal = 8.dp, vertical = 5.dp),
                     ) {
                         Text(
                             if (state.screenOverlayVisible) {
@@ -222,8 +232,8 @@ private fun MapTools(
                             } else {
                                 "Show screen frame"
                             },
-                            color = StudioTheme.TextBright,
-                            fontSize = 10.sp,
+                            color = colors.Text,
+                            fontSize = 11.sp,
                         )
                     }
                 }
@@ -233,9 +243,9 @@ private fun MapTools(
             Text(
                 "SCREEN ${state.screenWidth}×${state.screenHeight}  " +
                     "AT ${state.overlayX}, ${state.overlayY}",
-                color = StudioTheme.Info,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 9.sp,
+                color = colors.Info,
+                fontFamily = studioTheme.type.mono,
+                fontSize = 12.sp,
                 maxLines = 1,
             )
         }
@@ -248,9 +258,9 @@ private fun MapTools(
         )
         Text(
             "ZOOM ${state.zoom}×",
-            color = StudioTheme.TextMuted,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 9.sp,
+            color = colors.TextMuted,
+            fontFamily = studioTheme.type.mono,
+            fontSize = 12.sp,
         )
         Text(
             if (state.hoverX == null || state.hoverY == null) {
@@ -258,9 +268,9 @@ private fun MapTools(
             } else {
                 "CELL ${state.hoverX}, ${state.hoverY}  TILE ${editor.tileAt(state.hoverX, state.hoverY)}"
             },
-            color = StudioTheme.TextFaint,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 9.sp,
+            color = colors.TextMuted,
+            fontFamily = studioTheme.type.mono,
+            fontSize = 12.sp,
             maxLines = 1,
         )
         Box(Modifier.weight(1f))
@@ -275,17 +285,17 @@ private fun MapTools(
                 "TILE ${state.selectedTile} · BRUSH " +
                     "${state.selectedTileWidth}×${state.selectedTileHeight}$flipLabel"
             },
-            color = StudioTheme.Accent,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 9.sp,
+            color = colors.Accent,
+            fontFamily = studioTheme.type.mono,
+            fontSize = 12.sp,
             maxLines = 1,
         )
         if (spriteEditor == null) {
             Text(
                 "NO SPRITESHEET",
-                color = StudioTheme.Warning,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 9.sp,
+                color = colors.Error,
+                fontFamily = studioTheme.type.mono,
+                fontSize = 12.sp,
             )
         }
     }
@@ -326,10 +336,11 @@ private fun MapCanvas(
         }
     }
 
+    val canvasColors = studioTheme.colors
     Canvas(
         modifier.clipToBounds()
-            .background(StudioTheme.EditorBackground)
-            .border(1.dp, StudioTheme.Border)
+            .background(canvasColors.WorkspaceBackground)
+            .border(1.dp, canvasColors.Border)
             .focusRequester(focusRequester)
             .onFocusChanged { if (!it.isFocused) spacePressed = false }
             .onPreviewKeyEvent { event ->
@@ -527,7 +538,7 @@ private fun MapCanvas(
                 val cellPx = zoom.roundToInt()
                 if (tile == TileMap.EMPTY) {
                     drawRect(
-                        StudioTheme.Window.copy(alpha = 0.45f),
+                        canvasColors.WorkspaceBackground.copy(alpha = 0.45f),
                         Offset(dstLeft.toFloat(), dstTop.toFloat()),
                         Size(cellPx.toFloat(), cellPx.toFloat()),
                     )
@@ -557,9 +568,10 @@ private fun MapCanvas(
                 val flags = state.tileFlags[tile].orEmpty()
                 if (flags.isNotEmpty() && zoom >= 4f) {
                     val dot = max(1.5f, zoom * 0.18f)
+                    val flagPalette = canvasColors.FlagColors
                     flags.take(3).forEachIndexed { index, name ->
                         drawRect(
-                            flagColor(name),
+                            flagColor(name, flagPalette),
                             Offset(dstLeft + zoom - dot - index * (dot + 1f), dstTop.toFloat()),
                             Size(dot, dot),
                         )
@@ -569,7 +581,7 @@ private fun MapCanvas(
         }
 
         if (zoom >= 5f) {
-            val line = Color.White.copy(alpha = 0.12f)
+            val line = canvasColors.WorkspaceGrid
             clipRect(left, top, left + state.width * zoom, top + state.height * zoom) {
                 for (x in startX..endX) {
                     val gridX = left + x * zoom
@@ -597,7 +609,7 @@ private fun MapCanvas(
                     flipY = flips and TileMap.FLIP_Y != 0,
                 )
             }
-            drawBrushGhost(bitmap, columns, sheetTiles, ghostCells, left, top, zoom)
+            drawBrushGhost(bitmap, columns, sheetTiles, ghostCells, left, top, zoom, canvasColors)
         } else {
             drawBrushGhost(
                 bitmap,
@@ -607,12 +619,13 @@ private fun MapCanvas(
                 left,
                 top,
                 zoom,
+                canvasColors,
             )
         }
 
         state.preview.forEach { cell ->
             drawRect(
-                StudioTheme.Accent.copy(alpha = 0.32f),
+                canvasColors.WorkspaceGuide.copy(alpha = 0.32f),
                 Offset(left + cell.x * zoom, top + cell.y * zoom),
                 Size(zoom, zoom),
             )
@@ -620,12 +633,12 @@ private fun MapCanvas(
 
         state.selection?.let { selection ->
             drawRect(
-                StudioTheme.Accent.copy(alpha = 0.18f),
+                canvasColors.WorkspaceGuide.copy(alpha = 0.18f),
                 Offset(left + selection.left * zoom, top + selection.top * zoom),
                 Size(selection.width * zoom, selection.height * zoom),
             )
             drawRect(
-                StudioTheme.Accent,
+                canvasColors.WorkspaceGuide,
                 Offset(left + selection.left * zoom, top + selection.top * zoom),
                 Size(selection.width * zoom, selection.height * zoom),
                 style = dottedStroke(max(1f, 1.5.dp.toPx())),
@@ -634,7 +647,7 @@ private fun MapCanvas(
 
         if (state.hoverX != null && state.hoverY != null) {
             drawRect(
-                Color.White.copy(alpha = 0.9f),
+                canvasColors.WorkspaceGridStrong,
                 Offset(left + state.hoverX * zoom, top + state.hoverY * zoom),
                 Size(zoom, zoom),
                 style = Stroke(width = max(1f, zoom / 8f)),
@@ -650,7 +663,7 @@ private fun MapCanvas(
             val dimTop = frameTop.coerceIn(0f, viewHeight)
             val dimRight = frameRight.coerceIn(0f, viewWidth)
             val dimBottom = frameBottom.coerceIn(0f, viewHeight)
-            val scrim = Color.Black.copy(alpha = 0.42f)
+            val scrim = canvasColors.Scrim
             if (dimTop > 0f) {
                 drawRect(scrim, Offset.Zero, Size(viewWidth, dimTop))
             }
@@ -676,7 +689,7 @@ private fun MapCanvas(
                 )
             }
 
-            val frameColor = StudioTheme.Info
+            val frameColor = canvasColors.WorkspaceGuide
             drawRect(
                 frameColor,
                 Offset(frameLeft, frameTop),
@@ -722,12 +735,12 @@ private fun TileMapSidePanel(
         emptySet()
     }
 
+    val colors = studioTheme.colors
     Box(
-        modifier.background(StudioTheme.EditorBackground)
-            .border(1.dp, StudioTheme.Border),
+        modifier.studioRaisedBevel(colors.Panel, colors),
     ) {
         Column(
-            Modifier.fillMaxSize().padding(9.dp),
+            Modifier.fillMaxSize().padding(10.dp),
         ) {
             Row(
                 Modifier.fillMaxWidth(),
@@ -789,18 +802,18 @@ private fun TileMapSidePanel(
                                             "Empty cell"
                                         },
                                         color = if (state.selectedTile == TileMap.EMPTY) {
-                                            StudioTheme.TextBright
+                                            colors.Accent
                                         } else {
-                                            StudioTheme.Text
+                                            colors.Text
                                         },
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
                                     )
                                     Text(
                                         "Paint to clear cells; stored as -1.",
-                                        color = StudioTheme.TextFaint,
-                                        fontSize = 9.sp,
-                                        lineHeight = 12.sp,
+                                        color = colors.TextMuted,
+                                        fontSize = 10.sp,
+                                        lineHeight = 13.sp,
                                     )
                                 }
                             }
@@ -824,35 +837,36 @@ private fun TileMapSidePanel(
                                         "row ${state.selectedTile / spriteEditor.tileColumns}"
                                 },
                                 Modifier.fillMaxWidth(),
-                                color = StudioTheme.TextFaint,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 9.sp,
+                                color = colors.TextMuted,
+                                fontFamily = studioTheme.type.mono,
+                                fontSize = 12.sp,
                             )
                             if (state.selectedTile >= 0) {
                                 val manageInteraction = remember { MutableInteractionSource() }
                                 val manageHovered by manageInteraction.collectIsHoveredAsState()
                                 val managePress = rememberStudioPressLevel(manageInteraction)
+                                val manageHoverFace = androidx.compose.ui.graphics.lerp(
+                                    colors.Panel,
+                                    colors.BevelLight,
+                                    0.22f,
+                                )
+                                val managing = managePress > 0.001f
+                                val manageSurface = when {
+                                    managing -> Modifier.studioSunkenBevel(colors.Pressed, colors)
+                                    manageHovered -> Modifier.studioRaisedBevel(manageHoverFace, colors)
+                                    else -> Modifier.studioRaisedBevel(colors.Panel, colors)
+                                }
                                 Row(
                                     Modifier.fillMaxWidth()
-                                        .background(
-                                            pressColor(
-                                                if (manageHovered) StudioTheme.Hover else Color.Transparent,
-                                                StudioTheme.Pressed,
-                                                managePress,
-                                            ),
-                                        )
-                                        .border(
-                                            1.dp,
-                                            pressColor(Color.Transparent, StudioTheme.PressedBorder, managePress),
-                                        )
-                                        .studioPressedInset(managePress)
+                                        .then(manageSurface)
+                                        .studioPressedInset(managePress, colors.BevelDark, colors.BevelLight)
                                         .hoverable(manageInteraction)
                                         .clickable(
                                             interactionSource = manageInteraction,
                                             indication = null,
                                             onClick = { tab = MapSidePanelTab.FLAGS },
                                         )
-                                        .padding(horizontal = 2.dp, vertical = 4.dp),
+                                        .padding(horizontal = 7.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
@@ -862,18 +876,19 @@ private fun TileMapSidePanel(
                                             "${selectedFlags.size} flags on this tile"
                                         },
                                         Modifier.weight(1f),
-                                        color = pressColor(StudioTheme.TextMuted, StudioTheme.TextBright, managePress),
-                                        fontSize = 9.sp,
+                                        color = colors.Text,
+                                        fontSize = 11.sp,
                                     )
                                     Text(
                                         "Manage",
-                                        color = pressColor(StudioTheme.Accent, Color.White, managePress * 0.35f),
-                                        fontSize = 9.sp,
+                                        color = colors.Accent,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
                                     )
                                     Spacer(Modifier.width(3.dp))
                                     StudioGlyph(
                                         StudioGlyphKind.ChevronRight,
-                                        pressColor(StudioTheme.Accent, Color.White, managePress * 0.35f),
+                                        colors.Accent,
                                         Modifier.size(10.dp),
                                     )
                                 }
@@ -881,8 +896,8 @@ private fun TileMapSidePanel(
                         } else {
                             Text(
                                 "Load a spritesheet to choose paint tiles.",
-                                color = StudioTheme.TextMuted,
-                                fontSize = 10.sp,
+                                color = colors.TextMuted,
+                                fontSize = 11.sp,
                             )
                         }
                     }
@@ -905,9 +920,9 @@ private fun TileMapSidePanel(
             Spacer(Modifier.height(8.dp))
             Text(
                 if (state.status.isBlank()) statusLine(state) else state.status,
-                color = if (state.hasUnsavedChanges) StudioTheme.Warning else StudioTheme.TextMuted,
-                fontSize = 9.sp,
-                lineHeight = 13.sp,
+                color = if (state.hasUnsavedChanges) colors.Warning else colors.TextMuted,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
             )
         }
         VerticalScrollbar(
@@ -919,8 +934,8 @@ private fun TileMapSidePanel(
                 thickness = 6.dp,
                 shape = androidx.compose.ui.graphics.RectangleShape,
                 hoverDurationMillis = 250,
-                unhoverColor = StudioTheme.Border.copy(alpha = 0.55f),
-                hoverColor = StudioTheme.Accent.copy(alpha = 0.8f),
+                unhoverColor = studioTheme.colors.Border.copy(alpha = 0.55f),
+                hoverColor = studioTheme.colors.Accent.copy(alpha = 0.8f),
             ),
         )
     }
@@ -951,9 +966,9 @@ private fun SelectedTileSummary(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(
                 if (tile == TileMap.EMPTY) "No tile selected" else "Tile $tile",
-                color = StudioTheme.TextBright,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
+                color = studioTheme.colors.Text,
+                fontFamily = studioTheme.type.mono,
+                fontSize = 14.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -963,8 +978,8 @@ private fun SelectedTileSummary(
                 } else {
                     "Column ${tile % columns} · Row ${tile / columns}"
                 },
-                color = StudioTheme.TextFaint,
-                fontSize = 9.sp,
+                color = studioTheme.colors.TextMuted,
+                fontSize = 10.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -992,10 +1007,12 @@ private fun SelectedTilePreview(
     } else {
         null
     }
+    val swatchBackground = studioTheme.colors.WorkspaceBackground
+    val swatchBorder = studioTheme.colors.WorkspaceGridStrong
     Canvas(
         Modifier.size(side)
-            .background(StudioTheme.Window)
-            .border(1.dp, StudioTheme.Border),
+            .background(swatchBackground)
+            .border(1.dp, studioTheme.colors.Border),
     ) {
         val columns = spriteEditor?.tileColumns ?: 0
         val tileCount = spriteEditor?.let { it.tileColumns * it.tileRows } ?: 0
@@ -1014,7 +1031,7 @@ private fun SelectedTilePreview(
             )
         } else {
             drawLine(
-                StudioTheme.BorderStrong,
+                swatchBorder,
                 Offset(size.width * 0.22f, size.height * 0.78f),
                 Offset(size.width * 0.78f, size.height * 0.22f),
                 strokeWidth = 1.dp.toPx(),
@@ -1037,41 +1054,42 @@ private fun EmptyTileChoice(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val colors = studioTheme.colors
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val press = rememberStudioPressLevel(interaction)
-    val baseBackground = when {
-        selected -> StudioTheme.Selection
-        hovered -> StudioTheme.PanelRaised
-        else -> StudioTheme.EditorBackground
-    }
-    val pressedBackground = if (selected) StudioTheme.PressedStrong else StudioTheme.Pressed
-    val baseBorder = if (selected) StudioTheme.Accent else StudioTheme.Border
-    val pressedBorder = if (selected) {
-        pressColor(StudioTheme.Accent, Color.White, 0.35f)
-    } else {
-        StudioTheme.Accent
+    val down = press > 0.001f
+    val hoverFace = androidx.compose.ui.graphics.lerp(colors.Panel, colors.BevelLight, 0.22f)
+    val surface = when {
+        selected && down -> Modifier.studioSunkenBevel(colors.PressedStrong, colors)
+        selected -> Modifier.studioRaisedBevel(
+            background = colors.Selection,
+            colors = colors,
+            outline = colors.SelectionBorder,
+        )
+        down -> Modifier.studioSunkenBevel(colors.Pressed, colors)
+        hovered -> Modifier.studioRaisedBevel(hoverFace, colors)
+        else -> Modifier.studioRaisedBevel(colors.Panel, colors)
     }
     Column(
         Modifier.width(68.dp)
-            .background(pressColor(baseBackground, pressedBackground, press))
-            .border(1.dp, pressColor(baseBorder, pressedBorder, press))
-            .studioPressedInset(press, highlightColor = StudioTheme.Accent)
+            .then(surface)
+            .studioPressedInset(press, colors.BevelDark, colors.BevelLight)
             .hoverable(interaction)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 onClick = onClick,
             )
-            .padding(4.dp),
+            .padding(5.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         EmptyTileSwatch(Modifier.fillMaxWidth().aspectRatio(1f))
         Text(
             "Empty",
-            color = if (selected || press > 0f) StudioTheme.TextBright else StudioTheme.Text,
-            fontSize = 9.sp,
-            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            color = if (selected) colors.OnSelection else colors.Text,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             maxLines = 1,
         )
     }
@@ -1083,10 +1101,11 @@ private fun EmptyTileChoice(
  */
 @Composable
 private fun EmptyTileSwatch(modifier: Modifier) {
-    Canvas(modifier.background(StudioTheme.Window).border(1.dp, StudioTheme.Border)) {
+    val first = studioTheme.colors.WorkspaceCheckerLight
+    val second = studioTheme.colors.WorkspaceCheckerDark
+    val slash = studioTheme.colors.WorkspaceGridStrong
+    Canvas(modifier.background(studioTheme.colors.WorkspaceBackground).border(1.dp, studioTheme.colors.Border)) {
         val cell = 6.dp.toPx()
-        val first = Color(0xFF23272D)
-        val second = Color(0xFF1A1D22)
         var y = 0f
         var row = 0
         while (y < size.height) {
@@ -1105,7 +1124,7 @@ private fun EmptyTileSwatch(modifier: Modifier) {
             row++
         }
         drawLine(
-            StudioTheme.TextFaint,
+            slash,
             Offset(size.width * 0.22f, size.height * 0.78f),
             Offset(size.width * 0.78f, size.height * 0.22f),
             strokeWidth = max(1f, 1.dp.toPx()),
@@ -1124,11 +1143,14 @@ private fun TilePicker(
 ) {
     val bitmap = remember(spriteEditor, spriteState.pixelRevision) { spriteEditor.imageBitmap() }
     val columns = spriteEditor.tileColumns
+    val pickerBackground = studioTheme.colors.WorkspaceBackground
+    val pickerSelection = studioTheme.colors.WorkspaceGuide
+    val pickerGrid = studioTheme.colors.WorkspaceGrid
     Canvas(
         Modifier.fillMaxWidth()
             .aspectRatio(spriteEditor.width.toFloat() / spriteEditor.height.toFloat())
-            .background(StudioTheme.Window)
-            .border(1.dp, StudioTheme.Border)
+            .background(pickerBackground)
+            .border(1.dp, studioTheme.colors.Border)
             .pointerInput(spriteEditor, spriteState.pixelRevision) {
                 awaitEachGesture {
                     var event = awaitPointerEvent()
@@ -1173,7 +1195,7 @@ private fun TilePicker(
             val cellWidth = size.width / columns
             val cellHeight = size.height / spriteEditor.tileRows
             drawRect(
-                StudioTheme.Accent,
+                pickerSelection,
                 Offset(
                     (selectedTile % columns) * cellWidth,
                     (selectedTile / columns) * cellHeight,
@@ -1182,7 +1204,7 @@ private fun TilePicker(
                 style = Stroke(width = 2.dp.toPx()),
             )
         }
-        val line = Color.White.copy(alpha = 0.12f)
+        val line = pickerGrid
         for (x in 0..columns) {
             drawLine(line, Offset(x * size.width / columns, 0f), Offset(x * size.width / columns, size.height))
         }
@@ -1243,6 +1265,7 @@ private fun DrawScope.drawBrushGhost(
     left: Float,
     top: Float,
     zoom: Float,
+    colors: StudioColors,
 ) {
     if (cells.isEmpty()) return
     cells.forEach { cell ->
@@ -1266,7 +1289,7 @@ private fun DrawScope.drawBrushGhost(
                 alpha = 0.62f,
             )
         } else {
-            drawEmptyGhost(dstLeft, dstTop, cellPx)
+            drawEmptyGhost(dstLeft, dstTop, cellPx, colors)
         }
     }
     val minX = cells.minOf { it.x }
@@ -1274,22 +1297,27 @@ private fun DrawScope.drawBrushGhost(
     val maxX = cells.maxOf { it.x }
     val maxY = cells.maxOf { it.y }
     drawRect(
-        StudioTheme.Accent.copy(alpha = 0.9f),
+        colors.WorkspaceGuide.copy(alpha = 0.9f),
         Offset(left + minX * zoom, top + minY * zoom),
         Size((maxX - minX + 1) * zoom, (maxY - minY + 1) * zoom),
         style = Stroke(width = max(1f, 1.5f * zoom / 8f)),
     )
 }
 
-private fun DrawScope.drawEmptyGhost(dstLeft: Int, dstTop: Int, cellPx: Int) {
+private fun DrawScope.drawEmptyGhost(
+    dstLeft: Int,
+    dstTop: Int,
+    cellPx: Int,
+    colors: StudioColors,
+) {
     val side = cellPx.toFloat()
     drawRect(
-        StudioTheme.Warning.copy(alpha = 0.14f),
+        colors.Warning.copy(alpha = 0.14f),
         Offset(dstLeft.toFloat(), dstTop.toFloat()),
         Size(side, side),
     )
     val inset = side * 0.22f
-    val line = StudioTheme.Warning.copy(alpha = 0.55f)
+    val line = colors.Warning.copy(alpha = 0.55f)
     val stroke = max(1f, side / 10f)
     drawLine(
         line,

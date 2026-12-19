@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -46,7 +46,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -60,8 +59,8 @@ import androidx.compose.ui.window.PopupProperties
 internal enum class StudioButtonVariant { Primary, Secondary, Ghost, Danger }
 
 /**
- * Flat, square action control. Hover is the only motion; there are no shadows
- * or rounded corners to soften the chrome.
+ * Classic K98 push button: gray bevel, black default outline for primary
+ * actions, inverted bevel and a one-pixel content nudge while held.
  */
 @Composable
 internal fun StudioButton(
@@ -73,55 +72,38 @@ internal fun StudioButton(
     compact: Boolean = false,
     leading: (@Composable (Color) -> Unit)? = null,
 ) {
+    val colors = studioTheme.colors
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val press = rememberStudioPressLevel(interaction, enabled)
+    val down = enabled && press > 0.001f
     val height = if (compact) StudioMetric.ControlSmall else StudioMetric.Control
     val contentColor = when {
-        !enabled -> StudioTheme.TextFaint
-        variant == StudioButtonVariant.Primary -> StudioTheme.AccentText
-        variant == StudioButtonVariant.Danger -> StudioTheme.Error
-        press > 0f -> pressColor(StudioTheme.Text, StudioTheme.TextBright, press)
-        else -> StudioTheme.Text
+        !enabled -> colors.TextFaint
+        variant == StudioButtonVariant.Danger -> colors.Error
+        down -> colors.Text
+        hovered -> colors.Text
+        else -> colors.Text
     }
-    val baseBackground = when {
-        !enabled -> Color.Transparent
-        variant == StudioButtonVariant.Primary ->
-            if (hovered) lerp(StudioTheme.Accent, Color.White, 0.10f) else StudioTheme.Accent
-        hovered && variant == StudioButtonVariant.Danger -> StudioTheme.Error.copy(alpha = 0.12f)
-        hovered -> StudioTheme.PanelRaised
-        else -> Color.Transparent
+    val restingFace = when {
+        hovered && enabled -> lerp(colors.Panel, colors.BevelLight, 0.22f)
+        else -> colors.Panel
     }
-    val pressedBackground = when (variant) {
-        StudioButtonVariant.Primary -> lerp(StudioTheme.Accent, Color.Black, 0.20f)
-        StudioButtonVariant.Danger -> StudioTheme.Error.copy(alpha = 0.26f)
-        StudioButtonVariant.Secondary,
-        StudioButtonVariant.Ghost,
-        -> StudioTheme.Pressed
+    val surfaceModifier = when {
+        down -> Modifier.studioSunkenBevel(colors.Pressed, colors)
+        variant == StudioButtonVariant.Ghost && !hovered && enabled -> Modifier
+        else -> Modifier.studioRaisedBevel(
+            background = restingFace,
+            colors = colors,
+            enabled = enabled,
+            outline = if (variant == StudioButtonVariant.Primary && enabled) colors.BorderStrong else null,
+        )
     }
-    val background = if (enabled) pressColor(baseBackground, pressedBackground, press) else baseBackground
-    val baseBorder = when {
-        !enabled -> StudioTheme.Border
-        variant == StudioButtonVariant.Primary -> StudioTheme.Accent
-        variant == StudioButtonVariant.Danger -> StudioTheme.Error.copy(alpha = 0.45f)
-        variant == StudioButtonVariant.Secondary -> StudioTheme.BorderStrong
-        else -> Color.Transparent
-    }
-    val pressedBorder = when (variant) {
-        StudioButtonVariant.Primary -> lerp(StudioTheme.Accent, Color.White, 0.35f)
-        StudioButtonVariant.Danger -> StudioTheme.Error
-        StudioButtonVariant.Secondary,
-        StudioButtonVariant.Ghost,
-        -> StudioTheme.PressedBorder
-    }
-    val borderColor = if (enabled) pressColor(baseBorder, pressedBorder, press) else baseBorder
 
-    Row(
+    Box(
         modifier
             .height(height)
-            .background(background)
-            .border(1.dp, borderColor)
-            .studioPressedInset(press)
+            .then(surfaceModifier)
             .hoverable(interaction)
             .clickable(
                 interactionSource = interaction,
@@ -130,22 +112,48 @@ internal fun StudioButton(
                 onClick = onClick,
             )
             .padding(horizontal = if (compact) 8.dp else 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+        contentAlignment = Alignment.Center,
     ) {
-        if (leading != null) {
-            leading(contentColor)
-            Spacer(Modifier.width(6.dp))
+        Row(
+            Modifier.offset(
+                x = if (down) 1.dp else 0.dp,
+                y = if (down) 1.dp else 0.dp,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            if (leading != null) {
+                leading(contentColor)
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(
+                text,
+                color = contentColor,
+                fontFamily = studioTheme.type.ui,
+                fontSize = 11.sp,
+                fontWeight = if (variant == StudioButtonVariant.Primary) FontWeight.Bold else FontWeight.Normal,
+                letterSpacing = 0.1.sp,
+                maxLines = 1,
+            )
         }
-        Text(
-            text,
-            color = contentColor,
-            fontSize = 11.sp,
-            fontWeight = if (variant == StudioButtonVariant.Primary) FontWeight.SemiBold else FontWeight.Medium,
-            letterSpacing = 0.2.sp,
-            maxLines = 1,
-        )
     }
+}
+
+/** Classic beveled gear plus label used by top chrome to open Settings. */
+@Composable
+internal fun StudioSettingsButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    StudioButton(
+        text = "Settings",
+        onClick = onClick,
+        modifier = modifier,
+        compact = true,
+        leading = { color ->
+            StudioGlyph(StudioGlyphKind.Gear, color, Modifier.size(12.dp))
+        },
+    )
 }
 
 /** Square icon control used by toolbars, inspectors, and tab strips. */
@@ -156,32 +164,37 @@ internal fun StudioIconButton(
     enabled: Boolean = true,
     selected: Boolean = false,
     size: Dp = StudioMetric.ControlSmall,
+    contentColor: Color? = null,
     content: @Composable (Color) -> Unit,
 ) {
+    val colors = studioTheme.colors
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val press = rememberStudioPressLevel(interaction, enabled)
-    val color = when {
-        !enabled -> StudioTheme.TextFaint.copy(alpha = 0.55f)
-        selected || press > 0f -> StudioTheme.TextBright
-        else -> StudioTheme.Text
+    val down = enabled && press > 0.001f
+    val color = contentColor ?: when {
+        !enabled -> colors.TextFaint.copy(alpha = 0.55f)
+        selected -> colors.OnSelection
+        else -> colors.Text
     }
-    val baseBackground = when {
-        selected -> StudioTheme.Selection
-        hovered && enabled -> StudioTheme.PanelRaised
-        else -> Color.Transparent
+    val surfaceModifier = when {
+        selected && down -> Modifier.studioSunkenBevel(colors.PressedStrong, colors)
+        selected -> Modifier.studioRaisedBevel(
+            background = colors.Selection,
+            colors = colors,
+            outline = colors.SelectionBorder,
+        )
+        down -> Modifier.studioSunkenBevel(colors.Pressed, colors)
+        hovered && enabled -> Modifier.studioRaisedBevel(
+            background = lerp(colors.Panel, colors.BevelLight, 0.22f),
+            colors = colors,
+        )
+        else -> Modifier
     }
-    val pressedBackground = if (selected) StudioTheme.PressedStrong else StudioTheme.Pressed
-    val background = if (enabled) pressColor(baseBackground, pressedBackground, press) else baseBackground
-    val baseBorder = if (selected) StudioTheme.SelectionBorder else Color.Transparent
-    val pressedBorder = if (selected) StudioTheme.Accent else StudioTheme.PressedBorder
-    val borderColor = if (enabled) pressColor(baseBorder, pressedBorder, press) else baseBorder
     Box(
         modifier
             .size(size)
-            .background(background)
-            .border(1.dp, borderColor)
-            .studioPressedInset(press)
+            .then(surfaceModifier)
             .hoverable(interaction)
             .clickable(
                 interactionSource = interaction,
@@ -191,11 +204,18 @@ internal fun StudioIconButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        content(color)
+        Box(
+            Modifier.offset(
+                x = if (down && !selected) 1.dp else 0.dp,
+                y = if (down && !selected) 1.dp else 0.dp,
+            ),
+        ) {
+            content(color)
+        }
     }
 }
 
-/** Compact checkbox that matches the square control language. */
+/** Compact checkbox that matches the sunken K98 field language. */
 @Composable
 internal fun StudioCheckbox(
     checked: Boolean,
@@ -204,15 +224,21 @@ internal fun StudioCheckbox(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    val colors = studioTheme.colors
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val press = rememberStudioPressLevel(interaction, enabled)
+    val down = enabled && press > 0.001f
     Row(
         modifier
             .height(StudioMetric.ControlSmall)
-            .background(pressColor(Color.Transparent, StudioTheme.Pressed, press))
-            .border(1.dp, pressColor(Color.Transparent, StudioTheme.PressedBorder, press))
-            .studioPressedInset(press)
+            .background(
+                when {
+                    down -> colors.Pressed
+                    hovered && enabled -> colors.Hover
+                    else -> Color.Transparent
+                },
+            )
             .hoverable(interaction)
             .clickable(
                 interactionSource = interaction,
@@ -222,40 +248,27 @@ internal fun StudioCheckbox(
             )
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        val boxBackground = if (checked) {
-            pressColor(StudioTheme.Accent, lerp(StudioTheme.Accent, Color.Black, 0.18f), press)
-        } else {
-            Color.Transparent
-        }
-        val boxBorder = when {
-            !enabled -> StudioTheme.Border
-            checked -> pressColor(StudioTheme.Accent, lerp(StudioTheme.Accent, Color.White, 0.35f), press)
-            press > 0f -> pressColor(
-                if (hovered) StudioTheme.BorderStrong else StudioTheme.Border,
-                StudioTheme.PressedBorder,
-                press,
-            )
-            hovered -> StudioTheme.BorderStrong
-            else -> StudioTheme.Border
-        }
         Box(
-            Modifier.size(13.dp)
-                .background(boxBackground)
-                .border(1.dp, boxBorder),
+            Modifier.size(14.dp)
+                .studioSunkenBevel(
+                    background = if (enabled) colors.InputBackground else colors.Panel,
+                    colors = colors,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             if (checked) {
-                StudioGlyph(StudioGlyphKind.Check, StudioTheme.AccentText, Modifier.size(9.dp))
+                StudioGlyph(
+                    StudioGlyphKind.Check,
+                    if (enabled) colors.Accent else colors.TextFaint,
+                    Modifier.size(9.dp),
+                )
             }
         }
         Text(
             label,
-            color = when {
-                !enabled -> StudioTheme.TextFaint
-                else -> pressColor(StudioTheme.Text, StudioTheme.TextBright, press)
-            },
+            color = if (enabled) colors.Text else colors.TextFaint,
             fontSize = 11.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -263,7 +276,7 @@ internal fun StudioCheckbox(
     }
 }
 
-/** Single-line text field with the IDE's flat border treatment. */
+/** Single-line K98 text field: sunken white well with a navy caret. */
 @Composable
 internal fun StudioTextField(
     value: String,
@@ -275,21 +288,23 @@ internal fun StudioTextField(
     isError: Boolean = false,
     monospace: Boolean = false,
     supportingText: String? = null,
-    supportingColor: Color = StudioTheme.TextMuted,
+    supportingColor: Color = studioTheme.colors.TextMuted,
     minHeight: Dp = StudioMetric.Control,
     onDone: (() -> Unit)? = null,
     onCancel: (() -> Unit)? = null,
     focusRequester: FocusRequester? = null,
 ) {
+    val colors = studioTheme.colors
     var focused by remember { mutableStateOf(false) }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    val fieldFontSize = if (monospace) 14.sp else 12.sp
+    val fieldLineHeight = if (monospace) 17.sp else 16.sp
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (label != null) {
             Text(
-                label.uppercase(),
-                color = if (isError) StudioTheme.Error else StudioTheme.TextMuted,
-                fontSize = 9.sp,
+                label,
+                color = if (isError) colors.Error else colors.Text,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
-                letterSpacing = 0.7.sp,
             )
         }
         BasicTextField(
@@ -298,11 +313,16 @@ internal fun StudioTextField(
             enabled = enabled,
             singleLine = true,
             textStyle = TextStyle(
-                color = if (enabled) StudioTheme.Text else StudioTheme.TextFaint,
-                fontFamily = if (monospace) FontFamily.Monospace else FontFamily.SansSerif,
-                fontSize = if (monospace) 11.sp else 12.sp,
+                color = when {
+                    !enabled -> colors.TextFaint
+                    isError -> colors.Error
+                    else -> colors.Text
+                },
+                fontFamily = if (monospace) studioTheme.type.mono else studioTheme.type.ui,
+                fontSize = fieldFontSize,
+                lineHeight = fieldLineHeight,
             ),
-            cursorBrush = SolidColor(StudioTheme.Accent),
+            cursorBrush = SolidColor(colors.Accent),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = minHeight)
@@ -329,24 +349,25 @@ internal fun StudioTextField(
                 Box(
                     Modifier.fillMaxWidth()
                         .heightIn(min = minHeight)
-                        .background(StudioTheme.InputBackground)
-                        .border(
-                            1.dp,
-                            when {
-                                isError -> StudioTheme.Error
-                                focused -> StudioTheme.Accent
-                                else -> StudioTheme.Border
+                        .studioSunkenBevel(
+                            background = if (enabled) colors.InputBackground else colors.Panel,
+                            colors = colors,
+                            accent = when {
+                                isError -> colors.Error
+                                focused && enabled -> colors.Accent
+                                else -> null
                             },
                         )
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     if (value.isEmpty() && placeholder.isNotEmpty()) {
                         Text(
                             placeholder,
-                            color = StudioTheme.TextFaint,
-                            fontFamily = if (monospace) FontFamily.Monospace else FontFamily.SansSerif,
-                            fontSize = if (monospace) 11.sp else 12.sp,
+                            color = colors.TextFaint,
+                            fontFamily = if (monospace) studioTheme.type.mono else studioTheme.type.ui,
+                            fontSize = fieldFontSize,
+                            lineHeight = fieldLineHeight,
                         )
                     }
                     inner()
@@ -356,7 +377,7 @@ internal fun StudioTextField(
         if (supportingText != null) {
             Text(
                 supportingText,
-                color = if (isError) StudioTheme.Error else supportingColor,
+                color = if (isError) colors.Error else supportingColor,
                 fontSize = 10.sp,
                 lineHeight = 14.sp,
             )
@@ -374,53 +395,69 @@ internal fun StudioDialog(
     actions: @Composable RowScope.() -> Unit,
     body: @Composable ColumnScope.() -> Unit,
 ) {
+    val colors = studioTheme.colors
     Dialog(onDismissRequest = onDismissRequest) {
         Column(
             modifier
                 .width(width)
-                .background(StudioTheme.Panel)
-                .border(1.dp, StudioTheme.BorderStrong)
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .studioRaisedBevel(colors.Panel, colors, outline = colors.BorderStrong)
+                .padding(3.dp),
         ) {
-            Text(
-                title,
-                color = StudioTheme.TextBright,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { body() }
             Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                Modifier.fillMaxWidth()
+                    .height(26.dp)
+                    .background(colors.TitleBar)
+                    .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                content = actions,
-            )
+            ) {
+                Text(
+                    title,
+                    color = colors.TitleBarText,
+                    fontFamily = studioTheme.type.ui,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Column(
+                Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { body() }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = actions,
+                )
+            }
         }
     }
 }
 
-/** Tiny uppercase label used to title sections without visual weight. */
+/** Small bold label used to title sections without visual weight. */
 @Composable
 internal fun StudioSectionLabel(
     text: String,
     modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    val colors = studioTheme.colors
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             text.uppercase(),
             Modifier.weight(1f),
-            color = StudioTheme.TextMuted,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.9.sp,
+            color = colors.Text,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.5.sp,
         )
         trailing?.invoke()
     }
 }
 
-/** Two-or-more quiet tabs used inside inspectors and side panels. */
+/** Two-or-more quiet buttons used inside inspectors and side panels. */
 @Composable
 internal fun StudioSegmentedControl(
     labels: List<String>,
@@ -428,11 +465,11 @@ internal fun StudioSegmentedControl(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = studioTheme.colors
     Row(
         modifier.fillMaxWidth()
             .height(StudioMetric.ControlSmall)
-            .background(StudioTheme.InputBackground)
-            .border(1.dp, StudioTheme.Border)
+            .background(colors.Panel)
             .padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -441,53 +478,42 @@ internal fun StudioSegmentedControl(
             val interaction = remember(label) { MutableInteractionSource() }
             val hovered by interaction.collectIsHoveredAsState()
             val press = rememberStudioPressLevel(interaction)
-            val baseBackground = when {
-                selected -> StudioTheme.Selection
-                hovered -> StudioTheme.Hover
-                else -> Color.Transparent
+            val down = press > 0.001f
+            val surfaceModifier = when {
+                selected && down -> Modifier.studioSunkenBevel(colors.PressedStrong, colors)
+                selected -> Modifier.studioRaisedBevel(
+                    background = colors.Selection,
+                    colors = colors,
+                    outline = colors.SelectionBorder,
+                )
+                down -> Modifier.studioSunkenBevel(colors.Pressed, colors)
+                hovered -> Modifier.studioRaisedBevel(
+                    background = lerp(colors.Panel, colors.BevelLight, 0.22f),
+                    colors = colors,
+                )
+                else -> Modifier.studioRaisedBevel(colors.PanelRaised, colors)
             }
-            val pressedBackground = if (selected) StudioTheme.PressedStrong else StudioTheme.Pressed
-            val baseBorder = if (selected) StudioTheme.SelectionBorder else Color.Transparent
-            val pressedBorder = if (selected) StudioTheme.Accent else StudioTheme.PressedBorder
             Box(
                 Modifier.weight(1f)
                     .fillMaxHeight()
-                    .background(pressColor(baseBackground, pressedBackground, press))
-                    .border(1.dp, pressColor(baseBorder, pressedBorder, press))
-                    .studioPressedInset(press)
+                    .then(surfaceModifier)
                     .hoverable(interaction)
                     .clickable(
                         interactionSource = interaction,
                         indication = null,
                         onClick = { onSelect(index) },
-                    )
-                    .drawBehind {
-                        val color = when {
-                            selected -> StudioTheme.Accent
-                            press > 0.001f -> StudioTheme.Accent.copy(alpha = press * 0.8f)
-                            else -> Color.Transparent
-                        }
-                        if (color.alpha > 0f) {
-                            val stroke = 2.dp.toPx()
-                            drawRect(
-                                color,
-                                topLeft = Offset(0f, size.height - stroke),
-                                size = Size(size.width, stroke),
-                            )
-                        }
-                    },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     label.uppercase(),
                     color = when {
-                        selected -> StudioTheme.TextBright
-                        press > 0f -> pressColor(StudioTheme.TextMuted, StudioTheme.TextBright, press)
-                        else -> StudioTheme.TextMuted
+                        selected -> colors.OnSelection
+                        else -> colors.Text
                     },
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.8.sp,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.4.sp,
                 )
             }
         }
@@ -501,6 +527,7 @@ internal fun StudioHelpPopover(
     shortcuts: List<Pair<String, String>>,
     modifier: Modifier = Modifier,
 ) {
+    val colors = studioTheme.colors
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
         StudioIconButton(
@@ -519,8 +546,7 @@ internal fun StudioHelpPopover(
             ) {
                 Column(
                     Modifier.width(236.dp)
-                        .background(StudioTheme.PanelRaised)
-                        .border(1.dp, StudioTheme.BorderStrong)
+                        .studioRaisedBevel(colors.Panel, colors, outline = colors.BorderStrong)
                         .padding(10.dp)
                         .onPreviewKeyEvent { event ->
                             if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
@@ -534,10 +560,10 @@ internal fun StudioHelpPopover(
                 ) {
                     Text(
                         title.uppercase(),
-                        color = StudioTheme.TextMuted,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.8.sp,
+                        color = colors.Text,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.5.sp,
                     )
                     shortcuts.forEach { (keys, action) ->
                         Row(
@@ -546,12 +572,12 @@ internal fun StudioHelpPopover(
                         ) {
                             Text(
                                 keys,
-                                Modifier.width(100.dp),
-                                color = StudioTheme.Text,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 9.sp,
+                                Modifier.width(110.dp),
+                                color = colors.Accent,
+                                fontFamily = studioTheme.type.mono,
+                                fontSize = 12.sp,
                             )
-                            Text(action, color = StudioTheme.TextMuted, fontSize = 9.sp)
+                            Text(action, color = colors.TextMuted, fontSize = 10.sp)
                         }
                     }
                 }
@@ -562,7 +588,16 @@ internal fun StudioHelpPopover(
 
 @Composable
 internal fun StudioDivider(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(1.dp).background(StudioTheme.Border))
+    val colors = studioTheme.colors
+    Box(
+        modifier.fillMaxWidth()
+            .height(2.dp)
+            .drawBehind {
+                val t = 1.dp.toPx().coerceAtLeast(1f)
+                drawRect(colors.BevelShadow, Offset.Zero, Size(size.width, t))
+                drawRect(colors.BevelLight, Offset(0f, t), Size(size.width, t))
+            },
+    )
 }
 
 internal data class StudioMenuItem(
@@ -572,7 +607,7 @@ internal data class StudioMenuItem(
     val danger: Boolean = false,
 )
 
-/** Minimal right-click menu; square, one pixel border, quiet hover. */
+/** Minimal right-click menu; gray raised frame, navy selection bar. */
 @Composable
 internal fun StudioContextMenu(
     expanded: Boolean,
@@ -582,13 +617,12 @@ internal fun StudioContextMenu(
     popupOffset: IntOffset = IntOffset.Zero,
 ) {
     if (!expanded) return
+    val colors = studioTheme.colors
     val menuContent: @Composable () -> Unit = {
         Column(
             Modifier
                 .width(172.dp)
-                .clipToBounds()
-                .background(StudioTheme.PanelRaised)
-                .border(1.dp, StudioTheme.BorderStrong)
+                .studioRaisedBevel(colors.Panel, colors, outline = colors.BorderStrong)
                 .padding(3.dp)
                 .onPreviewKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
@@ -603,28 +637,18 @@ internal fun StudioContextMenu(
                 val interaction = remember(item) { MutableInteractionSource() }
                 val hovered by interaction.collectIsHoveredAsState()
                 val press = rememberStudioPressLevel(interaction, item.enabled)
-                val baseBackground = if (hovered && item.enabled) StudioTheme.Selection else Color.Transparent
-                val pressedBackground = if (item.danger) {
-                    StudioTheme.Error.copy(alpha = 0.28f)
-                } else {
-                    StudioTheme.PressedStrong
-                }
-                val background = if (item.enabled) {
-                    pressColor(baseBackground, pressedBackground, press)
-                } else {
-                    baseBackground
-                }
-                val pressedBorder = if (item.danger) {
-                    StudioTheme.Error.copy(alpha = 0.75f)
-                } else {
-                    StudioTheme.PressedBorder
+                val down = item.enabled && press > 0.001f
+                val active = item.enabled && (hovered || down)
+                val background = when {
+                    !item.enabled -> Color.Transparent
+                    down -> colors.PressedStrong
+                    hovered -> colors.Selection
+                    else -> Color.Transparent
                 }
                 Box(
                     Modifier.fillMaxWidth()
                         .height(StudioMetric.Row)
                         .background(background)
-                        .border(1.dp, pressColor(Color.Transparent, pressedBorder, press))
-                        .studioPressedInset(press)
                         .hoverable(interaction)
                         .clickable(
                             interactionSource = interaction,
@@ -641,10 +665,10 @@ internal fun StudioContextMenu(
                     Text(
                         item.label,
                         color = when {
-                            !item.enabled -> StudioTheme.TextFaint
-                            item.danger -> StudioTheme.Error
-                            press > 0f -> pressColor(StudioTheme.Text, StudioTheme.TextBright, press)
-                            else -> StudioTheme.Text
+                            !item.enabled -> colors.TextFaint
+                            active -> colors.OnSelection
+                            item.danger -> colors.Error
+                            else -> colors.Text
                         },
                         fontSize = 11.sp,
                     )
@@ -669,17 +693,17 @@ internal fun StudioContextMenu(
     }
 }
 
-internal fun Modifier.topRule(color: Color = StudioTheme.Border): Modifier = drawBehind {
+internal fun Modifier.topRule(color: Color): Modifier = drawBehind {
     val stroke = 1.dp.toPx()
     drawLine(color, Offset(0f, stroke / 2f), Offset(size.width, stroke / 2f), stroke)
 }
 
-internal fun Modifier.bottomRule(color: Color = StudioTheme.Border): Modifier = drawBehind {
+internal fun Modifier.bottomRule(color: Color): Modifier = drawBehind {
     val stroke = 1.dp.toPx()
     drawLine(color, Offset(0f, size.height - stroke / 2f), Offset(size.width, size.height - stroke / 2f), stroke)
 }
 
-internal fun Modifier.rightRule(color: Color = StudioTheme.Border): Modifier = drawBehind {
+internal fun Modifier.rightRule(color: Color): Modifier = drawBehind {
     val stroke = 1.dp.toPx()
     drawLine(color, Offset(size.width - stroke / 2f, 0f), Offset(size.width - stroke / 2f, size.height), stroke)
 }

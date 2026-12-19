@@ -29,6 +29,7 @@ data class IdePaths(
     val javaHome: Path,
     val releaseVersion: String,
     val cacheFile: Path,
+    val themeFile: Path = installDirectory.resolve("ide-theme.json"),
 ) {
     fun validationErrors(): List<String> = buildList {
         if (!Files.isDirectory(installDirectory)) {
@@ -55,6 +56,7 @@ data class IdePaths(
         private const val GRADLE_HOME_PROPERTY = "konsole.gradleUserHome"
         private const val INSTALL_DIR_PROPERTY = "konsole.installDir"
         private const val CACHE_FILE_PROPERTY = "konsole.cacheFile"
+        private const val THEME_FILE_PROPERTY = "konsole.themeFile"
         private const val RELEASE_VERSION_PROPERTY = "konsole.releaseVersion"
 
         fun resolve(): IdePaths {
@@ -74,6 +76,8 @@ data class IdePaths(
                 releaseVersion = resolveReleaseVersion(installDirectory),
                 cacheFile = property(CACHE_FILE_PROPERTY)?.toPath()
                     ?: installDirectory.resolve("ide-cache.properties"),
+                themeFile = property(THEME_FILE_PROPERTY)?.toPath()
+                    ?: installDirectory.resolve("ide-theme.json"),
             )
         }
 

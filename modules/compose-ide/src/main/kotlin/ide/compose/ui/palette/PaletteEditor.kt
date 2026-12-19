@@ -34,7 +34,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -73,18 +72,22 @@ internal data class PaletteEditorStyle(
     val success: Color,
 )
 
-internal val StudioPaletteStyle = PaletteEditorStyle(
-    tile = StudioTheme.EditorBackground,
-    tileRaised = StudioTheme.PanelRaised,
-    border = StudioTheme.Border,
-    text = StudioTheme.Text,
-    muted = StudioTheme.TextMuted,
-    accent = StudioTheme.Accent,
-    onAccent = StudioTheme.AccentText,
-    selection = StudioTheme.Selection,
-    error = StudioTheme.Error,
-    success = StudioTheme.Success,
-)
+@Composable
+internal fun studioPaletteStyle(): PaletteEditorStyle {
+    val colors = studioTheme.colors
+    return PaletteEditorStyle(
+        tile = colors.InputBackground,
+        tileRaised = colors.PanelRaised,
+        border = colors.Border,
+        text = colors.Text,
+        muted = colors.TextMuted,
+        accent = colors.Accent,
+        onAccent = colors.OnSelection,
+        selection = colors.Selection,
+        error = colors.Error,
+        success = colors.Success,
+    )
+}
 
 /**
  * Palette editor that teaches the alias model while staying dense: swatches
@@ -111,10 +114,11 @@ internal fun PaletteEditor(
     compact: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    val colors = studioTheme.colors
     val selected = items.firstOrNull { it.key == selectedKey }
     val tileWidth: Dp = if (compact) 84.dp else 104.dp
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -122,20 +126,20 @@ internal fun PaletteEditor(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 Text(
                     title.uppercase(),
-                    color = style.muted,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.9.sp,
+                    color = style.text,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
                 )
                 Text(
                     items.count { it.editable }.toString().padStart(2, '0'),
                     color = style.accent,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 9.sp,
+                    fontFamily = studioTheme.type.mono,
+                    fontSize = 11.sp,
                 )
             }
             Row(
@@ -154,17 +158,16 @@ internal fun PaletteEditor(
             }
         }
 
-        Text(subtitle, color = style.muted, fontSize = 10.sp, lineHeight = 15.sp)
+        Text(subtitle, color = style.muted, fontSize = 11.sp, lineHeight = 15.sp)
 
         if (items.isEmpty()) {
             Box(
                 Modifier.fillMaxWidth()
-                    .background(style.tile)
-                    .border(1.dp, style.border)
+                    .studioSunkenBevel(colors.InputBackground, colors)
                     .padding(horizontal = 12.dp, vertical = 18.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(emptyMessage, color = style.muted, fontSize = 10.sp)
+                Text(emptyMessage, color = style.muted, fontSize = 11.sp)
             }
         } else {
             FlowRow(
@@ -211,8 +214,8 @@ internal fun PaletteEditor(
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.Top,
             ) {
-                Box(Modifier.padding(top = 5.dp).size(4.dp).background(style.accent))
-                Text(status, color = style.muted, fontSize = 9.sp, lineHeight = 13.sp)
+                Box(Modifier.padding(top = 4.dp).size(5.dp).background(style.accent))
+                Text(status, color = style.muted, fontSize = 10.sp, lineHeight = 14.sp)
             }
         }
     }
@@ -227,32 +230,27 @@ private fun PaletteTile(
     compact: Boolean,
     onClick: () -> Unit,
 ) {
+    val colors = studioTheme.colors
     val interaction = remember(item.key) { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val press = rememberStudioPressLevel(interaction)
-    val baseBackground = when {
-        selected -> style.selection.copy(alpha = 0.30f)
-        hovered -> style.tileRaised
-        else -> style.tile
-    }
-    val pressedBackground = if (selected) {
-        pressColor(style.selection, style.accent, 0.24f)
-    } else {
-        pressColor(style.tileRaised, StudioTheme.PressedStrong, 0.85f)
-    }
-    val pressedBorder = if (selected) {
-        pressColor(style.accent, Color.White, 0.35f)
-    } else {
-        style.accent
+    val down = press > 0.001f
+    val hoverFace = androidx.compose.ui.graphics.lerp(colors.Panel, colors.BevelLight, 0.22f)
+    val surfaceModifier = when {
+        selected && down -> Modifier.studioSunkenBevel(colors.PressedStrong, colors)
+        selected -> Modifier.studioRaisedBevel(
+            background = colors.Selection,
+            colors = colors,
+            outline = colors.SelectionBorder,
+        )
+        down -> Modifier.studioSunkenBevel(colors.Pressed, colors)
+        hovered -> Modifier.studioRaisedBevel(hoverFace, colors)
+        else -> Modifier.studioRaisedBevel(colors.Panel, colors)
     }
     Column(
         Modifier.width(width)
-            .background(pressColor(baseBackground, pressedBackground, press))
-            .border(
-                1.dp,
-                pressColor(if (selected) style.accent else style.border, pressedBorder, press),
-            )
-            .studioPressedInset(press, highlightColor = style.accent)
+            .then(surfaceModifier)
+            .studioPressedInset(press, colors.BevelDark, colors.BevelLight)
             .hoverable(interaction)
             .clickable(
                 interactionSource = interaction,
@@ -272,28 +270,29 @@ private fun PaletteTile(
                 Box(
                     Modifier.align(Alignment.TopStart)
                         .size(5.dp)
-                        .background(style.accent),
+                        .background(style.onAccent),
                 )
             }
         }
         Text(
             item.alias.ifBlank { if (item.editable) "Unnamed" else "Eraser" },
-            color = if (item.alias.isBlank() && item.editable) {
-                style.error
-            } else {
-                pressColor(style.text, style.accent, press * 0.55f)
+            color = when {
+                item.alias.isBlank() && item.editable ->
+                    if (selected) colors.SearchHighlight else style.error
+                selected -> style.onAccent
+                else -> style.text
             },
-            fontSize = 9.sp,
-            fontWeight = if (item.alias.isBlank()) FontWeight.Normal else FontWeight.Medium,
+            fontSize = 10.sp,
+            fontWeight = if (item.alias.isBlank()) FontWeight.Normal else FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         if (!compact) {
             Text(
                 "#" + PaletteFormat.hex(item.color).take(6),
-                color = style.muted,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 8.sp,
+                color = if (selected) style.onAccent.copy(alpha = 0.85f) else style.muted,
+                fontFamily = studioTheme.type.mono,
+                fontSize = 11.sp,
                 maxLines = 1,
             )
         }
@@ -311,10 +310,10 @@ private fun PaletteColorDetails(
     onChangeColor: ((String, Int) -> Unit)?,
     onRemove: ((String) -> Unit)?,
 ) {
+    val colors = studioTheme.colors
     Column(
         Modifier.fillMaxWidth()
-            .background(style.tile)
-            .border(1.dp, style.border)
+            .studioEtchedBorder(colors, background = colors.Panel)
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
@@ -332,8 +331,8 @@ private fun PaletteColorDetails(
                 Text(
                     item.alias.ifBlank { if (item.editable) "Unnamed color" else "Eraser" },
                     color = if (item.alias.isBlank() && item.editable) style.error else style.text,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -341,19 +340,19 @@ private fun PaletteColorDetails(
                     Text(
                         "#" + PaletteFormat.hex(item.color),
                         color = style.muted,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 9.sp,
+                        fontFamily = studioTheme.type.mono,
+                        fontSize = 11.sp,
                     )
                 }
                 item.usage?.let { usage ->
-                    Text(usage, color = style.muted, fontSize = 9.sp, lineHeight = 13.sp)
+                    Text(usage, color = style.muted, fontSize = 10.sp, lineHeight = 14.sp)
                 }
                 if (sameColorAliases.isNotEmpty()) {
                     Text(
                         "Same value as ${sameColorAliases.joinToString()}.",
                         color = style.muted,
-                        fontSize = 9.sp,
-                        lineHeight = 13.sp,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
                     )
                 }
             }
@@ -363,8 +362,8 @@ private fun PaletteColorDetails(
             Text(
                 "The eraser clears pixels back to transparent. It cannot be renamed.",
                 color = style.muted,
-                fontSize = 9.sp,
-                lineHeight = 13.sp,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
             )
             return@Column
         }
@@ -429,7 +428,7 @@ private fun PaletteColorDetails(
         }
 
         if (onRemove != null && !item.removable && item.removeHint != null) {
-            Text(item.removeHint, color = style.muted, fontSize = 9.sp, lineHeight = 13.sp)
+            Text(item.removeHint, color = style.muted, fontSize = 10.sp, lineHeight = 14.sp)
         }
     }
 }
@@ -440,12 +439,13 @@ private fun PaletteColorSwatch(
     style: PaletteEditorStyle,
     modifier: Modifier,
 ) {
+    val colors = studioTheme.colors
     Box(modifier.clipToBounds().border(1.dp, style.border)) {
         if ((color and 0xff) < 0xff) {
             Canvas(Modifier.fillMaxSize()) {
                 val cell = 6.dp.toPx()
-                val first = Color(0xFF2B3037)
-                val second = Color(0xFF20242A)
+                val first = colors.WorkspaceCheckerLight
+                val second = colors.WorkspaceCheckerDark
                 var y = 0f
                 var row = 0
                 while (y < size.height) {

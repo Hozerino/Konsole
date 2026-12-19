@@ -5,11 +5,12 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
-import ide.compose.ui.components.StudioTheme
+import ide.compose.ui.components.StudioColors
 
 internal class KotlinSyntaxHighlighting(
     private val searchMatches: List<EditorMatch> = emptyList(),
     private val activeSearchMatch: EditorMatch? = null,
+    private val colors: StudioColors,
 ) : VisualTransformation {
     override fun filter(text: androidx.compose.ui.text.AnnotatedString): TransformedText {
         val highlighted = buildAnnotatedString {
@@ -17,12 +18,12 @@ internal class KotlinSyntaxHighlighting(
             SyntaxToken.findAll(text.text).forEach { match ->
                 val color = when {
                     match.value.startsWith("//") || match.value.startsWith("/*") ->
-                        StudioTheme.CodeComment
+                        colors.CodeComment
                     match.value.startsWith('"') || match.value.startsWith('\'') ->
-                        StudioTheme.CodeString
-                    match.value.firstOrNull()?.isDigit() == true -> StudioTheme.CodeNumber
-                    match.value in keywords -> StudioTheme.CodeKeyword
-                    else -> StudioTheme.CodeType
+                        colors.CodeString
+                    match.value.firstOrNull()?.isDigit() == true -> colors.CodeNumber
+                    match.value in keywords -> colors.CodeKeyword
+                    else -> colors.CodeType
                 }
                 addStyle(SpanStyle(color = color), match.range.first, match.range.last + 1)
             }
@@ -30,9 +31,9 @@ internal class KotlinSyntaxHighlighting(
                 addStyle(
                     SpanStyle(
                         background = if (match == activeSearchMatch) {
-                            StudioTheme.SearchHighlightActive
+                            colors.SearchHighlightActive
                         } else {
-                            StudioTheme.SearchHighlight
+                            colors.SearchHighlight
                         },
                     ),
                     match.start,

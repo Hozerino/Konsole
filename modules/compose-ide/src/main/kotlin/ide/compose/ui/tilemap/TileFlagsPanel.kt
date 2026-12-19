@@ -29,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,6 +58,7 @@ internal fun TileFlagsContent(
     var editingFlag by remember(editor) { mutableStateOf<String?>(null) }
     var deleteTarget by remember(editor) { mutableStateOf<String?>(null) }
 
+    val colors = studioTheme.colors
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             Modifier.fillMaxWidth(),
@@ -66,17 +66,17 @@ internal fun TileFlagsContent(
         ) {
             Text(
                 "TILE FLAGS",
-                color = StudioTheme.TextMuted,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.9.sp,
+                color = colors.Text,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
             )
             Spacer(Modifier.width(7.dp))
             Text(
                 state.flagNames.size.toString().padStart(2, '0'),
-                color = StudioTheme.Accent,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 9.sp,
+                color = colors.Accent,
+                fontFamily = studioTheme.type.mono,
+                fontSize = 12.sp,
             )
             Spacer(Modifier.weight(1f))
             if (!creating) {
@@ -97,13 +97,13 @@ internal fun TileFlagsContent(
         when {
             !validTile -> Text(
                 "Select a paint tile to toggle its flags.",
-                color = StudioTheme.TextFaint,
-                fontSize = 9.sp,
+                color = colors.TextMuted,
+                fontSize = 11.sp,
             )
             state.flagNames.isNotEmpty() -> Text(
                 "${enabled.size} of ${state.flagNames.size} enabled on this tile",
-                color = StudioTheme.TextFaint,
-                fontSize = 9.sp,
+                color = colors.TextMuted,
+                fontSize = 11.sp,
             )
         }
 
@@ -122,15 +122,14 @@ internal fun TileFlagsContent(
         if (state.flagNames.isNotEmpty() || !creating) {
             Column(
                 Modifier.fillMaxWidth()
-                    .background(StudioTheme.Panel)
-                    .border(1.dp, StudioTheme.Border),
+                    .studioThinSunken(colors, colors.InputBackground),
             ) {
                 if (state.flagNames.isEmpty()) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("No flags yet", color = StudioTheme.TextMuted, fontSize = 10.sp)
+                        Text("No flags yet", color = colors.TextMuted, fontSize = 11.sp)
                         Spacer(Modifier.weight(1f))
                         StudioButton(
                             "Create one",
@@ -197,22 +196,25 @@ private fun FlagRow(
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
 ) {
+    val colors = studioTheme.colors
     val interaction = remember(name) { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val press = rememberStudioPressLevel(interaction, enabled)
-    val baseBackground = when {
-        editing -> StudioTheme.Selection
-        hovered -> StudioTheme.Hover
+    val down = press > 0.001f
+    val hoverFace = androidx.compose.ui.graphics.lerp(colors.Panel, colors.BevelLight, 0.22f)
+    val background = when {
+        !enabled -> Color.Transparent
+        editing && down -> colors.PressedStrong
+        editing -> colors.Selection
+        down -> colors.Pressed
+        hovered -> hoverFace
         else -> Color.Transparent
     }
-    val pressedBackground = if (editing) StudioTheme.PressedStrong else StudioTheme.Pressed
-    val background = if (enabled) pressColor(baseBackground, pressedBackground, press) else baseBackground
     Row(
         Modifier.fillMaxWidth()
-            .height(StudioMetric.ControlSmall)
+            .height(StudioMetric.ControlSmall + 2.dp)
             .background(background)
-            .border(1.dp, pressColor(Color.Transparent, StudioTheme.PressedBorder, press))
-            .studioPressedInset(press)
+            .studioPressedInset(press, colors.BevelDark, colors.BevelLight)
             .hoverable(interaction)
             .clickable(
                 interactionSource = interaction,
@@ -224,57 +226,48 @@ private fun FlagRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.size(6.dp).background(flagColor(name)))
         Box(
-            Modifier.size(13.dp)
-                .background(
-                    if (checked) {
-                        pressColor(StudioTheme.Accent, StudioTheme.PressedStrong, press * 0.4f)
-                    } else {
-                        Color.Transparent
-                    },
-                )
-                .border(
-                    1.dp,
-                    when {
-                        !enabled -> StudioTheme.Border
-                        checked -> pressColor(StudioTheme.Accent, StudioTheme.PressedBorder, press)
-                        press > 0f -> StudioTheme.PressedBorder
-                        hovered -> StudioTheme.BorderStrong
-                        else -> StudioTheme.Border
-                    },
+            Modifier.size(7.dp)
+                .background(flagColor(name, colors.FlagColors)),
+        )
+        Box(
+            Modifier.size(14.dp)
+                .studioSunkenBevel(
+                    background = if (checked) colors.Accent else colors.InputBackground,
+                    colors = colors,
                 ),
             contentAlignment = Alignment.Center,
         ) {
             if (checked) {
-                StudioGlyph(StudioGlyphKind.Check, StudioTheme.AccentText, Modifier.size(9.dp))
+                StudioGlyph(StudioGlyphKind.Check, colors.AccentText, Modifier.size(10.dp))
             }
         }
         Text(
             name,
             Modifier.weight(1f),
             color = when {
-                !enabled -> StudioTheme.TextMuted
-                press > 0f -> pressColor(StudioTheme.Text, StudioTheme.TextBright, press)
-                else -> StudioTheme.Text
+                !enabled -> colors.TextMuted
+                editing -> colors.OnSelection
+                else -> colors.Text
             },
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         if (usage > 0) {
             Text(
                 flagUsageLabel(usage),
-                color = StudioTheme.TextFaint,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 8.sp,
+                color = if (editing) colors.OnSelection.copy(alpha = 0.85f) else colors.TextMuted,
+                fontFamily = studioTheme.type.mono,
+                fontSize = 11.sp,
                 maxLines = 1,
             )
         }
         StudioIconButton(
             onClick = onEdit,
             selected = editing,
-            size = 20.dp,
+            size = 21.dp,
+            contentColor = if (editing) colors.OnSelection else colors.Text,
         ) { color ->
             StudioGlyph(StudioGlyphKind.Pencil, color, Modifier.size(10.dp))
         }
@@ -301,10 +294,11 @@ private fun FlagDetails(
     val canApply = validationError == null && trimmed != name
     val focusRequester = remember { FocusRequester() }
 
+    val colors = studioTheme.colors
     Column(
         Modifier.fillMaxWidth()
-            .background(StudioTheme.EditorBackground)
-            .topRule()
+            .background(colors.Panel)
+            .topRule(colors.BevelShadow)
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -315,16 +309,16 @@ private fun FlagDetails(
             Text(
                 "RENAME FLAG",
                 Modifier.weight(1f),
-                color = StudioTheme.TextMuted,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.SemiBold,
+                color = colors.Text,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
                 letterSpacing = 0.7.sp,
             )
             Text(
                 flagUsageLabel(usage),
-                color = StudioTheme.TextFaint,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 8.sp,
+                color = colors.TextMuted,
+                fontFamily = studioTheme.type.mono,
+                fontSize = 11.sp,
             )
         }
 
@@ -335,7 +329,7 @@ private fun FlagDetails(
             placeholder = "SOLID",
             isError = validationError != null,
             supportingText = validationError ?: "Game code keeps the old name until you update it.",
-            supportingColor = if (validationError != null) StudioTheme.Error else StudioTheme.TextFaint,
+            supportingColor = if (validationError != null) colors.Error else colors.TextMuted,
             onDone = { if (canApply && editor.renameFlag(name, trimmed)) onRenamed(trimmed) },
             onCancel = onClose,
             focusRequester = focusRequester,
@@ -392,16 +386,16 @@ private fun NewFlagEditor(
             Text(
                 "NEW FLAG",
                 Modifier.weight(1f),
-                color = StudioTheme.TextMuted,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.SemiBold,
+                color = studioTheme.colors.Text,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
                 letterSpacing = 0.7.sp,
             )
             Text(
                 "TILE $tileIndex",
-                color = StudioTheme.Accent,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 8.sp,
+                color = studioTheme.colors.Accent,
+                fontFamily = studioTheme.type.mono,
+                fontSize = 11.sp,
             )
         }
         StudioTextField(
@@ -411,7 +405,7 @@ private fun NewFlagEditor(
             placeholder = "SOLID",
             isError = validationError != null,
             supportingText = validationError ?: "Letters, numbers, and underscores.",
-            supportingColor = if (validationError != null) StudioTheme.Error else StudioTheme.TextFaint,
+            supportingColor = if (validationError != null) studioTheme.colors.Error else studioTheme.colors.TextMuted,
             onDone = { if (canCreate && editor.createFlag(trimmed, tileIndex)) onCreated(trimmed) },
             onCancel = onCancel,
             focusRequester = focusRequester,
@@ -461,15 +455,15 @@ private fun DeleteFlagDialog(
             } else {
                 "This flag is enabled on ${flagUsageLabel(usage)}."
             },
-            color = StudioTheme.Text,
-            fontSize = 12.sp,
+            color = studioTheme.colors.Text,
+            fontSize = 13.sp,
             lineHeight = 18.sp,
         )
         Text(
             "Game code that reads '$name' will fail until it is updated.",
-            color = StudioTheme.TextMuted,
-            fontSize = 10.sp,
-            lineHeight = 15.sp,
+            color = studioTheme.colors.TextMuted,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
         )
     }
 }
@@ -477,16 +471,7 @@ private fun DeleteFlagDialog(
 internal fun flagUsageLabel(usage: Int): String = if (usage == 1) "1 tile" else "$usage tiles"
 
 /** Stable color used to mark a flag in the tile corners and inspector. */
-internal fun flagColor(name: String): Color {
-    val palette = listOf(
-        Color(0xFFE0A458),
-        Color(0xFF6FB3D9),
-        Color(0xFF8FBF7A),
-        Color(0xFFE06C6C),
-        Color(0xFFB58AD6),
-        Color(0xFFE0B44C),
-        Color(0xFF6FAFD4),
-        Color(0xFFD6C68A),
-    )
+internal fun flagColor(name: String, palette: List<Color> = StudioTheme.FlagColors): Color {
+    require(palette.isNotEmpty()) { "Flag palette cannot be empty" }
     return palette[(name.hashCode() and Int.MAX_VALUE) % palette.size]
 }

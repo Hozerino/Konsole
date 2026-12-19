@@ -36,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -76,7 +75,8 @@ fun ApiScreen(
     val selectedEntry = apiEntries.firstOrNull { it == selected } ?: apiEntries.first()
     val groups = filtered.groupBy(ApiEntry::category)
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(StudioTheme.EditorBackground)) {
+    val colors = studioTheme.colors
+    BoxWithConstraints(Modifier.fillMaxSize().background(colors.Window)) {
         val narrowLayout = maxWidth < 720.dp
         if (narrowLayout) {
             Column(Modifier.fillMaxSize()) {
@@ -96,7 +96,7 @@ fun ApiScreen(
                     modifier = Modifier.fillMaxWidth().height(200.dp),
                     onSelect = ::selectEntry,
                 )
-                Box(Modifier.fillMaxWidth().height(1.dp).background(StudioTheme.Border))
+                Box(Modifier.fillMaxWidth().height(2.dp).studioHorizontalGroove(colors))
                 ApiDetails(selectedEntry, Modifier.weight(1f))
             }
         } else {
@@ -117,7 +117,7 @@ fun ApiScreen(
                     modifier = Modifier.width(280.dp).fillMaxHeight(),
                     onSelect = ::selectEntry,
                 )
-                Box(Modifier.width(1.dp).fillMaxHeight().background(StudioTheme.Border))
+                Box(Modifier.width(2.dp).fillMaxHeight().studioVerticalGroove(colors))
                 ApiDetails(selectedEntry, Modifier.weight(1f))
             }
         }
@@ -135,27 +135,29 @@ private fun ApiNavigation(
     modifier: Modifier,
     onSelect: (ApiEntry) -> Unit,
 ) {
-    Column(modifier.background(StudioTheme.Panel)) {
+    val colors = studioTheme.colors
+    Column(modifier.background(colors.Panel)) {
         Row(
             Modifier.fillMaxWidth()
                 .height(StudioMetric.SectionHeader)
-                .bottomRule()
-                .padding(horizontal = 10.dp),
+                .background(colors.Window)
+                .studioHorizontalGroove(colors)
+                .padding(horizontal = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 "API REFERENCE",
                 Modifier.weight(1f),
-                color = StudioTheme.TextMuted,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.9.sp,
+                color = colors.Text,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
             )
             Text(
                 apiEntries.size.toString().padStart(2, '0'),
-                color = StudioTheme.Accent,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 9.sp,
+                color = colors.Accent,
+                fontFamily = studioTheme.type.mono,
+                fontSize = 11.sp,
             )
         }
         StudioTextField(
@@ -169,8 +171,8 @@ private fun ApiNavigation(
             Text(
                 "No symbols match this search.",
                 Modifier.padding(horizontal = 12.dp, vertical = 16.dp),
-                color = StudioTheme.TextMuted,
-                fontSize = 10.sp,
+                color = colors.TextMuted,
+                fontSize = 11.sp,
             )
         }
         LazyColumn(Modifier.fillMaxSize()) {
@@ -203,41 +205,47 @@ private fun ApiGroupHeader(
     expanded: Boolean,
     onClick: () -> Unit,
 ) {
+    val colors = studioTheme.colors
     val interaction = remember(category) { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val press = rememberStudioPressLevel(interaction)
-    val baseBackground = if (hovered) StudioTheme.Hover else StudioTheme.Window
+    val down = press > 0.001f
+    val hoverFace = androidx.compose.ui.graphics.lerp(colors.Window, colors.BevelLight, 0.35f)
+    val background = when {
+        down -> colors.Pressed
+        hovered -> hoverFace
+        else -> colors.Window
+    }
     Row(
         Modifier.fillMaxWidth()
             .height(StudioMetric.Row)
-            .background(pressColor(baseBackground, StudioTheme.Pressed, press))
-            .border(1.dp, pressColor(Color.Transparent, StudioTheme.PressedBorder, press))
-            .studioPressedInset(press)
+            .background(background)
+            .studioPressedInset(press, colors.BevelDark, colors.BevelLight)
             .hoverable(interaction)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 onClick = onClick,
             )
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StudioGlyph(
             if (expanded) StudioGlyphKind.ChevronDown else StudioGlyphKind.ChevronRight,
-            StudioTheme.TextMuted,
-            Modifier.size(7.dp),
+            colors.Text,
+            Modifier.size(9.dp),
         )
         Text(
             category.uppercase(),
-            Modifier.weight(1f).padding(start = 7.dp),
-            color = pressColor(StudioTheme.Text, StudioTheme.TextBright, press),
-            fontSize = 9.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.7.sp,
+            Modifier.weight(1f).padding(start = 6.dp),
+            color = colors.Text,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.6.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(count.toString(), color = StudioTheme.TextFaint, fontFamily = FontFamily.Monospace, fontSize = 9.sp)
+        Text(count.toString(), color = colors.TextMuted, fontFamily = studioTheme.type.mono, fontSize = 11.sp)
     }
 }
 
@@ -246,43 +254,44 @@ private fun ApiDetails(
     selected: ApiEntry,
     modifier: Modifier = Modifier,
 ) {
+    val colors = studioTheme.colors
     Column(
         modifier.fillMaxSize()
+            .background(colors.EditorBackground)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp),
     ) {
         Text(
             selected.category.uppercase(),
-            color = StudioTheme.Accent,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.sp,
+            color = colors.Accent,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.9.sp,
         )
         Text(
             selected.name,
-            color = StudioTheme.TextBright,
+            color = colors.Text,
             fontSize = 20.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = (-0.2).sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.sp,
         )
         SelectionContainer {
             Text(
                 selected.signature,
                 Modifier.fillMaxWidth()
-                    .background(StudioTheme.InputBackground)
-                    .border(1.dp, StudioTheme.Border)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                color = StudioTheme.Accent,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp,
-                lineHeight = 15.sp,
+                    .studioSunkenBevel(colors.InputBackground, colors)
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                color = colors.Accent,
+                fontFamily = studioTheme.type.mono,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
             )
         }
         Text(
             selected.description,
-            color = StudioTheme.Text,
-            fontSize = 12.sp,
+            color = colors.Text,
+            fontSize = 13.sp,
             lineHeight = 19.sp,
         )
         StudioSectionLabel("Example")
@@ -290,12 +299,11 @@ private fun ApiDetails(
             Text(
                 selected.example,
                 Modifier.fillMaxWidth()
-                    .background(StudioTheme.Panel)
-                    .border(1.dp, StudioTheme.Border)
+                    .studioSunkenBevel(colors.InputBackground, colors)
                     .padding(12.dp),
-                color = StudioTheme.Text,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
+                color = colors.Text,
+                fontFamily = studioTheme.type.mono,
+                fontSize = 13.sp,
                 lineHeight = 18.sp,
             )
         }
@@ -304,21 +312,24 @@ private fun ApiDetails(
 
 @Composable
 private fun ApiEntryRow(entry: ApiEntry, selected: Boolean, onClick: () -> Unit) {
+    val colors = studioTheme.colors
     val interaction = remember(entry) { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val press = rememberStudioPressLevel(interaction)
-    val baseBackground = when {
-        selected -> StudioTheme.Selection
-        hovered -> StudioTheme.Hover
+    val down = press > 0.001f
+    val hoverFace = androidx.compose.ui.graphics.lerp(colors.Panel, colors.BevelLight, 0.28f)
+    val background = when {
+        selected && down -> colors.PressedStrong
+        selected -> colors.Selection
+        down -> colors.Pressed
+        hovered -> hoverFace
         else -> Color.Transparent
     }
-    val pressedBackground = if (selected) StudioTheme.PressedStrong else StudioTheme.Pressed
     Row(
         Modifier.fillMaxWidth()
-            .height(30.dp)
-            .background(pressColor(baseBackground, pressedBackground, press))
-            .border(1.dp, pressColor(Color.Transparent, StudioTheme.PressedBorder, press))
-            .studioPressedInset(press)
+            .height(34.dp)
+            .background(background)
+            .studioPressedInset(press, colors.BevelDark, colors.BevelLight)
             .hoverable(interaction)
             .clickable(
                 interactionSource = interaction,
@@ -332,25 +343,27 @@ private fun ApiEntryRow(entry: ApiEntry, selected: Boolean, onClick: () -> Unit)
                 .fillMaxHeight()
                 .background(
                     when {
-                        selected -> StudioTheme.Accent
-                        press > 0.001f -> StudioTheme.Accent.copy(alpha = press * 0.9f)
+                        selected -> colors.OnSelection
+                        down -> colors.Accent
                         else -> Color.Transparent
                     },
                 ),
         )
-        Column(Modifier.weight(1f).padding(start = 9.dp, end = 8.dp)) {
+        Column(Modifier.weight(1f).padding(start = 8.dp, end = 8.dp)) {
             Text(
                 entry.name,
-                color = if (selected || press > 0f) StudioTheme.TextBright else StudioTheme.Text,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp,
+                color = if (selected || down) colors.OnSelection else colors.Text,
+                fontFamily = studioTheme.type.mono,
+                fontSize = 12.sp,
+                lineHeight = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 entry.signature,
-                color = StudioTheme.TextFaint,
-                fontSize = 8.sp,
+                color = if (selected || down) colors.OnSelection.copy(alpha = 0.85f) else colors.TextMuted,
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

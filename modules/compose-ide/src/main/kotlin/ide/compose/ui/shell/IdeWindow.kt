@@ -36,10 +36,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -61,7 +58,6 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -88,6 +84,7 @@ fun IdeWindow(
     onSaveAndClose: () -> Unit = {},
     onDiscardAndClose: () -> Unit = {},
     onCancelClose: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
 ) {
     val state by controller.state.collectAsState()
     val spriteEditor = controller.spriteSheetEditor
@@ -115,16 +112,7 @@ fun IdeWindow(
         }
     }
 
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            background = StudioTheme.Window,
-            surface = StudioTheme.Panel,
-            primary = StudioTheme.Accent,
-            onBackground = StudioTheme.Text,
-            onSurface = StudioTheme.Text,
-        ),
-    ) {
-        Surface(Modifier.fillMaxSize(), color = StudioTheme.Window) {
+        Box(Modifier.fillMaxSize().background(studioTheme.colors.Window)) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val maxOutputHeight = (maxHeight - 240.dp).coerceAtLeast(90.dp)
                 val density = LocalDensity.current
@@ -139,6 +127,7 @@ fun IdeWindow(
                         onExportCartridge = controller::exportCartridge,
                         onGenerateRelease = controller::generateRelease,
                         onShowAbout = { aboutDialogVisible = true },
+                        onOpenSettings = onOpenSettings,
                     )
                     Toolbar(
                         state = state,
@@ -229,7 +218,7 @@ fun IdeWindow(
             ) {
                 Text(
                     "Save code, spritesheet, palette, tile flags, and map before closing the editor?",
-                    color = StudioTheme.Text,
+                    color = studioTheme.colors.Text,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                 )
@@ -250,14 +239,14 @@ fun IdeWindow(
             ) {
                 Text(
                     "FantasyKonsole IDE",
-                    color = StudioTheme.TextBright,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    color = studioTheme.colors.Text,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
                 )
                 Text(
                     "Current release: $releaseVersion",
-                    color = StudioTheme.Text,
-                    fontFamily = FontFamily.Monospace,
+                    color = studioTheme.colors.Text,
+                    fontFamily = studioTheme.type.mono,
                     fontSize = 11.sp,
                 )
             }
@@ -306,13 +295,12 @@ fun IdeWindow(
             ) {
                 Text(
                     "Save code, spritesheet, palette, tile flags, and map before switching projects?",
-                    color = StudioTheme.Text,
+                    color = studioTheme.colors.Text,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                 )
             }
         }
-    }
 }
 
 @Composable
@@ -324,6 +312,7 @@ private fun TitleBar(
     onExportCartridge: () -> Unit,
     onGenerateRelease: () -> Unit,
     onShowAbout: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val projectName = remember(state.projectPath) {
         state.projectPath.trimEnd('\\', '/')
@@ -332,35 +321,38 @@ private fun TitleBar(
             .ifBlank { "Project" }
     }
     val hasChanges = state.sourceDirty || hasUnsavedSprites
+    val colors = studioTheme.colors
     val aboutInteraction = remember { MutableInteractionSource() }
     val aboutHovered by aboutInteraction.collectIsHoveredAsState()
     val aboutPress = rememberStudioPressLevel(aboutInteraction)
     Row(
         Modifier.fillMaxWidth()
             .height(StudioMetric.TitleBar)
-            .background(StudioTheme.Window)
-            .bottomRule()
-            .padding(horizontal = 10.dp),
+            .background(colors.TitleBar)
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(7.dp).background(StudioTheme.Accent))
-        Spacer(Modifier.width(8.dp))
+        Box(
+            Modifier.size(8.dp)
+                .studioThinRaised(colors, colors.BevelSoftLight),
+        )
+        Spacer(Modifier.width(7.dp))
         Text(
             "KONSOLE",
-            color = StudioTheme.TextBright,
+            color = colors.TitleBarText,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.6.sp,
         )
         Box(
-            Modifier.padding(horizontal = 10.dp)
+            Modifier.padding(horizontal = 9.dp)
                 .width(1.dp)
                 .height(13.dp)
-                .background(StudioTheme.Border),
+                .background(colors.TitleBarText.copy(alpha = 0.45f)),
         )
         Text(
             projectName,
-            color = StudioTheme.Text,
+            color = colors.TitleBarText,
             fontSize = 11.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -382,43 +374,46 @@ private fun TitleBar(
                 StudioMenuItem("Standalone", onGenerateRelease, enabled = state.sourceLoaded && !state.isBuilding),
             ),
         )
+        val aboutHoverColor = androidx.compose.ui.graphics.lerp(colors.TitleBar, colors.BevelLight, 0.24f)
+        val aboutDownColor = colors.TitleBarInactive
         Text(
             "About",
             Modifier
                 .background(
-                    pressColor(
-                        if (aboutHovered) StudioTheme.Hover else Color.Transparent,
-                        StudioTheme.Pressed,
-                        aboutPress,
-                    ),
+                    if (aboutPress > 0.001f) aboutDownColor
+                    else if (aboutHovered) aboutHoverColor
+                    else Color.Transparent,
                 )
-                .border(1.dp, pressColor(Color.Transparent, StudioTheme.PressedBorder, aboutPress))
-                .studioPressedInset(aboutPress)
+                .border(
+                    1.dp,
+                    if (aboutHovered || aboutPress > 0.001f) colors.TitleBarText.copy(alpha = 0.55f)
+                    else Color.Transparent,
+                )
+                .studioPressedInset(aboutPress, colors.BevelDark, colors.BevelLight)
                 .hoverable(aboutInteraction)
                 .clickable(
                     interactionSource = aboutInteraction,
                     indication = null,
                     onClick = onShowAbout,
                 )
-                .padding(horizontal = 8.dp, vertical = 5.dp),
-            color = pressColor(
-                if (aboutHovered) StudioTheme.Text else StudioTheme.TextMuted,
-                StudioTheme.TextBright,
-                aboutPress,
-            ),
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            color = colors.TitleBarText,
             fontSize = 10.sp,
             fontWeight = FontWeight.Medium,
         )
+        Spacer(Modifier.width(6.dp))
+        StudioSettingsButton(onClick = onOpenSettings)
         Spacer(Modifier.weight(1f))
         Text(
             if (hasChanges) "UNSAVED" else if (state.isBuilding) "WORKING" else "READY",
             color = when {
-                hasChanges -> StudioTheme.Warning
-                state.isBuilding -> StudioTheme.Accent
-                else -> StudioTheme.TextMuted
+                hasChanges -> colors.SearchHighlight
+                state.isBuilding -> colors.TitleBarText
+                else -> colors.TitleBarTextInactive
             },
             fontSize = 10.sp,
-            letterSpacing = 0.6.sp,
+            fontWeight = if (hasChanges || state.isBuilding) FontWeight.Bold else FontWeight.Normal,
+            letterSpacing = 0.8.sp,
         )
     }
 }
@@ -431,17 +426,26 @@ private fun TopBarMenu(
 ) {
     var expanded by remember(label) { mutableStateOf(false) }
     var anchorHeight by remember(label) { mutableStateOf(0) }
+    val colors = studioTheme.colors
     val interaction = remember(label) { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val press = rememberStudioPressLevel(interaction, enabled)
-    val baseBackground = if (hovered && enabled) StudioTheme.Hover else Color.Transparent
-    val background = if (enabled) pressColor(baseBackground, StudioTheme.Pressed, press) else baseBackground
+    val active = enabled && (hovered || press > 0.001f)
+    val hoverColor = androidx.compose.ui.graphics.lerp(colors.TitleBar, colors.BevelLight, 0.24f)
+    val background = when {
+        press > 0.001f -> colors.TitleBarInactive
+        hovered -> hoverColor
+        else -> Color.Transparent
+    }
     Box {
         Text(
             label,
             Modifier.background(background)
-                .border(1.dp, pressColor(Color.Transparent, StudioTheme.PressedBorder, press))
-                .studioPressedInset(press)
+                .border(
+                    1.dp,
+                    if (active) colors.TitleBarText.copy(alpha = 0.55f) else Color.Transparent,
+                )
+                .studioPressedInset(press, colors.BevelDark, colors.BevelLight)
                 .hoverable(interaction)
                 .clickable(
                     interactionSource = interaction,
@@ -449,14 +453,9 @@ private fun TopBarMenu(
                     enabled = enabled,
                     onClick = { expanded = true },
                 )
-                .padding(horizontal = 8.dp, vertical = 5.dp)
+                .padding(horizontal = 8.dp, vertical = 4.dp)
                 .onSizeChanged { anchorHeight = it.height },
-            color = when {
-                !enabled -> StudioTheme.TextFaint
-                press > 0f -> StudioTheme.TextBright
-                hovered -> StudioTheme.TextBright
-                else -> StudioTheme.TextMuted
-            },
+            color = if (enabled) colors.TitleBarText else colors.TitleBarText.copy(alpha = 0.4f),
             fontSize = 10.sp,
             fontWeight = FontWeight.Medium,
         )
@@ -479,11 +478,16 @@ private fun Toolbar(
     onStop: () -> Unit,
     onOpenProjectFolder: () -> Unit,
 ) {
+    val colors = studioTheme.colors
     Row(
         Modifier.fillMaxWidth()
             .height(StudioMetric.Toolbar)
-            .background(StudioTheme.Panel)
-            .bottomRule()
+            .background(colors.Panel)
+            .drawBehind {
+                val t = 1.dp.toPx().coerceAtLeast(1f)
+                drawRect(colors.BevelLight, Offset.Zero, Size(size.width, t))
+                drawRect(colors.BevelShadow, Offset(0f, size.height - t), Size(size.width, t))
+            }
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -528,10 +532,10 @@ private fun Toolbar(
                 ProjectBuildStatus.FAILED -> "Build: failed"
             },
             color = when (currentBuildStatus) {
-                ProjectBuildStatus.PENDING_CHANGES -> StudioTheme.Warning
-                ProjectBuildStatus.COMPILING -> StudioTheme.StatusBuilding
-                ProjectBuildStatus.COMPILED -> StudioTheme.StatusRunning
-                ProjectBuildStatus.FAILED -> StudioTheme.StatusCrashed
+                ProjectBuildStatus.PENDING_CHANGES -> studioTheme.colors.Warning
+                ProjectBuildStatus.COMPILING -> studioTheme.colors.StatusBuilding
+                ProjectBuildStatus.COMPILED -> studioTheme.colors.StatusRunning
+                ProjectBuildStatus.FAILED -> studioTheme.colors.StatusCrashed
             },
             spinning = currentBuildStatus == ProjectBuildStatus.COMPILING,
         )
@@ -540,11 +544,11 @@ private fun Toolbar(
             label = "RUNNER",
             description = "Game ${state.gameStatus.lowercase()}",
             color = when (state.gameStatus) {
-                "Running" -> StudioTheme.StatusRunning
-                "Starting" -> StudioTheme.StatusBuilding
-                "Stopping" -> StudioTheme.Warning
-                "Failed" -> StudioTheme.StatusCrashed
-                else -> StudioTheme.TextFaint
+                "Running" -> studioTheme.colors.StatusRunning
+                "Starting" -> studioTheme.colors.StatusBuilding
+                "Stopping" -> studioTheme.colors.Warning
+                "Failed" -> studioTheme.colors.StatusCrashed
+                else -> studioTheme.colors.TextFaint
             },
             spinning = state.gameStatus == "Starting" || state.gameStatus == "Running",
         )
@@ -610,9 +614,9 @@ private fun ToolbarStatusGear(
             )
             Text(
                 label,
-                color = if (pointer != null) StudioTheme.Text else StudioTheme.TextMuted,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Medium,
+                color = if (pointer != null) studioTheme.colors.Text else studioTheme.colors.TextMuted,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
                 letterSpacing = 0.5.sp,
                 maxLines = 1,
             )
@@ -630,12 +634,14 @@ private fun ToolbarStatusGear(
             ) {
                 Text(
                     description,
-                    Modifier.background(StudioTheme.PanelRaised)
-                        .border(1.dp, StudioTheme.BorderStrong)
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                    color = StudioTheme.Text,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 9.sp,
+                    Modifier.studioRaisedBevel(
+                        background = studioTheme.colors.Panel,
+                        colors = studioTheme.colors,
+                        outline = studioTheme.colors.BorderStrong,
+                    ).padding(horizontal = 9.dp, vertical = 5.dp),
+                    color = studioTheme.colors.Text,
+                    fontFamily = studioTheme.type.mono,
+                    fontSize = 11.sp,
                     maxLines = 1,
                 )
             }
@@ -645,22 +651,28 @@ private fun ToolbarStatusGear(
 
 @Composable
 private fun ToolbarSeparator() {
+    val colors = studioTheme.colors
     Box(
         Modifier.padding(horizontal = 3.dp)
-            .width(1.dp)
-            .height(16.dp)
-            .background(StudioTheme.Border),
+            .width(2.dp)
+            .height(18.dp)
+            .drawBehind {
+                val t = 1.dp.toPx().coerceAtLeast(1f)
+                drawRect(colors.BevelShadow, Offset.Zero, Size(t, size.height))
+                drawRect(colors.BevelLight, Offset(t, 0f), Size(t, size.height))
+            },
     )
 }
 
 @Composable
 private fun ScreenTabs(state: IdeUiState, onSelect: (IdeScreen) -> Unit) {
+    val colors = studioTheme.colors
     Row(
         Modifier.fillMaxWidth()
             .height(StudioMetric.TabStrip)
-            .background(StudioTheme.Window)
-            .bottomRule()
-            .padding(start = 6.dp),
+            .background(colors.Window)
+            .bottomRule(colors.BevelShadow)
+            .padding(start = 6.dp, top = 3.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
         IdeScreen.entries.forEach { screen ->
@@ -668,51 +680,32 @@ private fun ScreenTabs(state: IdeUiState, onSelect: (IdeScreen) -> Unit) {
             val interaction = remember(screen) { MutableInteractionSource() }
             val hovered by interaction.collectIsHoveredAsState()
             val press = rememberStudioPressLevel(interaction)
-            val baseBackground = when {
-                selected -> StudioTheme.Panel
-                hovered -> StudioTheme.Hover
-                else -> Color.Transparent
+            val hoverFace = androidx.compose.ui.graphics.lerp(colors.Panel, colors.BevelLight, 0.22f)
+            val surfaceModifier = when {
+                selected && press > 0.001f -> Modifier.studioSunkenBevel(colors.Pressed, colors)
+                selected -> Modifier.studioRaisedBevel(colors.Panel, colors)
+                press > 0.001f -> Modifier.studioSunkenBevel(colors.Pressed, colors)
+                hovered -> Modifier.studioRaisedBevel(hoverFace, colors)
+                else -> Modifier
             }
-            val pressedBackground = if (selected) StudioTheme.PressedStrong else StudioTheme.Pressed
             Box(
                 Modifier.fillMaxHeight()
-                    .background(pressColor(baseBackground, pressedBackground, press))
-                    .border(1.dp, pressColor(Color.Transparent, StudioTheme.PressedBorder, press))
-                    .studioPressedInset(press)
-                    .drawBehind {
-                        val underline = when {
-                            selected -> StudioTheme.Accent
-                            press > 0.001f -> StudioTheme.Accent.copy(alpha = press * 0.85f)
-                            else -> Color.Transparent
-                        }
-                        if (underline.alpha > 0f) {
-                            val stroke = 2.dp.toPx()
-                            drawRect(
-                                underline,
-                                topLeft = Offset(0f, size.height - stroke),
-                                size = Size(size.width, stroke),
-                            )
-                        }
-                    }
+                    .then(surfaceModifier)
                     .hoverable(interaction)
                     .clickable(
                         interactionSource = interaction,
                         indication = null,
                         onClick = { onSelect(screen) },
                     )
-                    .padding(horizontal = 18.dp),
+                    .padding(horizontal = 17.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     screen.label.uppercase(),
-                    color = if (selected || press > 0f) {
-                        StudioTheme.TextBright
-                    } else {
-                        StudioTheme.TextMuted
-                    },
+                    color = if (selected || hovered || press > 0.001f) colors.Text else colors.TextMuted,
                     fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.1.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    letterSpacing = 0.9.sp,
                 )
             }
         }
@@ -721,12 +714,25 @@ private fun ScreenTabs(state: IdeUiState, onSelect: (IdeScreen) -> Unit) {
 
 @Composable
 private fun ResizeGutter(onDrag: (Float) -> Unit) {
+    val colors = studioTheme.colors
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     Box(
         Modifier.fillMaxWidth()
             .height(6.dp)
-            .background(StudioTheme.Window)
+            .background(colors.Window)
+            .drawBehind {
+                val t = 1.dp.toPx().coerceAtLeast(1f)
+                drawRect(colors.BevelLight, Offset.Zero, Size(size.width, t))
+                drawRect(colors.BevelShadow, Offset(0f, size.height - t), Size(size.width, t))
+                if (hovered) {
+                    drawRect(
+                        colors.Accent,
+                        Offset(0f, size.height / 2f - t / 2f),
+                        Size(size.width, t),
+                    )
+                }
+            }
             .pointerHoverIcon(
                 PointerIcon(Cursor.getPredefinedCursor(Cursor.N_RESIZE_CURSOR)),
             )
@@ -735,14 +741,7 @@ private fun ResizeGutter(onDrag: (Float) -> Unit) {
                 orientation = Orientation.Vertical,
                 state = rememberDraggableState(onDrag),
             ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.fillMaxWidth()
-                .height(1.dp)
-                .background(if (hovered) StudioTheme.Accent.copy(alpha = 0.6f) else StudioTheme.Border),
-        )
-    }
+    )
 }
 
 @Composable
@@ -751,6 +750,7 @@ private fun BuildOutput(
     height: androidx.compose.ui.unit.Dp,
     hasUnsavedSprites: Boolean,
 ) {
+    val colors = studioTheme.colors
     val outputScroll = rememberScrollState()
     LaunchedEffect(state.output, outputScroll.maxValue) {
         if (outputScroll.maxValue > 0) {
@@ -760,47 +760,57 @@ private fun BuildOutput(
     Column(
         Modifier.fillMaxWidth()
             .height(height)
-            .background(StudioTheme.EditorBackground),
+            .background(colors.Window),
     ) {
         Row(
             Modifier.fillMaxWidth()
                 .height(StudioMetric.SectionHeader)
-                .background(StudioTheme.Panel)
-                .bottomRule()
-                .padding(horizontal = 10.dp),
+                .background(colors.Panel)
+                .drawBehind {
+                    val t = 1.dp.toPx().coerceAtLeast(1f)
+                    drawRect(colors.BevelShadow, Offset(0f, size.height - t), Size(size.width, t))
+                    drawRect(colors.BevelLight, Offset(0f, size.height - t * 2f), Size(size.width, t))
+                }
+                .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 "BUILD OUTPUT",
                 Modifier.weight(1f),
-                color = StudioTheme.TextMuted,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.sp,
+                color = colors.Text,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
             )
             Text(
                 "Build status: ${buildStatusLabel(effectiveBuildStatus(state, hasUnsavedSprites))}",
                 color = buildStatusColor(effectiveBuildStatus(state, hasUnsavedSprites)),
-                fontFamily = FontFamily.Monospace,
-                fontSize = 9.sp,
-                letterSpacing = 0.5.sp,
+                fontFamily = studioTheme.type.mono,
+                fontSize = 11.sp,
+                letterSpacing = 0.3.sp,
             )
         }
-        SelectionContainer(
+        Box(
             Modifier.fillMaxWidth()
                 .weight(1f)
-                .verticalScroll(outputScroll)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(start = 4.dp, end = 4.dp, bottom = 4.dp),
         ) {
-            Text(
-                state.output.ifEmpty {
-                    "No build output yet. Run the project or generate a release to see Gradle messages here."
-                },
-                color = if (state.output.isEmpty()) StudioTheme.TextFaint else StudioTheme.Text,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
-                lineHeight = 16.sp,
-            )
+            SelectionContainer(
+                Modifier.fillMaxSize()
+                    .studioSunkenBevel(colors.EditorBackground, colors)
+                    .verticalScroll(outputScroll)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    state.output.ifEmpty {
+                        "No build output yet. Run the project or generate a release to see Gradle messages here."
+                    },
+                    color = if (state.output.isEmpty()) colors.TextFaint else colors.Text,
+                    fontFamily = studioTheme.type.mono,
+                    fontSize = 13.sp,
+                    lineHeight = 16.sp,
+                )
+            }
         }
     }
 }
@@ -821,38 +831,59 @@ private fun buildStatusLabel(status: ProjectBuildStatus): String = when (status)
     ProjectBuildStatus.FAILED -> "failed"
 }
 
+@Composable
 private fun buildStatusColor(status: ProjectBuildStatus): Color = when (status) {
-    ProjectBuildStatus.PENDING_CHANGES -> StudioTheme.Warning
-    ProjectBuildStatus.COMPILING -> StudioTheme.Info
-    ProjectBuildStatus.COMPILED -> StudioTheme.Success
-    ProjectBuildStatus.FAILED -> StudioTheme.Error
+    ProjectBuildStatus.PENDING_CHANGES -> studioTheme.colors.Warning
+    ProjectBuildStatus.COMPILING -> studioTheme.colors.Info
+    ProjectBuildStatus.COMPILED -> studioTheme.colors.Success
+    ProjectBuildStatus.FAILED -> studioTheme.colors.Error
 }
 
 @Composable
 private fun StatusBar(state: IdeUiState, caretLine: Int, caretColumn: Int) {
+    val colors = studioTheme.colors
     Row(
         Modifier.fillMaxWidth()
             .height(StudioMetric.StatusBar)
-            .background(StudioTheme.Window)
-            .topRule()
-            .padding(horizontal = 10.dp),
+            .background(colors.Window)
+            .drawBehind {
+                val t = 1.dp.toPx().coerceAtLeast(1f)
+                drawRect(colors.BevelLight, Offset.Zero, Size(size.width, t))
+                drawRect(colors.BevelShadow, Offset(0f, t), Size(size.width, t))
+            }
+            .padding(2.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Text(
-            state.projectPath.ifBlank { state.status },
-            Modifier.weight(1f),
-            color = StudioTheme.TextMuted,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 9.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            if (state.sourceLoaded) "Ln $caretLine, Col $caretColumn" else "Ln —, Col —",
-            color = StudioTheme.TextMuted,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 9.sp,
-            letterSpacing = 0.3.sp,
-        )
+        Box(
+            Modifier.weight(1f)
+                .fillMaxHeight()
+                .studioThinSunken(colors)
+                .padding(horizontal = 6.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text(
+                state.projectPath.ifBlank { state.status },
+                color = colors.TextMuted,
+                fontFamily = studioTheme.type.mono,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Box(
+            Modifier.fillMaxHeight()
+                .studioThinSunken(colors)
+                .padding(horizontal = 7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                if (state.sourceLoaded) "Ln $caretLine, Col $caretColumn" else "Ln —, Col —",
+                color = colors.TextMuted,
+                fontFamily = studioTheme.type.mono,
+                fontSize = 11.sp,
+                letterSpacing = 0.2.sp,
+            )
+        }
     }
 }

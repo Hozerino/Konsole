@@ -87,7 +87,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
@@ -112,9 +111,6 @@ import kotlin.math.roundToInt
 import java.awt.Cursor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-private val EditorBackground = StudioTheme.EditorBackground
-private val EditorText = StudioTheme.Text
 
 @Composable
 fun CodeScreen(
@@ -155,7 +151,8 @@ fun CodeScreen(
         }
     }
 
-    Row(Modifier.fillMaxSize().background(EditorBackground)) {
+    val shellColors = studioTheme.colors
+    Row(Modifier.fillMaxSize().background(shellColors.Window)) {
         ProjectPanel(
             state = state,
             expandedPaths = expandedPaths,
@@ -177,7 +174,7 @@ fun CodeScreen(
             onAssetOpen = onAssetOpen,
             modifier = Modifier.width(208.dp).fillMaxHeight(),
         )
-        Box(Modifier.width(1.dp).fillMaxHeight().background(StudioTheme.Border))
+        Box(Modifier.width(2.dp).fillMaxHeight().studioVerticalGroove(shellColors))
         Column(Modifier.weight(1f).fillMaxHeight()) {
             EditorInfoBar(state, onExternalEditorChange)
             when {
@@ -196,15 +193,21 @@ fun CodeScreen(
                     onCaretPositionChange = onCaretPositionChange,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
-                else -> SelectionContainer {
-                    Text(
-                        state.output,
-                        Modifier.padding(14.dp),
-                        color = EditorText,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                    )
+                else -> Box(
+                    Modifier.fillMaxSize().background(shellColors.Window).padding(6.dp),
+                ) {
+                    SelectionContainer {
+                        Text(
+                            state.output,
+                            Modifier.fillMaxSize()
+                                .studioSunkenBevel(shellColors.EditorBackground, shellColors)
+                                .padding(10.dp),
+                            color = shellColors.Text,
+                            fontFamily = studioTheme.type.mono,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                        )
+                    }
                 }
             }
         }
@@ -245,7 +248,7 @@ fun CodeScreen(
         ) {
             Text(
                 "The file is created directly in the game package.",
-                color = StudioTheme.TextMuted,
+                color = studioTheme.colors.TextMuted,
                 fontSize = 11.sp,
                 lineHeight = 16.sp,
             )
@@ -328,7 +331,7 @@ fun CodeScreen(
                 } else {
                     "Delete '${node.name}'? This cannot be undone."
                 },
-                color = StudioTheme.Text,
+                color = studioTheme.colors.Text,
                 fontSize = 12.sp,
                 lineHeight = 18.sp,
             )
@@ -350,24 +353,30 @@ private fun ProjectPanel(
     onAssetOpen: (ProjectAsset) -> Unit,
     modifier: Modifier,
 ) {
-    Column(modifier.background(StudioTheme.Panel)) {
+    val colors = studioTheme.colors
+    Column(modifier.background(colors.Panel)) {
         Row(
             Modifier.fillMaxWidth()
                 .height(StudioMetric.SectionHeader)
-                .bottomRule()
-                .padding(start = 10.dp, end = 4.dp),
+                .background(colors.Window)
+                .studioHorizontalGroove(colors)
+                .padding(start = 9.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 "PROJECT",
                 Modifier.weight(1f),
-                color = StudioTheme.TextMuted,
-                fontSize = 9.sp,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                letterSpacing = 0.9.sp,
+                color = colors.Text,
+                fontSize = 10.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                letterSpacing = 0.8.sp,
             )
-            StudioIconButton(onClick = onCreate, size = 20.dp) { color ->
-                StudioGlyph(StudioGlyphKind.Plus, color, Modifier.size(9.dp))
+            StudioIconButton(
+                onClick = onCreate,
+                size = 20.dp,
+                contentColor = colors.Text,
+            ) { color ->
+                StudioGlyph(StudioGlyphKind.Plus, color, Modifier.size(10.dp))
             }
         }
         Column(
@@ -412,10 +421,10 @@ private fun ProjectSectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text.uppercase(),
         modifier,
-        color = StudioTheme.TextFaint,
-        fontSize = 9.sp,
-        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-        letterSpacing = 0.9.sp,
+        color = studioTheme.colors.TextMuted,
+        fontSize = 10.sp,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+        letterSpacing = 0.8.sp,
     )
 }
 
@@ -423,8 +432,8 @@ private fun ProjectSectionLabel(text: String, modifier: Modifier = Modifier) {
 private fun ProjectEmptyRow(text: String) {
     Text(
         text,
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 2.dp, bottom = 2.dp),
-        color = StudioTheme.TextFaint,
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
+        color = studioTheme.colors.TextMuted,
         fontSize = 10.sp,
     )
 }
@@ -447,22 +456,22 @@ private fun expandedAncestors(nodes: List<ProjectTreeNode>, targetPath: String):
 
 @Composable
 private fun ProjectAssetItem(asset: ProjectAsset, onOpen: () -> Unit) {
+    val colors = studioTheme.colors
     val interaction = remember(asset.path) { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val press = rememberStudioPressLevel(interaction)
+    val down = press > 0.001f
+    val hoverFace = androidx.compose.ui.graphics.lerp(colors.Panel, colors.BevelLight, 0.22f)
+    val background = when {
+        down -> colors.Pressed
+        hovered -> hoverFace
+        else -> Color.Transparent
+    }
     Row(
         Modifier.fillMaxWidth()
             .height(StudioMetric.Row)
-            .background(
-                pressColor(
-                    if (hovered) StudioTheme.Hover else Color.Transparent,
-                    StudioTheme.Pressed,
-                    press,
-                ),
-            )
-            .border(1.dp, pressColor(Color.Transparent, StudioTheme.PressedBorder, press))
-            .studioPressLeftBar(press)
-            .studioPressedInset(press)
+            .background(background)
+            .studioPressedInset(press, colors.BevelDark, colors.BevelLight)
             .hoverable(interaction)
             .clickable(
                 interactionSource = interaction,
@@ -473,22 +482,22 @@ private fun ProjectAssetItem(asset: ProjectAsset, onOpen: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(3.dp).background(
+            Modifier.size(4.dp).background(
                 when (asset.kind) {
-                    ProjectAssetKind.SPRITESHEET -> StudioTheme.Accent
-                    ProjectAssetKind.TILEMAP -> StudioTheme.Info
-                    ProjectAssetKind.TILEFLAGS -> StudioTheme.Success
-                    ProjectAssetKind.PALETTE -> StudioTheme.TextMuted
-                    ProjectAssetKind.PROPERTIES -> StudioTheme.TextFaint
+                    ProjectAssetKind.SPRITESHEET -> colors.Accent
+                    ProjectAssetKind.TILEMAP -> colors.Info
+                    ProjectAssetKind.TILEFLAGS -> colors.Success
+                    ProjectAssetKind.PALETTE -> colors.TextMuted
+                    ProjectAssetKind.PROPERTIES -> colors.TextFaint
                 },
             ),
         )
         Spacer(Modifier.width(7.dp))
         Text(
             asset.name,
-            color = pressColor(StudioTheme.Text, StudioTheme.TextBright, press),
-            fontFamily = FontFamily.Monospace,
-            fontSize = 10.sp,
+            color = colors.Text,
+            fontFamily = studioTheme.type.mono,
+            fontSize = 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -500,24 +509,25 @@ private fun EditorInfoBar(
     state: IdeUiState,
     onExternalEditorChange: (Boolean) -> Unit,
 ) {
+    val colors = studioTheme.colors
     Row(
         Modifier.fillMaxWidth()
             .height(StudioMetric.SectionHeader)
-            .background(StudioTheme.Window)
-            .bottomRule()
-            .padding(start = 10.dp, end = 6.dp),
+            .background(colors.Panel)
+            .studioHorizontalGroove(colors)
+            .padding(start = 9.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (state.sourceDirty) {
-            Box(Modifier.size(4.dp).background(StudioTheme.Warning))
+            Box(Modifier.size(6.dp).background(colors.Warning))
             Spacer(Modifier.width(7.dp))
         }
         Text(
             state.sourcePath.ifBlank { "No file selected" },
             Modifier.weight(1f),
-            color = StudioTheme.TextMuted,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 10.sp,
+            color = colors.Text,
+            fontFamily = studioTheme.type.mono,
+            fontSize = 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -525,10 +535,10 @@ private fun EditorInfoBar(
             Spacer(Modifier.width(10.dp))
             Text(
                 "READ ONLY",
-                color = StudioTheme.Accent,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 9.sp,
-                letterSpacing = 0.4.sp,
+                color = colors.Error,
+                fontFamily = studioTheme.type.mono,
+                fontSize = 11.sp,
+                letterSpacing = 0.3.sp,
             )
         }
         StudioCheckbox(
@@ -564,13 +574,15 @@ private fun EditorWorkspace(
         }
     }
 
+    val colors = studioTheme.colors
     Column(modifier) {
         Row(
             Modifier.fillMaxWidth()
                 .height(StudioMetric.SectionHeader)
-                .background(StudioTheme.Window)
-                .bottomRule()
-                .horizontalScroll(rememberScrollState()),
+                .background(colors.Window)
+                .bottomRule(colors.BevelShadow)
+                .horizontalScroll(rememberScrollState())
+                .padding(start = 4.dp, top = 2.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
             state.openSourceFiles.forEach { document ->
@@ -578,32 +590,18 @@ private fun EditorWorkspace(
                 val interaction = remember(document.path) { MutableInteractionSource() }
                 val hovered by interaction.collectIsHoveredAsState()
                 val press = rememberStudioPressLevel(interaction)
-                val baseBackground = when {
-                    selected -> EditorBackground
-                    hovered -> StudioTheme.Hover
-                    else -> Color.Transparent
+                val down = press > 0.001f
+                val hoverFace = androidx.compose.ui.graphics.lerp(colors.Panel, colors.BevelLight, 0.22f)
+                val surfaceModifier = when {
+                    selected && down -> Modifier.studioSunkenBevel(colors.PressedStrong, colors)
+                    selected -> Modifier.studioRaisedBevel(colors.EditorBackground, colors)
+                    down -> Modifier.studioSunkenBevel(colors.Pressed, colors)
+                    hovered -> Modifier.studioRaisedBevel(hoverFace, colors)
+                    else -> Modifier
                 }
-                val pressedBackground = if (selected) StudioTheme.PressedStrong else StudioTheme.Pressed
                 Box(
                     Modifier.fillMaxHeight()
-                        .background(pressColor(baseBackground, pressedBackground, press))
-                        .border(1.dp, pressColor(Color.Transparent, StudioTheme.PressedBorder, press))
-                        .studioPressedInset(press)
-                        .drawBehind {
-                            val underline = when {
-                                selected -> StudioTheme.Accent
-                                press > 0.001f -> StudioTheme.Accent.copy(alpha = press * 0.85f)
-                                else -> Color.Transparent
-                            }
-                            if (underline.alpha > 0f) {
-                                val stroke = 2.dp.toPx()
-                                drawRect(
-                                    underline,
-                                    topLeft = Offset(0f, 0f),
-                                    size = Size(size.width, stroke),
-                                )
-                            }
-                        }
+                        .then(surfaceModifier)
                         .hoverable(interaction)
                         .clickable(
                             interactionSource = interaction,
@@ -623,34 +621,42 @@ private fun EditorWorkspace(
                                 }
                             }
                         }
-                        .padding(start = 11.dp, end = 5.dp),
+                        .padding(start = 10.dp, end = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             document.path.substringAfterLast('/'),
-                            color = if (selected) {
-                                StudioTheme.TextBright
-                            } else {
-                                pressColor(StudioTheme.TextMuted, StudioTheme.TextBright, press)
+                            color = when {
+                                selected && down -> colors.OnSelection
+                                selected -> colors.Text
+                                down -> colors.Text
+                                hovered -> colors.Text
+                                else -> colors.TextMuted
                             },
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                             maxLines = 1,
                         )
                         if (document.isDirty) {
                             Spacer(Modifier.width(6.dp))
-                            Box(Modifier.size(4.dp).background(StudioTheme.Warning))
+                            Box(Modifier.size(5.dp).background(colors.Warning))
                         }
                         Spacer(Modifier.width(5.dp))
                         StudioIconButton(
                             onClick = { requestClose(document) },
                             size = 17.dp,
+                            contentColor = if (selected && down) colors.OnSelection else null,
                         ) { color ->
                             StudioGlyph(StudioGlyphKind.Close, color, Modifier.size(9.dp))
                         }
                     }
                 }
-                Box(Modifier.width(1.dp).fillMaxHeight(0.55f).background(StudioTheme.Border))
+                Box(
+                    Modifier.width(1.dp)
+                        .fillMaxHeight(0.6f)
+                        .background(colors.Border),
+                )
             }
         }
         closeTarget?.let { document ->
@@ -683,7 +689,7 @@ private fun EditorWorkspace(
             ) {
                 Text(
                     "Save changes to ${document.path.substringAfterLast('/')} before closing this tab?",
-                    color = StudioTheme.Text,
+                    color = studioTheme.colors.Text,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                 )
@@ -711,42 +717,41 @@ private fun EditorWorkspace(
 
 @Composable
 private fun ExternalEditorPanel(projectPath: String) {
+    val colors = studioTheme.colors
     val clipboardManager = LocalClipboardManager.current
     Box(
-        Modifier.fillMaxSize().background(StudioTheme.EditorBackground).padding(24.dp),
+        Modifier.fillMaxSize().background(colors.Window).padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             Modifier.width(440.dp)
-                .background(StudioTheme.Panel)
-                .border(1.dp, StudioTheme.Border)
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .studioRaisedBevel(colors.Panel, colors, outline = colors.BorderStrong)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(11.dp),
         ) {
             Text(
                 "EXTERNAL EDITOR",
-                color = StudioTheme.TextMuted,
-                fontSize = 9.sp,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                letterSpacing = 1.sp,
+                color = colors.Text,
+                fontSize = 11.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                letterSpacing = 0.8.sp,
             )
             SelectionContainer {
                 Text(
                     "Open this project folder in your editor. Changes are picked up when you return to the IDE.",
-                    color = StudioTheme.Text,
+                    color = colors.Text,
                     fontSize = 12.sp,
-                    lineHeight = 18.sp,
+                    lineHeight = 17.sp,
                 )
             }
             Text(
                 projectPath,
                 Modifier.fillMaxWidth()
-                    .background(StudioTheme.InputBackground)
-                    .border(1.dp, StudioTheme.Border)
-                    .padding(horizontal = 8.dp, vertical = 7.dp),
-                color = StudioTheme.TextMuted,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp,
+                    .studioSunkenBevel(colors.InputBackground, colors)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                color = colors.TextMuted,
+                fontFamily = studioTheme.type.mono,
+                fontSize = 12.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -755,7 +760,7 @@ private fun ExternalEditorPanel(projectPath: String) {
                     "Copy path",
                     onClick = { clipboardManager.setText(AnnotatedString(projectPath)) },
                     compact = true,
-                    leading = { color -> StudioGlyph(StudioGlyphKind.Copy, color, Modifier.size(10.dp)) },
+                    leading = { color -> StudioGlyph(StudioGlyphKind.Copy, color, Modifier.size(11.dp)) },
                 )
             }
         }
@@ -802,18 +807,21 @@ private fun ProjectTreeItem(
             }
         },
     ) {
-        val baseBackground = when {
-            selected -> StudioTheme.Selection
-            hovered -> StudioTheme.Hover
+        val colors = studioTheme.colors
+        val down = press > 0.001f
+        val hoverFace = androidx.compose.ui.graphics.lerp(colors.Panel, colors.BevelLight, 0.22f)
+        val background = when {
+            selected && down -> colors.PressedStrong
+            selected -> colors.Selection
+            down -> colors.Pressed
+            hovered -> hoverFace
             else -> Color.Transparent
         }
-        val pressedBackground = if (selected) StudioTheme.PressedStrong else StudioTheme.Pressed
         Row(
             Modifier.fillMaxWidth()
                 .height(StudioMetric.Row)
-                .background(pressColor(baseBackground, pressedBackground, press))
-                .border(1.dp, pressColor(Color.Transparent, StudioTheme.PressedBorder, press))
-                .studioPressedInset(press)
+                .background(background)
+                .studioPressedInset(press, colors.BevelDark, colors.BevelLight)
                 .hoverable(interaction)
                 .clickable(
                     interactionSource = interaction,
@@ -832,8 +840,7 @@ private fun ProjectTreeItem(
                 Modifier.width(2.dp).fillMaxHeight()
                     .background(
                         when {
-                            selected -> StudioTheme.Accent
-                            press > 0.001f -> StudioTheme.Accent.copy(alpha = press * 0.9f)
+                            selected -> colors.OnSelection
                             else -> Color.Transparent
                         },
                     ),
@@ -845,17 +852,18 @@ private fun ProjectTreeItem(
                 if (node.isDirectory) {
                     StudioGlyph(
                         if (expanded) StudioGlyphKind.ChevronDown else StudioGlyphKind.ChevronRight,
-                        StudioTheme.TextMuted,
-                        Modifier.size(8.dp),
+                        if (selected) colors.OnSelection else colors.TextMuted,
+                        Modifier.size(9.dp),
                     )
                     Spacer(Modifier.width(5.dp))
                 } else {
                     Box(
                         Modifier.size(if (isKotlinSource) 4.dp else 3.dp).background(
                             when {
-                                isKotlinSource -> StudioTheme.Accent
-                                isOpenableFile -> StudioTheme.TextMuted
-                                else -> StudioTheme.TextFaint
+                                selected -> colors.OnSelection
+                                isKotlinSource -> colors.Accent
+                                isOpenableFile -> colors.TextMuted
+                                else -> colors.TextFaint
                             },
                         ),
                     )
@@ -864,18 +872,17 @@ private fun ProjectTreeItem(
                 Text(
                     node.name,
                     color = when {
-                        selected -> StudioTheme.TextBright
-                        isKotlinSource -> StudioTheme.Accent
-                        node.isDirectory -> pressColor(StudioTheme.Text, StudioTheme.TextBright, press)
-                        isOpenableFile -> pressColor(StudioTheme.Text, StudioTheme.TextBright, press)
-                        else -> pressColor(StudioTheme.TextMuted, StudioTheme.Text, press)
+                        selected -> colors.OnSelection
+                        isKotlinSource -> colors.Accent
+                        node.isDirectory || isOpenableFile -> colors.Text
+                        else -> colors.TextMuted
                     },
-                    fontWeight = if (isKotlinSource) {
-                        androidx.compose.ui.text.font.FontWeight.SemiBold
+                    fontWeight = if (isKotlinSource || (selected && isOpenableFile)) {
+                        FontWeight.SemiBold
                     } else {
-                        androidx.compose.ui.text.font.FontWeight.Normal
+                        FontWeight.Normal
                     },
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -937,6 +944,8 @@ private fun SourceEditor(
     spritesheetError: String? = null,
     tileMapError: String? = null,
 ) {
+    val editorColors = studioTheme.colors
+    val linkUnderlineColor = editorColors.Accent
     var editorValue by remember {
         mutableStateOf(TextFieldValue(source, selection = TextRange(0)))
     }
@@ -1220,7 +1229,7 @@ private fun SourceEditor(
 
     Column(
         modifier
-            .background(EditorBackground)
+            .background(editorColors.Window)
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) {
                     false
@@ -1258,13 +1267,14 @@ private fun SourceEditor(
         }
         Column(
             Modifier.weight(1f).fillMaxWidth()
+                .studioSunkenBevel(editorColors.EditorBackground, editorColors)
                 .verticalScroll(verticalScroll)
                 .horizontalScroll(horizontalScroll),
         ) {
             Box {
             Row(Modifier.padding(top = 7.dp, bottom = 10.dp)) {
                 Column(
-                    Modifier.background(StudioTheme.Window)
+                    Modifier.background(editorColors.Panel)
                         .onSizeChanged { gutterWidth = it.width }
                         .padding(start = 10.dp, end = 10.dp),
                     horizontalAlignment = Alignment.End,
@@ -1272,14 +1282,18 @@ private fun SourceEditor(
                     repeat(lineCount) { index ->
                         Text(
                             (index + 1).toString(),
-                            color = if (index == cursorLine) StudioTheme.TextMuted else StudioTheme.TextFaint,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
+                            color = if (index == cursorLine) editorColors.Accent else editorColors.TextMuted,
+                            fontFamily = studioTheme.type.mono,
+                            fontSize = 14.sp,
                             lineHeight = 20.sp,
                         )
                     }
                 }
-                Box(Modifier.width(1.dp).height(((lineCount * 20) + 4).dp).background(StudioTheme.Border))
+                Box(
+                    Modifier.width(2.dp)
+                        .height(((lineCount * 20) + 4).dp)
+                        .studioVerticalGroove(editorColors),
+                )
                 BasicTextField(
                     value = editorValue,
                     onValueChange = {
@@ -1308,10 +1322,11 @@ private fun SourceEditor(
                             val range = hoveredApiRange ?: return@drawBehind
                             val layout = textLayoutResult ?: return@drawBehind
                             if (!ctrlHeld || layout.layoutInput.text.text != editorValue.text) return@drawBehind
+                            val linkColor = linkUnderlineColor
                             for (index in range) {
                                 val bounds = layout.getBoundingBox(index)
                                 drawLine(
-                                    color = StudioTheme.Accent,
+                                    color = linkColor,
                                     start = Offset(bounds.left, bounds.bottom - 1f),
                                     end = Offset(bounds.right, bounds.bottom - 1f),
                                     strokeWidth = 1f,
@@ -1468,16 +1483,17 @@ private fun SourceEditor(
                             }
                         },
                     textStyle = TextStyle(
-                        color = EditorText,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.5.sp,
+                        color = editorColors.Text,
+                        fontFamily = studioTheme.type.mono,
+                        fontSize = 15.sp,
                         lineHeight = 20.sp,
                     ),
-                    cursorBrush = SolidColor(StudioTheme.Accent),
+                    cursorBrush = SolidColor(editorColors.Accent),
                     readOnly = !editable,
                     visualTransformation = KotlinSyntaxHighlighting(
                         searchMatches = findMatches,
                         activeSearchMatch = findMatches.getOrNull(currentMatchIndex),
+                        colors = editorColors,
                     ),
                     onTextLayout = { textLayoutResult = it },
                     decorationBox = { innerTextField ->
@@ -1520,37 +1536,41 @@ private fun SourceEditor(
                             y = 7.dp.roundToPx() + cursorRect.bottom.roundToInt(),
                         )
                     }
-                        .width(310.dp)
-                        .heightIn(max = 230.dp)
-                        .background(StudioTheme.PanelRaised)
-                        .border(1.dp, StudioTheme.BorderStrong),
-                    contentPadding = PaddingValues(3.dp),
+                        .width(330.dp)
+                        .heightIn(max = 240.dp)
+                        .studioRaisedBevel(
+                            background = editorColors.Panel,
+                            colors = editorColors,
+                            outline = editorColors.BorderStrong,
+                        ),
+                    contentPadding = PaddingValues(4.dp),
                 ) {
                     if (completionContext.afterDot && receiverInfo != null) {
                         item(key = "receiver") {
                             Column(
                                 Modifier.fillMaxWidth()
-                                    .padding(horizontal = 7.dp, vertical = 4.dp),
-                                verticalArrangement = Arrangement.spacedBy(1.dp),
+                                    .padding(horizontal = 7.dp, vertical = 5.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 Text(
                                     "Members of ${receiverInfo.typeName}",
-                                    color = StudioTheme.TextBright,
-                                    fontSize = 10.sp,
+                                    color = editorColors.Text,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
                                 )
                                 Text(
                                     "Type inferred from ${receiverInfo.reason}.",
-                                    color = StudioTheme.TextMuted,
-                                    fontSize = 9.sp,
-                                    lineHeight = 12.sp,
+                                    color = editorColors.TextMuted,
+                                    fontSize = 10.sp,
+                                    lineHeight = 14.sp,
                                 )
                                 if (receiverInfo.alternatives.isNotEmpty()) {
                                     Text(
                                         "Other guesses: " +
                                             receiverInfo.alternatives.joinToString("; "),
-                                        color = StudioTheme.TextMuted,
-                                        fontSize = 8.sp,
-                                        lineHeight = 11.sp,
+                                        color = editorColors.TextMuted,
+                                        fontSize = 10.sp,
+                                        lineHeight = 13.sp,
                                     )
                                 }
                             }
@@ -1563,16 +1583,24 @@ private fun SourceEditor(
                         val interaction = remember(completion.label) { MutableInteractionSource() }
                         val hovered by interaction.collectIsHoveredAsState()
                         val press = rememberStudioPressLevel(interaction)
-                        val baseBackground = when {
-                            index == selectedCompletion -> StudioTheme.Selection
-                            hovered -> StudioTheme.Hover
+                        val selectedRow = index == selectedCompletion
+                        val down = press > 0.001f
+                        val hoverFace = androidx.compose.ui.graphics.lerp(
+                            editorColors.Panel,
+                            editorColors.BevelLight,
+                            0.22f,
+                        )
+                        val background = when {
+                            selectedRow && down -> editorColors.PressedStrong
+                            selectedRow -> editorColors.Selection
+                            down -> editorColors.Pressed
+                            hovered -> hoverFace
                             else -> Color.Transparent
                         }
                         Row(
                             Modifier.fillMaxWidth()
-                                .background(pressColor(baseBackground, StudioTheme.PressedStrong, press))
-                                .border(1.dp, pressColor(Color.Transparent, StudioTheme.PressedBorder, press))
-                                .studioPressedInset(press)
+                                .background(background)
+                                .studioPressedInset(press, editorColors.BevelDark, editorColors.BevelLight)
                                 .hoverable(interaction)
                                 .clickable(
                                     interactionSource = interaction,
@@ -1583,13 +1611,13 @@ private fun SourceEditor(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            CompletionOriginIcon(completion.origin)
+                            CompletionOriginIcon(completion.origin, onSelection = selectedRow)
                             Text(
                                 completion.label,
                                 modifier = Modifier.weight(1f, fill = false),
-                                color = StudioTheme.TextBright,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
+                                color = if (selectedRow) editorColors.OnSelection else editorColors.Text,
+                                fontFamily = studioTheme.type.mono,
+                                fontSize = 13.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -1598,9 +1626,13 @@ private fun SourceEditor(
                                 Text(
                                     detail,
                                     modifier = Modifier.weight(1f),
-                                    color = StudioTheme.TextMuted,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 9.sp,
+                                    color = if (selectedRow) {
+                                        editorColors.OnSelection.copy(alpha = 0.85f)
+                                    } else {
+                                        editorColors.TextMuted
+                                    },
+                                    fontFamily = studioTheme.type.mono,
+                                    fontSize = 12.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     textAlign = TextAlign.End,
@@ -1613,23 +1645,28 @@ private fun SourceEditor(
                             Column(
                                 Modifier.fillMaxWidth()
                                     .padding(horizontal = 7.dp, vertical = 5.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
                             ) {
+                                Box(
+                                    Modifier.fillMaxWidth()
+                                        .height(2.dp)
+                                        .studioHorizontalGroove(editorColors),
+                                )
                                 if (selectedItem.description.isNotBlank()) {
                                     Text(
                                         selectedItem.description,
-                                        color = StudioTheme.Text,
-                                        fontSize = 10.sp,
-                                        lineHeight = 14.sp,
+                                        color = editorColors.Text,
+                                        fontSize = 11.sp,
+                                        lineHeight = 15.sp,
                                     )
                                 }
                                 if (selectedItem.example.isNotBlank()) {
                                     Text(
                                         selectedItem.example,
-                                        color = StudioTheme.Accent,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 9.sp,
-                                        lineHeight = 13.sp,
+                                        color = editorColors.Accent,
+                                        fontFamily = studioTheme.type.mono,
+                                        fontSize = 12.sp,
+                                        lineHeight = 16.sp,
                                     )
                                 }
                             }
@@ -1691,7 +1728,10 @@ private fun ParameterInfoPopup(
     gutterWidth: Int,
     onSizeChanged: (IntSize) -> Unit = {},
 ) {
-    val signature = remember(info) {
+    val colors = studioTheme.colors
+    val selectedColor = colors.OnSelection
+    val selectionColor = colors.Selection
+    val signature = remember(info, selectedColor, selectionColor) {
         buildAnnotatedString {
             append(info.callableName)
             append("(")
@@ -1700,9 +1740,9 @@ private fun ParameterInfoPopup(
                 if (index == info.activeIndex) {
                     withStyle(
                         SpanStyle(
-                            color = StudioTheme.Accent,
-                            fontWeight = FontWeight.SemiBold,
-                            background = StudioTheme.AccentSoft,
+                            color = selectedColor,
+                            fontWeight = FontWeight.Bold,
+                            background = selectionColor,
                         ),
                     ) {
                         append(parameter.label)
@@ -1725,33 +1765,36 @@ private fun ParameterInfoPopup(
             }
             .onSizeChanged(onSizeChanged)
             .widthIn(max = 560.dp)
-            .background(StudioTheme.PanelRaised)
-            .border(1.dp, StudioTheme.BorderStrong)
-            .padding(horizontal = 9.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+            .studioRaisedBevel(
+                background = colors.Panel,
+                colors = colors,
+                outline = colors.BorderStrong,
+            )
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
             signature,
-            color = StudioTheme.Text,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 10.sp,
-            lineHeight = 14.sp,
+            color = colors.Text,
+            fontFamily = studioTheme.type.mono,
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
         )
         if (info.description.isNotBlank()) {
             Text(
                 info.description,
-                color = StudioTheme.TextMuted,
-                fontSize = 9.sp,
-                lineHeight = 12.sp,
+                color = colors.TextMuted,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         } else if (activeParameter?.defaultValue != null && activeParameter.defaultValue != "...") {
             Text(
                 "${activeParameter.name} defaults to ${activeParameter.defaultValue}",
-                color = StudioTheme.TextMuted,
-                fontSize = 9.sp,
-                lineHeight = 12.sp,
+                color = colors.TextMuted,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1769,6 +1812,7 @@ private fun CodePreviewPopup(
     sheetBitmap: ImageBitmap?,
     sheetRevision: Int,
 ) {
+    val previewColors = studioTheme.colors
     preview.errorMessage?.let { message ->
         Column(
             Modifier
@@ -1782,16 +1826,19 @@ private fun CodePreviewPopup(
                     )
                 }
                 .widthIn(max = 390.dp)
-                .background(StudioTheme.PanelRaised)
-                .border(1.dp, StudioTheme.BorderStrong)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .studioRaisedBevel(
+                    background = previewColors.Panel,
+                    colors = previewColors,
+                    outline = previewColors.BorderStrong,
+                )
+                .padding(horizontal = 9.dp, vertical = 7.dp),
         ) {
             Text(
                 message,
-                color = StudioTheme.Error,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp,
-                lineHeight = 14.sp,
+                color = previewColors.Error,
+                fontFamily = studioTheme.type.mono,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
             )
         }
         return
@@ -1809,16 +1856,19 @@ private fun CodePreviewPopup(
                     )
                 }
                 .widthIn(max = 390.dp)
-                .background(StudioTheme.PanelRaised)
-                .border(1.dp, StudioTheme.BorderStrong)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .studioRaisedBevel(
+                    background = previewColors.Panel,
+                    colors = previewColors,
+                    outline = previewColors.BorderStrong,
+                )
+                .padding(horizontal = 9.dp, vertical = 7.dp),
         ) {
             Text(
                 message,
-                color = StudioTheme.TextMuted,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp,
-                lineHeight = 14.sp,
+                color = previewColors.TextMuted,
+                fontFamily = studioTheme.type.mono,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
             )
         }
         return
@@ -1874,14 +1924,19 @@ private fun CodePreviewPopup(
                     ),
                 )
             }
-            .background(StudioTheme.PanelRaised)
-            .border(1.dp, StudioTheme.BorderStrong)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .studioRaisedBevel(
+                background = previewColors.Panel,
+                colors = previewColors,
+                outline = previewColors.BorderStrong,
+            )
+            .padding(horizontal = 9.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
+        val checkerLight = previewColors.WorkspaceCheckerLight
+        val checkerDark = previewColors.WorkspaceCheckerDark
         Canvas(
             Modifier.size(boxWidthDp, boxHeightDp)
-                .border(1.dp, StudioTheme.Border),
+                .border(1.dp, previewColors.BorderStrong),
         ) {
             val checker = 6.dp.toPx().coerceAtLeast(4f)
             val cols = kotlin.math.ceil(size.width / checker).toInt()
@@ -1893,7 +1948,7 @@ private fun CodePreviewPopup(
                     val cellW = (size.width - left).coerceAtMost(checker)
                     val cellH = (size.height - top).coerceAtMost(checker)
                     drawRect(
-                        color = if ((row + col) % 2 == 0) StudioTheme.EditorBackground else StudioTheme.Panel,
+                        color = if ((row + col) % 2 == 0) checkerLight else checkerDark,
                         topLeft = Offset(left, top),
                         size = Size(cellW, cellH),
                     )
@@ -1930,9 +1985,9 @@ private fun CodePreviewPopup(
         }
         Text(
             caption,
-            color = StudioTheme.TextMuted,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 9.sp,
+            color = previewColors.TextMuted,
+            fontFamily = studioTheme.type.mono,
+            fontSize = 11.sp,
             maxLines = 1,
         )
     }
@@ -1958,11 +2013,12 @@ private fun FindReplaceBar(
     onClose: () -> Unit,
     findFocusRequester: FocusRequester,
 ) {
+    val colors = studioTheme.colors
     Column(
         Modifier.fillMaxWidth()
-            .background(StudioTheme.Panel)
-            .bottomRule()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .background(colors.Panel)
+            .bottomRule(colors.BevelShadow)
+            .padding(horizontal = 7.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Row(
@@ -2012,8 +2068,8 @@ private fun FindReplaceBar(
             if (status.isNotEmpty()) {
                 Text(
                     status,
-                    color = if (matchCount == 0) StudioTheme.Error else StudioTheme.TextMuted,
-                    fontSize = 10.sp,
+                    color = if (matchCount == 0) colors.Error else colors.Text,
+                    fontSize = 11.sp,
                     maxLines = 1,
                 )
             }
@@ -2068,6 +2124,7 @@ private fun FindBarTextField(
     focusRequester: FocusRequester? = null,
     onPreviewKey: ((KeyEvent) -> Boolean)? = null,
 ) {
+    val colors = studioTheme.colors
     val focusModifier = if (focusRequester != null) {
         Modifier.focusRequester(focusRequester)
     } else {
@@ -2081,26 +2138,25 @@ private fun FindBarTextField(
         },
         singleLine = true,
         textStyle = TextStyle(
-            color = StudioTheme.Text,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 12.sp,
+            color = colors.Text,
+            fontFamily = studioTheme.type.mono,
+            fontSize = 14.sp,
         ),
-        cursorBrush = SolidColor(StudioTheme.Accent),
+        cursorBrush = SolidColor(colors.Accent),
         decorationBox = { innerTextField ->
             Box(
                 Modifier.fillMaxWidth()
                     .height(26.dp)
-                    .background(StudioTheme.InputBackground)
-                    .border(1.dp, StudioTheme.Border)
-                    .padding(horizontal = 8.dp),
+                    .studioSunkenBevel(colors.InputBackground, colors)
+                    .padding(horizontal = 7.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (value.text.isEmpty()) {
                     Text(
                         placeholder,
-                        color = StudioTheme.TextMuted,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
+                        color = colors.TextMuted,
+                        fontFamily = studioTheme.type.mono,
+                        fontSize = 14.sp,
                     )
                 }
                 innerTextField()
@@ -2116,23 +2172,29 @@ private fun FindBarIcon(
     enabled: Boolean = true,
     active: Boolean = false,
 ) {
+    val colors = studioTheme.colors
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val press = rememberStudioPressLevel(interaction, enabled)
-    val baseBackground = when {
-        active -> StudioTheme.Selection
-        hovered && enabled -> StudioTheme.Hover
-        else -> Color.Transparent
+    val down = press > 0.001f
+    val hoverFace = androidx.compose.ui.graphics.lerp(colors.Panel, colors.BevelLight, 0.22f)
+    val surface = when {
+        !enabled -> Modifier.studioRaisedBevel(colors.Panel, colors, enabled = false)
+        active && down -> Modifier.studioSunkenBevel(colors.PressedStrong, colors)
+        active -> Modifier.studioRaisedBevel(
+            background = colors.Selection,
+            colors = colors,
+            outline = colors.SelectionBorder,
+        )
+        down -> Modifier.studioSunkenBevel(colors.Pressed, colors)
+        hovered -> Modifier.studioRaisedBevel(hoverFace, colors)
+        else -> Modifier.studioRaisedBevel(colors.PanelRaised, colors)
     }
-    val pressedBackground = if (active) StudioTheme.PressedStrong else StudioTheme.Pressed
-    val background = if (enabled) pressColor(baseBackground, pressedBackground, press) else baseBackground
-    val pressedBorder = if (active) StudioTheme.Accent else StudioTheme.PressedBorder
     Box(
         Modifier.height(26.dp)
             .width(if (label.length > 1) 30.dp else 26.dp)
-            .background(background)
-            .border(1.dp, pressColor(Color.Transparent, pressedBorder, press))
-            .studioPressedInset(press)
+            .then(surface)
+            .studioPressedInset(press, colors.BevelDark, colors.BevelLight)
             .hoverable(interaction)
             .clickable(
                 interactionSource = interaction,
@@ -2145,13 +2207,12 @@ private fun FindBarIcon(
         Text(
             label,
             color = when {
-                !enabled -> StudioTheme.TextMuted.copy(alpha = 0.45f)
-                active || press > 0f -> StudioTheme.TextBright
-                hovered -> StudioTheme.TextBright
-                else -> StudioTheme.Text
+                !enabled -> colors.TextFaint
+                active -> colors.OnSelection
+                else -> colors.Text
             },
-            fontFamily = FontFamily.Monospace,
-            fontSize = if (label == "Cc") 10.sp else 13.sp,
+            fontFamily = studioTheme.type.mono,
+            fontSize = if (label == "Cc") 12.sp else 15.sp,
         )
     }
 }
@@ -2163,32 +2224,32 @@ private fun FindBarTextAction(
     enabled: Boolean,
     accent: Boolean = false,
 ) {
+    val colors = studioTheme.colors
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val press = rememberStudioPressLevel(interaction, enabled)
-    val baseBackground = if (accent) StudioTheme.Accent else StudioTheme.PanelRaised
-    val hoverBackground = if (accent) {
-        pressColor(StudioTheme.Accent, Color.White, 0.10f)
-    } else {
-        pressColor(StudioTheme.PanelRaised, Color.White, 0.06f)
-    }
-    val restingBackground = if (enabled && hovered) hoverBackground else baseBackground
-    val pressedBackground = if (accent) {
-        pressColor(StudioTheme.Accent, Color.Black, 0.20f)
-    } else {
-        StudioTheme.PressedStrong
-    }
-    val background = if (enabled) pressColor(restingBackground, pressedBackground, press) else baseBackground
-    val pressedBorder = if (accent) {
-        pressColor(StudioTheme.Accent, Color.White, 0.35f)
-    } else {
-        StudioTheme.PressedBorder
+    val down = press > 0.001f
+    val hoverFace = androidx.compose.ui.graphics.lerp(colors.Panel, colors.BevelLight, 0.22f)
+    val surface = when {
+        !enabled -> if (accent) {
+            Modifier.studioRaisedBevel(colors.Accent, colors, enabled = false, outline = colors.BorderStrong)
+        } else {
+            Modifier.studioRaisedBevel(colors.Panel, colors, enabled = false)
+        }
+        accent && down -> Modifier.studioSunkenBevel(colors.PressedStrong, colors)
+        accent -> Modifier.studioRaisedBevel(
+            background = colors.Accent,
+            colors = colors,
+            outline = colors.BorderStrong,
+        )
+        down -> Modifier.studioSunkenBevel(colors.Pressed, colors)
+        hovered -> Modifier.studioRaisedBevel(hoverFace, colors)
+        else -> Modifier.studioRaisedBevel(colors.PanelRaised, colors)
     }
     Box(
         Modifier.height(26.dp)
-            .background(background)
-            .border(1.dp, pressColor(Color.Transparent, pressedBorder, press))
-            .studioPressedInset(press)
+            .then(surface)
+            .studioPressedInset(press, colors.BevelDark, colors.BevelLight)
             .hoverable(interaction)
             .clickable(
                 interactionSource = interaction,
@@ -2202,11 +2263,11 @@ private fun FindBarTextAction(
         Text(
             label,
             color = when {
-                !enabled -> StudioTheme.TextMuted.copy(alpha = 0.45f)
-                accent -> EditorBackground
-                else -> pressColor(StudioTheme.Text, StudioTheme.TextBright, press)
+                !enabled -> if (accent) colors.AccentText.copy(alpha = 0.6f) else colors.TextFaint
+                accent -> colors.AccentText
+                else -> colors.Text
             },
-            fontSize = 11.sp,
+            fontSize = 12.sp,
         )
     }
 }
@@ -2228,18 +2289,21 @@ private fun KotlinCompletion.compactDetail(): String {
 }
 
 @Composable
-private fun CompletionOriginIcon(origin: CompletionOrigin) {
+private fun CompletionOriginIcon(origin: CompletionOrigin, onSelection: Boolean = false) {
+    val colors = studioTheme.colors
+    val apiColor = if (onSelection) colors.OnSelection else colors.Accent
+    val fileColor = if (onSelection) colors.OnSelection else colors.CodeNumber
     Canvas(Modifier.size(12.dp)) {
         val stroke = 1.dp.toPx()
         when (origin) {
             CompletionOrigin.API -> {
                 drawCircle(
-                    color = StudioTheme.Accent,
+                    color = apiColor,
                     radius = size.minDimension / 2f - stroke / 2f,
                     style = Stroke(width = stroke),
                 )
                 drawCircle(
-                    color = StudioTheme.Accent,
+                    color = apiColor,
                     radius = size.minDimension / 6f,
                 )
             }
@@ -2249,7 +2313,7 @@ private fun CompletionOriginIcon(origin: CompletionOrigin) {
                 val right = size.width * 0.78f
                 val bottom = size.height * 0.92f
                 drawRoundRect(
-                    color = StudioTheme.CodeNumber,
+                    color = fileColor,
                     topLeft = Offset(left, top),
                     size = Size(right - left, bottom - top),
                     cornerRadius = CornerRadius(1.5.dp.toPx()),
@@ -2260,13 +2324,13 @@ private fun CompletionOriginIcon(origin: CompletionOrigin) {
                 val firstLine = top + 4.dp.toPx()
                 val secondLine = top + 7.dp.toPx()
                 drawLine(
-                    color = StudioTheme.CodeNumber,
+                    color = fileColor,
                     start = Offset(lineStart, firstLine),
                     end = Offset(lineEnd, firstLine),
                     strokeWidth = stroke,
                 )
                 drawLine(
-                    color = StudioTheme.CodeNumber,
+                    color = fileColor,
                     start = Offset(lineStart, secondLine),
                     end = Offset(lineEnd, secondLine),
                     strokeWidth = stroke,
