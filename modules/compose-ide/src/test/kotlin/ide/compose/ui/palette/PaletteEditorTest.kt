@@ -1,11 +1,28 @@
 package ide.compose.ui.palette
 
+import androidx.compose.ui.graphics.Color
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class PaletteEditorTest {
+    @Test
+    fun composeColorConversionRoundTripsRgbaAndAlpha() {
+        val samples = listOf(
+            0x5C94FCFF,
+            0xD82800FF.toInt(),
+            0x12345680,
+            0x00000001,
+            0xFFFFFFFF.toInt(),
+        )
+        samples.forEach { value ->
+            assertEquals(value, composeColorToRgba(rgbaToComposeColor(value)))
+        }
+        assertEquals(Color(0xFF112233), rgbaToComposeColor(0x112233FF))
+        assertEquals(0x11223380, composeColorToRgba(Color(0x80112233)))
+    }
+
     @Test
     fun blankNamesAreRequiredForStarterPalettes() {
         assertEquals(

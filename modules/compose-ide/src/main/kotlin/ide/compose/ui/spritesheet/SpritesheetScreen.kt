@@ -462,12 +462,12 @@ private fun PalettePanel(
     modifier: Modifier,
 ) {
     val usage = remember(state.pixelRevision, state.palette) { editor.pixelCountsSnapshot() }
-    val colorItems = state.palette.map { color ->
+    val colorItems = state.palette.mapIndexed { index, color ->
         val alias = state.paletteEntries.firstOrNull { it.color == color }?.alias.orEmpty()
         val count = usage[color] ?: 0
         val pixels = if (count == 1) "pixel" else "pixels"
         PaletteEditorItem(
-            key = paletteKey(color),
+            key = paletteKey(index),
             color = color,
             alias = alias,
             usage = if (count > 0) {
@@ -494,8 +494,9 @@ private fun PalettePanel(
     val items = listOf(eraser) + colorItems
     val selectedKey = when {
         state.selectedColor == Colors.TRANSPARENT -> ERASER_KEY
-        state.selectedColor in state.palette -> paletteKey(state.selectedColor)
-        else -> null
+        else -> state.palette.indexOf(state.selectedColor)
+            .takeIf { it >= 0 }
+            ?.let(::paletteKey)
     }
 
     val colors = studioTheme.colors
@@ -522,14 +523,23 @@ private fun PalettePanel(
                     if (key == ERASER_KEY) {
                         editor.selectedColor(Colors.TRANSPARENT)
                     } else {
-                        parsePaletteKey(key)?.let(editor::selectedColor)
+                        paletteIndex(key)?.let { editor.state.value.palette.getOrNull(it) }
+                            ?.let(editor::selectedColor)
                     }
                 },
                 onAddColor = { color -> editor.addPaletteColor(color) },
                 onRename = { key, alias ->
-                    parsePaletteKey(key)?.let { color -> editor.renamePaletteColor(color, alias) }
+                    paletteIndex(key)?.let { editor.state.value.palette.getOrNull(it) }
+                        ?.let { color -> editor.renamePaletteColor(color, alias) }
                 },
-                onRemove = { key -> parsePaletteKey(key)?.let(editor::removePaletteColor) },
+                onChangeColor = { key, color ->
+                    paletteIndex(key)?.let { editor.state.value.palette.getOrNull(it) }
+                        ?.let { previous -> editor.recolorPaletteColor(previous, color) }
+                },
+                onRemove = { key ->
+                    paletteIndex(key)?.let { editor.state.value.palette.getOrNull(it) }
+                        ?.let(editor::removePaletteColor)
+                },
                 status = state.status.ifBlank { null },
                 trailing = {
                     StudioHelpPopover(
@@ -562,8 +572,8 @@ private fun PalettePanel(
     }
 }
 
-private fun paletteKey(color: Int): String = "color:$color"
+private fun paletteKey(index: Int): String = "color:$index"
 
-private fun parsePaletteKey(key: String): Int? = key.removePrefix("color:").toIntOrNull()
+private fun paletteIndex(key: String): Int? = key.removePrefix("color:").toIntOrNull()
 
 private const val ERASER_KEY = "eraser"

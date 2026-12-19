@@ -235,6 +235,44 @@ class SpriteSheetEditorModelTest {
     }
 
     @Test
+    fun recoloringAPaletteColorUpdatesItsPixelsAliasAndSavedFiles() {
+        val fixture = fixture()
+        try {
+            val editor = fixture.editor
+            editor.fit(100f, 100f)
+            editor.renamePaletteColor(RED, "PLAYER")
+            editor.beginStroke(point(1, editor.zoom), point(1, editor.zoom), 100f, 100f)
+            editor.endStroke()
+            val green = 0x00FF00FF
+
+            editor.recolorPaletteColor(RED, green)
+
+            val state = editor.state.value
+            assertEquals(listOf(green), state.palette)
+            assertEquals(green, state.selectedColor)
+            assertEquals(1, state.selectedColorPixelCount)
+            assertEquals(0, editor.pixelCount(RED))
+            assertEquals(1, editor.pixelCount(green))
+            assertEquals("PLAYER", state.paletteEntries.single().alias)
+            assertEquals(green, state.paletteEntries.single().color)
+            assertTrue(state.paletteDirty)
+            assertTrue(state.isDirty)
+
+            editor.recolorPaletteColor(green, 0x00FF0000)
+            editor.addPaletteColor(BLUE)
+            editor.recolorPaletteColor(green, BLUE)
+            assertEquals(listOf(green, BLUE), editor.state.value.palette)
+
+            editor.saveAssets()
+            assertFalse(editor.state.value.hasUnsavedChanges)
+            assertEquals(green, ImageIO.read(fixture.sheet.toFile()).getRGB(1, 1).toRgba())
+            assertTrue(Files.readString(fixture.palette).contains("PLAYER=00FF00FF"))
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
     fun usedPaletteColorsReportWhyTheyCannotBeRemoved() {
         val fixture = fixture()
         try {

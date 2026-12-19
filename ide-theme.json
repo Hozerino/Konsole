@@ -66,6 +66,6 @@
   },
   "fonts": {
     "ui": "pixelify",
-    "mono": "system-mono"
+    "mono": "vt323"
   }
 }

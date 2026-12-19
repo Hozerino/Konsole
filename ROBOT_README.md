@@ -462,10 +462,14 @@ the default palette and lets you add, recolor, rename, and remove entries before
 creating a project; a name is required and validated as you type, and the create
 action stays disabled while the palette is invalid. The spritesheet palette
 panel shows each distinct sheet color once, plus the transparent eraser.
-Selecting a swatch opens a detail card for renaming, recoloring, or removing it,
-and each swatch reports how many pixels currently use that color. Colors read
-from a sheet are added to the palette immediately and can be named in place;
-**Save** or **Compile & Run** persists the names for the runtime.
+Clicking any color preview square opens the color picker to edit that color
+directly (and starter colors can be changed before a project exists). Selecting
+a swatch opens a detail card for renaming, recoloring, or removing it,
+and each swatch reports how many pixels currently use that color. Recoloring a
+sheet color updates pixels painted with it so the sheet and palette stay in
+sync. Colors read from a sheet are added to the palette immediately and can be
+named in place; **Save** or **Compile & Run** persists the names for the
+runtime.
 
 The Map screen edits the single project map. Pencil, fill, selection, line,
 circle, and rectangle tools work on logical cells; the toolbar's **Flip X** and **Flip Y**

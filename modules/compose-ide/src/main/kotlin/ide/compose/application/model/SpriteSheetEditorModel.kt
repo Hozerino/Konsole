@@ -341,6 +341,61 @@ class SpriteSheetEditorModel(
         }
     }
 
+    /**
+     * Changes [color] to [newColor] while keeping its alias. Pixels painted
+     * with [color] follow the recolor so the sheet stays in sync with the
+     * palette file.
+     */
+    @Synchronized
+    fun recolorPaletteColor(color: Int, newColor: Int) {
+        val current = _state.value
+        if (color == Colors.TRANSPARENT || color !in current.palette) {
+            update { copy(status = "Select a paint color to recolor") }
+            return
+        }
+        if (newColor and 0xff == 0) {
+            update { copy(status = "Transparent is reserved for the eraser") }
+            return
+        }
+        if (newColor == color) return
+        if (newColor in current.palette) {
+            update { copy(status = "That color is already in the palette") }
+            return
+        }
+        val previousCount = pixelCounts[color] ?: 0
+        if (previousCount > 0) {
+            for (index in pixels.indices) {
+                if (pixels[index] == color) pixels[index] = newColor
+            }
+            pixelCounts.remove(color)
+            pixelCounts[newColor] = (pixelCounts[newColor] ?: 0) + previousCount
+        } else {
+            pixelCounts.remove(color)
+        }
+        val palette = current.palette.map { if (it == color) newColor else it }
+        val entries = current.paletteEntries.map {
+            if (it.color == color) it.copy(color = newColor) else it
+        }
+        val nextSelected = if (current.selectedColor == color) newColor else current.selectedColor
+        update {
+            copy(
+                palette = palette,
+                paletteEntries = entries,
+                selectedColor = nextSelected,
+                selectedColorPixelCount = pixelCounts[nextSelected] ?: 0,
+                revision = current.revision + 1,
+                pixelRevision = if (previousCount > 0) {
+                    current.pixelRevision + 1
+                } else {
+                    current.pixelRevision
+                },
+                isDirty = current.isDirty || previousCount > 0,
+                paletteDirty = true,
+                status = "",
+            )
+        }
+    }
+
     @Synchronized
     fun renameSelectedColor(alias: String) {
         renamePaletteColor(_state.value.selectedColor, alias)

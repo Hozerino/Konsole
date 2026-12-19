@@ -1082,6 +1082,7 @@ private fun SourceEditor(
     var apiHoverPointer by remember { mutableStateOf<Offset?>(null) }
     var ctrlHeld by remember { mutableStateOf(false) }
     var gutterWidth by remember { mutableStateOf(0) }
+    var editorViewportHeight by remember { mutableStateOf(0) }
     val selectedCompletion = if (completions.isEmpty()) {
         0
     } else {
@@ -1268,14 +1269,41 @@ private fun SourceEditor(
         Column(
             Modifier.weight(1f).fillMaxWidth()
                 .studioSunkenBevel(editorColors.EditorBackground, editorColors)
+                .onSizeChanged { editorViewportHeight = it.height }
                 .verticalScroll(verticalScroll)
                 .horizontalScroll(horizontalScroll),
         ) {
-            Box {
+            Box(
+                Modifier.heightIn(
+                    min = with(LocalDensity.current) { editorViewportHeight.toDp() },
+                ),
+            ) {
+                Box(
+                    Modifier.matchParentSize().drawBehind {
+                        val gutter = gutterWidth.toFloat()
+                        if (gutter <= 0f) return@drawBehind
+                        drawRect(
+                            color = editorColors.Panel,
+                            topLeft = Offset.Zero,
+                            size = Size(gutter, size.height),
+                        )
+                        val t = 1.dp.toPx().coerceAtLeast(1f)
+                        val groove = 2.dp.toPx()
+                        drawRect(
+                            color = editorColors.BevelShadow,
+                            topLeft = Offset(gutter, 0f),
+                            size = Size(t, size.height),
+                        )
+                        drawRect(
+                            color = editorColors.BevelLight,
+                            topLeft = Offset(gutter + groove - t, 0f),
+                            size = Size(t, size.height),
+                        )
+                    },
+                )
             Row(Modifier.padding(top = 7.dp, bottom = 10.dp)) {
                 Column(
-                    Modifier.background(editorColors.Panel)
-                        .onSizeChanged { gutterWidth = it.width }
+                    Modifier.onSizeChanged { gutterWidth = it.width }
                         .padding(start = 10.dp, end = 10.dp),
                     horizontalAlignment = Alignment.End,
                 ) {
@@ -1289,11 +1317,7 @@ private fun SourceEditor(
                         )
                     }
                 }
-                Box(
-                    Modifier.width(2.dp)
-                        .height(((lineCount * 20) + 4).dp)
-                        .studioVerticalGroove(editorColors),
-                )
+                Spacer(Modifier.width(2.dp))
                 BasicTextField(
                     value = editorValue,
                     onValueChange = {

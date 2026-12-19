@@ -4,7 +4,6 @@ import ide.compose.ui.components.*
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -27,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,14 +34,22 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import konsole.PaletteFormat
 import java.awt.Color as AwtColor
+import java.awt.Cursor
 import javax.swing.JColorChooser
+import kotlin.math.roundToInt
 
 /**
  * One color presented by the palette editor. The editor does not own the
@@ -176,6 +184,11 @@ internal fun PaletteEditor(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items.forEach { item ->
+                    val itemColorChange = if (item.editable && onChangeColor != null) {
+                        { color: Int -> onChangeColor(item.key, color) }
+                    } else {
+                        null
+                    }
                     PaletteTile(
                         item = item,
                         selected = item.key == selectedKey,
@@ -183,6 +196,7 @@ internal fun PaletteEditor(
                         width = tileWidth,
                         compact = compact,
                         onClick = { onSelect(item.key) },
+                        onColorChange = itemColorChange,
                     )
                 }
             }
@@ -229,6 +243,7 @@ private fun PaletteTile(
     width: Dp,
     compact: Boolean,
     onClick: () -> Unit,
+    onColorChange: ((Int) -> Unit)?,
 ) {
     val colors = studioTheme.colors
     val interaction = remember(item.key) { MutableInteractionSource() }
@@ -265,6 +280,8 @@ private fun PaletteTile(
                 color = item.color,
                 style = style,
                 modifier = Modifier.fillMaxWidth().height(if (compact) 24.dp else 28.dp),
+                onColorChange = onColorChange,
+                editTitle = item.alias.ifBlank { "Palette color" },
             )
             if (selected) {
                 Box(
@@ -326,6 +343,12 @@ private fun PaletteColorDetails(
                 color = item.color,
                 style = style,
                 modifier = Modifier.size(34.dp),
+                onColorChange = if (item.editable && onChangeColor != null) {
+                    { color -> onChangeColor(item.key, color) }
+                } else {
+                    null
+                },
+                editTitle = item.alias.ifBlank { "Palette color" },
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
@@ -438,34 +461,88 @@ private fun PaletteColorSwatch(
     color: Int,
     style: PaletteEditorStyle,
     modifier: Modifier,
+    onColorChange: ((Int) -> Unit)? = null,
+    editTitle: String = "Palette color",
 ) {
     val colors = studioTheme.colors
-    Box(modifier.clipToBounds().border(1.dp, style.border)) {
-        if ((color and 0xff) < 0xff) {
-            Canvas(Modifier.fillMaxSize()) {
-                val cell = 6.dp.toPx()
-                val first = colors.WorkspaceCheckerLight
-                val second = colors.WorkspaceCheckerDark
-                var y = 0f
-                var row = 0
-                while (y < size.height) {
-                    var x = 0f
-                    var column = row
-                    while (x < size.width) {
-                        drawRect(
-                            color = if (column % 2 == 0) first else second,
-                            topLeft = Offset(x, y),
-                            size = Size(cell, cell),
-                        )
-                        x += cell
-                        column++
+    val editable = onColorChange != null
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    var pickerOpen by remember { mutableStateOf(false) }
+    var anchorBounds by remember { mutableStateOf(IntRect.Zero) }
+    val latestOnColorChange by rememberUpdatedState(onColorChange)
+    val highlighted = editable && (hovered || pickerOpen)
+    val interactionModifier = if (editable) {
+        Modifier
+            .pointerHoverIcon(PointerIcon(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)))
+            .hoverable(interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = { pickerOpen = !pickerOpen },
+            )
+            .onGloballyPositioned { coordinates ->
+                val bounds = coordinates.boundsInWindow()
+                anchorBounds = IntRect(
+                    bounds.left.roundToInt(),
+                    bounds.top.roundToInt(),
+                    bounds.right.roundToInt(),
+                    bounds.bottom.roundToInt(),
+                )
+            }
+    } else {
+        Modifier
+    }
+    Box(
+        modifier
+            .then(interactionModifier)
+            .background(if (highlighted) style.accent else style.border)
+            .padding(if (highlighted) 2.dp else 1.dp),
+    ) {
+        Box(Modifier.fillMaxSize().clipToBounds()) {
+            if ((color and 0xff) < 0xff) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val cell = 6.dp.toPx()
+                    val first = colors.WorkspaceCheckerLight
+                    val second = colors.WorkspaceCheckerDark
+                    var y = 0f
+                    var row = 0
+                    while (y < size.height) {
+                        var x = 0f
+                        var column = row
+                        while (x < size.width) {
+                            drawRect(
+                                color = if (column % 2 == 0) first else second,
+                                topLeft = Offset(x, y),
+                                size = Size(cell, cell),
+                            )
+                            x += cell
+                            column++
+                        }
+                        y += cell
+                        row++
                     }
-                    y += cell
-                    row++
                 }
             }
+            Box(Modifier.fillMaxSize().background(rgbaToComposeColor(color)))
+            if (highlighted) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
+                StudioGlyph(
+                    StudioGlyphKind.Pencil,
+                    Color.White,
+                    Modifier.align(Alignment.Center).size(11.dp),
+                )
+            }
         }
-        Box(Modifier.fillMaxSize().background(rgbaToComposeColor(color)))
+        if (pickerOpen && onColorChange != null) {
+            StudioColorPickerPopup(
+                title = editTitle,
+                initial = rgbaToComposeColor(color),
+                anchorBounds = anchorBounds,
+                onColorChange = { next -> latestOnColorChange?.invoke(composeColorToRgba(next)) },
+                onDismiss = { pickerOpen = false },
+            )
+        }
     }
 }
 
@@ -476,6 +553,15 @@ internal fun rgbaToComposeColor(value: Int): Color = Color(
     blue = (value ushr 8 and 0xff) / 255f,
     alpha = (value and 0xff) / 255f,
 )
+
+/** Converts a Compose color back into an RGBA8888 palette value. */
+internal fun composeColorToRgba(color: Color): Int {
+    val argb = color.toArgb()
+    return ((argb ushr 16 and 0xff) shl 24) or
+        ((argb ushr 8 and 0xff) shl 16) or
+        ((argb and 0xff) shl 8) or
+        (argb ushr 24 and 0xff)
+}
 
 /**
  * Validates a palette name while the user types. Returns `null` when the name
