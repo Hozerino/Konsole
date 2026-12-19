@@ -23,6 +23,7 @@ interface ProjectLifecycle {
         bundledEngineLibrary: Path,
         currentReleaseVersion: String,
         openWithoutUpdating: Boolean = false,
+        forceUpdate: Boolean = false,
     ): ProjectWorkspace
     fun createProject(spec: NewProjectSpec, templateDirectory: Path): ProjectWorkspace
 }

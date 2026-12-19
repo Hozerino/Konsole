@@ -683,15 +683,16 @@ class ProjectRepository private constructor(override val root: Path) : ProjectWo
             bundledEngineLibrary: Path? = null,
             currentReleaseVersion: String = DEFAULT_RELEASE_VERSION,
             openWithoutUpdating: Boolean = false,
+            forceUpdate: Boolean = false,
         ): ProjectRepository {
             val root = projectPath.toAbsolutePath().normalize()
             val validationError = validateProjectRoot(root)
             if (validationError != null) throw IllegalArgumentException(validationError)
-            if (requiresMigration(root, currentReleaseVersion)) {
-                require(migrateLegacy || openWithoutUpdating) {
+            if (requiresMigration(root, currentReleaseVersion) || forceUpdate) {
+                require(forceUpdate || migrateLegacy || openWithoutUpdating) {
                     "This is an older project. Confirm migration before opening it."
                 }
-                if (migrateLegacy) {
+                if (migrateLegacy || forceUpdate) {
                     migrateProject(root, bundledEngineLibrary, currentReleaseVersion)
                 }
             }

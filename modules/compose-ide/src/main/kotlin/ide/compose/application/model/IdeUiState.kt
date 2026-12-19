@@ -29,6 +29,7 @@ data class IdeUiState(
     val projectTree: List<ProjectTreeNode> = emptyList(),
     val projectAssets: List<ProjectAsset> = emptyList(),
     val projectSettings: ProjectSettings = ProjectSettings(),
+    val projectNeedsUpdate: Boolean = false,
     val externalEditorEnabled: Boolean = false,
     val projectPath: String = "",
     val sourcePath: String = "",

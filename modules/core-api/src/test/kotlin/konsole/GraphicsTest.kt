@@ -304,6 +304,138 @@ class GraphicsTest {
     }
 
     @Test
+    fun `print draws a glyph in white at the requested position`() {
+        val framebuffer = Framebuffer(64, 64)
+        val graphics = Graphics(framebuffer)
+
+        graphics.print(2, 3, "A", size = TextSize.SMALL)
+
+        assertEquals(TestColors.WHITE, framebuffer.getPixel(3, 3))
+        assertEquals(TestColors.WHITE, framebuffer.getPixel(2, 4))
+        assertEquals(TestColors.WHITE, framebuffer.getPixel(6, 7))
+        assertEquals(Colors.TRANSPARENT, framebuffer.getPixel(2, 3))
+        assertEquals(Colors.TRANSPARENT, framebuffer.getPixel(0, 0))
+    }
+
+    @Test
+    fun `print uses the requested palette color`() {
+        val framebuffer = Framebuffer(64, 64)
+        val graphics = Graphics(framebuffer)
+
+        graphics.print(2, 3, "A", "RED", TextSize.SMALL)
+
+        assertEquals(TestColors.RED, framebuffer.getPixel(3, 3))
+        assertEquals(TestColors.RED, framebuffer.getPixel(6, 7))
+        assertEquals(Colors.TRANSPARENT, framebuffer.getPixel(2, 3))
+    }
+
+    @Test
+    fun `print defaults color to white and size to auto`() {
+        val default = Framebuffer(192, 192)
+        val explicit = Framebuffer(192, 192)
+        val small = Framebuffer(192, 192)
+
+        Graphics(default).print(0, 0, "A")
+        Graphics(explicit).print(0, 0, "A", "WHITE", TextSize.AUTO)
+        Graphics(small).print(0, 0, "A", "WHITE", TextSize.SMALL)
+
+        assertTrue(default.getPixels().contentEquals(explicit.getPixels()))
+        assertFalse(default.getPixels().contentEquals(small.getPixels()))
+    }
+
+    @Test
+    fun `print rejects colors missing from the loaded palette`() {
+        val graphics = Graphics(Framebuffer(64, 64))
+
+        val error = assertFailsWith<IllegalArgumentException> {
+            graphics.print(0, 0, "A", "MISSING")
+        }
+
+        assertTrue(error.message.orEmpty().contains("Unknown palette color 'MISSING'"))
+    }
+
+    @Test
+    fun `print chooses scales from the shorter screen edge`() {
+        val cases = listOf(
+            Triple(32, 32, listOf(1, 1, 2, 3)),
+            Triple(64, 64, listOf(1, 1, 2, 3)),
+            Triple(128, 128, listOf(1, 1, 2, 3)),
+            Triple(192, 192, listOf(2, 1, 2, 3)),
+            Triple(320, 240, listOf(2, 1, 2, 3)),
+            Triple(640, 360, listOf(3, 2, 4, 6)),
+            Triple(1280, 720, listOf(6, 4, 8, 12)),
+            Triple(1920, 1080, listOf(8, 6, 12, 18)),
+        )
+
+        cases.forEach { (width, height, expected) ->
+            assertEquals(expected[0], BitmapFont.scaleFor(TextSize.AUTO, width, height))
+            assertEquals(expected[1], BitmapFont.scaleFor(TextSize.SMALL, width, height))
+            assertEquals(expected[2], BitmapFont.scaleFor(TextSize.MEDIUM, width, height))
+            assertEquals(expected[3], BitmapFont.scaleFor(TextSize.LARGE, width, height))
+        }
+    }
+
+    @Test
+    fun `print scales glyphs for medium and large text`() {
+        val framebuffer = Framebuffer(192, 192)
+        val graphics = Graphics(framebuffer)
+
+        graphics.print(0, 0, "A", size = TextSize.SMALL)
+        assertEquals(TestColors.WHITE, framebuffer.getPixel(4, 3))
+        assertEquals(Colors.TRANSPARENT, framebuffer.getPixel(5, 3))
+
+        framebuffer.clear("BLACK")
+        graphics.print(0, 0, "A", size = TextSize.MEDIUM)
+        assertEquals(TestColors.WHITE, framebuffer.getPixel(2, 0))
+        assertEquals(TestColors.WHITE, framebuffer.getPixel(8, 6))
+        assertEquals(TestColors.BLACK, framebuffer.getPixel(1, 0))
+        assertEquals(TestColors.BLACK, framebuffer.getPixel(10, 6))
+
+        framebuffer.clear("BLACK")
+        graphics.print(0, 0, "A", size = TextSize.LARGE)
+        assertEquals(TestColors.WHITE, framebuffer.getPixel(3, 0))
+        assertEquals(TestColors.WHITE, framebuffer.getPixel(14, 11))
+        assertEquals(TestColors.BLACK, framebuffer.getPixel(2, 0))
+        assertEquals(TestColors.BLACK, framebuffer.getPixel(15, 9))
+        assertEquals(TestColors.BLACK, framebuffer.getPixel(15, 12))
+    }
+
+    @Test
+    fun `print handles newlines tabs and clipping`() {
+        val framebuffer = Framebuffer(64, 64)
+        val graphics = Graphics(framebuffer)
+
+        graphics.print(0, 0, "A\nB", size = TextSize.SMALL)
+        assertEquals(TestColors.WHITE, framebuffer.getPixel(0, 8))
+        assertEquals(Colors.TRANSPARENT, framebuffer.getPixel(4, 8))
+
+        framebuffer.clear("BLACK")
+        graphics.print(0, 0, "A\tB", size = TextSize.SMALL)
+        assertEquals(TestColors.WHITE, framebuffer.getPixel(30, 0))
+        assertEquals(TestColors.BLACK, framebuffer.getPixel(36, 0))
+
+        framebuffer.clear("BLACK")
+        graphics.print(-1, -1, "A", size = TextSize.SMALL)
+        assertEquals(TestColors.WHITE, framebuffer.getPixel(3, 0))
+        assertEquals(TestColors.BLACK, framebuffer.getPixel(0, 0))
+
+        framebuffer.clear("BLACK")
+        graphics.print(200, 200, "A", size = TextSize.SMALL)
+        assertTrue(framebuffer.getPixels().all { it == TestColors.BLACK })
+    }
+
+    @Test
+    fun `print draws unsupported characters as question marks`() {
+        val unknown = Framebuffer(16, 16)
+        val question = Framebuffer(16, 16)
+
+        Graphics(unknown).print(0, 0, "\u2603", size = TextSize.SMALL)
+        Graphics(question).print(0, 0, "?", size = TextSize.SMALL)
+
+        assertTrue(unknown.getPixels().contentEquals(question.getPixels()))
+    }
+
+    @Test
     fun `getFlagPixel resolves the map cell and its sprite tile`() {
         TileFlags.load("flags=SOLID\n0=SOLID\n")
         try {

@@ -19,12 +19,14 @@ class ProjectRepositoryLifecycle : ProjectLifecycle {
         bundledEngineLibrary: Path,
         currentReleaseVersion: String,
         openWithoutUpdating: Boolean,
+        forceUpdate: Boolean,
     ): ProjectWorkspace = ProjectRepository.openProject(
         projectPath = projectPath,
         migrateLegacy = migrate,
         bundledEngineLibrary = bundledEngineLibrary,
         currentReleaseVersion = currentReleaseVersion,
         openWithoutUpdating = openWithoutUpdating,
+        forceUpdate = forceUpdate,
     )
 
     override fun createProject(spec: NewProjectSpec, templateDirectory: Path): ProjectWorkspace =

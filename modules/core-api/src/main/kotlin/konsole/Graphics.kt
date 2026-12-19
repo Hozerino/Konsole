@@ -47,6 +47,32 @@ class Graphics(
         framebuffer.setPixel(x, y, color)
     }
 
+    /**
+     * Draws [text] with its top-left at `(x, y)` using the built-in pixel font
+     * and a project palette color.
+     *
+     * [color] defaults to the `"WHITE"` palette alias. [size] defaults to
+     * [TextSize.AUTO], which picks a readable scale for the screen size, while
+     * [TextSize.SMALL], [TextSize.MEDIUM], and [TextSize.LARGE] scale relative
+     * to the shorter screen edge. Text supports `\n` line breaks, tab stops,
+     * and clipping at the screen edges; unsupported characters draw as `?`.
+     */
+    @ApiDoc(
+        description = "Draws text with its top-left at (x, y) in a project palette color, WHITE by default. The optional size defaults to AUTO, which picks a readable scale for the screen resolution; SMALL, MEDIUM, and LARGE scale relative to the shorter screen edge. Supports line breaks and screen-edge clipping; unsupported characters draw as ?.",
+        example = "graphics.print(4, 4, \"HELLO\", \"BACKGROUND\", TextSize.SMALL)",
+    )
+    fun print(
+        x: Int,
+        y: Int,
+        text: String,
+        color: String = "WHITE",
+        size: TextSize = TextSize.AUTO,
+    ) {
+        val rgba = Palette.resolve(color)
+        val scale = BitmapFont.scaleFor(size, framebuffer.width, framebuffer.height)
+        BitmapFont.draw(framebuffer, text, x, y, scale, rgba)
+    }
+
     /** Draws tiles addressed from the sheet's top-left; dimensions are tile counts. */
     @ApiDoc(
         description = "Draws one or more sprite-sheet tiles at pixel position (x, y). Tile coordinates start at the sheet's top-left; optional dimensions are tile counts.",

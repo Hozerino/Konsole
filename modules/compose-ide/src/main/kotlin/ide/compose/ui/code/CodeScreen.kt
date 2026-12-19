@@ -1113,6 +1113,17 @@ private fun SourceEditor(
         onSourceChange(updated)
     }
 
+    fun insertNewline() {
+        val edit = insertEditorNewline(
+            source = editorValue.text,
+            selectionStart = editorValue.selection.min,
+            selectionEnd = editorValue.selection.max,
+        )
+        editorValue = TextFieldValue(edit.text, selection = TextRange(edit.cursor))
+        completionCursor = null
+        onSourceChange(edit.text)
+    }
+
     fun selectMatch(matches: List<EditorMatch>, index: Int) {
         if (matches.isEmpty()) return
         val match = matches[index.coerceIn(0, matches.lastIndex)]
@@ -1499,8 +1510,10 @@ private fun SourceEditor(
                                     Key.Enter -> {
                                         if (completions.isNotEmpty()) {
                                             acceptCompletion(completions[selectedCompletion])
-                                            true
-                                        } else false
+                                        } else {
+                                            insertNewline()
+                                        }
+                                        true
                                     }
                                     else -> false
                                 }

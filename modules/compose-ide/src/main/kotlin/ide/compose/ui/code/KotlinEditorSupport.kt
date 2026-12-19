@@ -59,4 +59,31 @@ internal class KotlinSyntaxHighlighting(
     }
 }
 
+/** The updated text and caret position after inserting an editor line break. */
+internal data class EditorNewlineEdit(val text: String, val cursor: Int)
+
+/**
+ * Breaks the current editor line while preserving its leading indentation.
+ * If the text before the caret ends with an opening brace, one extra
+ * four-space indent is added for the new block.
+ */
+internal fun insertEditorNewline(
+    source: String,
+    selectionStart: Int,
+    selectionEnd: Int,
+): EditorNewlineEdit {
+    val start = minOf(selectionStart, selectionEnd).coerceIn(0, source.length)
+    val end = maxOf(selectionStart, selectionEnd).coerceIn(start, source.length)
+    val lineBreak = if (start == 0) -1 else source.lastIndexOf('\n', start - 1)
+    val lineStart = if (lineBreak < 0) 0 else lineBreak + 1
+    val beforeCaret = source.substring(lineStart, start)
+    val leadingIndent = beforeCaret.takeWhile { it == ' ' || it == '\t' }
+    val extraIndent = if (beforeCaret.trimEnd().endsWith("{")) "    " else ""
+    val insertion = "\n" + leadingIndent + extraIndent
+    return EditorNewlineEdit(
+        text = source.replaceRange(start, end, insertion),
+        cursor = start + insertion.length,
+    )
+}
+
 // Completion logic lives in KotlinIntellisense.kt.

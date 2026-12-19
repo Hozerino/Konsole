@@ -64,6 +64,8 @@ internal fun ThemeSettingsDialog(
     onApply: (StudioThemeSettings) -> Unit,
     projectProperties: ProjectPropertiesDocument? = null,
     onSaveProjectProperties: ((String) -> String?)? = null,
+    projectNeedsUpdate: Boolean = false,
+    onForceUpdateProject: (() -> String?)? = null,
 ) {
     var draft by remember { mutableStateOf(currentSettings.sanitized()) }
     var tab by remember { mutableStateOf(SettingsTab.Theme) }
@@ -72,6 +74,8 @@ internal fun ThemeSettingsDialog(
         mutableStateOf(projectProperties?.content.orEmpty())
     }
     var projectError by remember { mutableStateOf<String?>(null) }
+    var confirmingForceUpdate by remember(projectProperties?.path) { mutableStateOf(false) }
+    var forceUpdateError by remember(projectProperties?.path) { mutableStateOf<String?>(null) }
     val base = StudioThemes.resolve(draft.baseId)
     val previewTheme = remember(draft) { StudioThemeResolver.resolve(draft) }
     val tabs = if (projectProperties != null) {
@@ -96,6 +100,8 @@ internal fun ThemeSettingsDialog(
                     if (currentTab == SettingsTab.Project) {
                         projectDraft = projectProperties?.content.orEmpty()
                         projectError = null
+                        confirmingForceUpdate = false
+                        forceUpdateError = null
                     } else {
                         draft = draft.resetToPresetDefaults()
                     }
@@ -166,9 +172,26 @@ internal fun ThemeSettingsDialog(
                                 document = document,
                                 content = projectDraft,
                                 error = projectError,
+                                projectNeedsUpdate = projectNeedsUpdate,
+                                forceUpdateAvailable = onForceUpdateProject != null,
+                                forceUpdateError = forceUpdateError,
+                                confirmingForceUpdate = confirmingForceUpdate,
                                 onContentChange = { content ->
                                     projectDraft = content
                                     projectError = null
+                                },
+                                onRequestForceUpdate = {
+                                    confirmingForceUpdate = true
+                                    forceUpdateError = null
+                                },
+                                onCancelForceUpdate = {
+                                    confirmingForceUpdate = false
+                                    forceUpdateError = null
+                                },
+                                onConfirmForceUpdate = {
+                                    val updateError = onForceUpdateProject?.invoke()
+                                    confirmingForceUpdate = false
+                                    forceUpdateError = updateError
                                 },
                             )
                         }
@@ -190,9 +213,99 @@ private fun ProjectSettingsTab(
     document: ProjectPropertiesDocument,
     content: String,
     error: String?,
+    projectNeedsUpdate: Boolean,
+    forceUpdateAvailable: Boolean,
+    forceUpdateError: String?,
+    confirmingForceUpdate: Boolean,
     onContentChange: (String) -> Unit,
+    onRequestForceUpdate: () -> Unit,
+    onCancelForceUpdate: () -> Unit,
+    onConfirmForceUpdate: () -> Unit,
 ) {
     val colors = studioTheme.colors
+    StudioSectionLabel("Project update")
+    Text(
+        if (projectNeedsUpdate) {
+            "This project was opened without updating. Update it to install this IDE's current " +
+                "engine library, build script, and project metadata."
+        } else {
+            "Force an update to reinstall this IDE's engine library, build script, and project " +
+                "metadata even when the project already reports the current release."
+        },
+        color = colors.TextMuted,
+        fontSize = 10.sp,
+        lineHeight = 15.sp,
+    )
+    if (forceUpdateError != null) {
+        Text(
+            forceUpdateError,
+            color = colors.Error,
+            fontSize = 10.sp,
+            lineHeight = 15.sp,
+        )
+    }
+    if (confirmingForceUpdate) {
+        Column(
+            Modifier.fillMaxWidth()
+                .studioRaisedBevel(
+                    background = colors.Panel,
+                    colors = colors,
+                    outline = colors.Warning,
+                )
+                .padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                "Update this project now?",
+                color = colors.Text,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                "The current engine library and build script are installed, project metadata is " +
+                    "updated, and missing configuration files are created. Game source code and " +
+                    "existing art assets are kept.",
+                color = colors.TextMuted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                StudioButton(
+                    "Update project",
+                    onClick = onConfirmForceUpdate,
+                    variant = StudioButtonVariant.Primary,
+                    compact = true,
+                )
+                StudioButton(
+                    "Back",
+                    onClick = onCancelForceUpdate,
+                    variant = StudioButtonVariant.Ghost,
+                    compact = true,
+                )
+            }
+        }
+    } else {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            StudioButton(
+                "Force update project",
+                onClick = onRequestForceUpdate,
+                enabled = forceUpdateAvailable && content == document.content,
+                compact = true,
+            )
+            if (content != document.content) {
+                Text(
+                    "Apply or reset property edits before updating.",
+                    color = colors.Warning,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                )
+            }
+        }
+    }
+    StudioDivider()
     StudioSectionLabel("Project settings")
     Text(
         "Shows the project's konsole.properties file. Changes are written when you click Apply.",
@@ -226,7 +339,7 @@ private fun ProjectSettingsTab(
     }
     Box(
         Modifier.fillMaxWidth()
-            .height(300.dp)
+            .height(220.dp)
             .studioSunkenBevel(
                 background = colors.InputBackground,
                 colors = colors,

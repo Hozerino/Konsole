@@ -5,6 +5,7 @@ import java.util.Properties
 import javax.imageio.ImageIO
 import konsole.PaletteEntry
 import konsole.PaletteFormat
+import konsole.TileFlagData
 import konsole.TileFlagsFormat
 import konsole.TileMap
 import konsole.TileMapFormat
@@ -404,6 +405,84 @@ class ProjectRepositoryTest {
     }
 
     @Test
+    fun forceUpdatesProjectsEvenWhenMetadataMatchesTheCurrentRelease() {
+        val root = Files.createTempDirectory("konsole-force-update")
+        try {
+            Files.writeString(
+                root.resolve("build.gradle"),
+                """
+                apply plugin: 'application'
+                tasks.named('run') {
+                    def stagedSpritesheet = System.getenv('KONSOLE_SPRITESHEET')
+                    if (stagedSpritesheet) systemProperty 'konsole.spritesheet', stagedSpritesheet
+                }
+                """.trimIndent() + "\n",
+            )
+            Files.writeString(root.resolve("settings.gradle"), "")
+            Files.writeString(root.resolve("gradlew.bat"), "")
+            Files.createDirectories(root.resolve("src/main/kotlin/game"))
+            Files.createDirectories(root.resolve("assets/game"))
+            Files.createDirectories(root.resolve("libs"))
+            val source = "package game\n\nfun main() = println(\"custom game\")\n"
+            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), source)
+            Files.writeString(root.resolve("assets/game/sprites.png"), "custom-sheet")
+            Files.writeString(root.resolve("libs/konsole_runner.jar"), "stale engine")
+            Files.writeString(
+                root.resolve("assets/game/konsole.properties"),
+                "screen.width=80\nscreen.height=48\ntilemap.width=10\ntilemap.height=6\n" +
+                    "tilemap.tile.width=8\ntilemap.tile.height=8\ncustom.key=keep\n",
+            )
+            Files.writeString(root.resolve("assets/game/palette.txt"), "CUSTOM=123456FF\n")
+            val tileFlags = TileFlagsFormat.format(TileFlagData(listOf("SOLID"), mapOf(1 to setOf("SOLID"))))
+            Files.writeString(root.resolve("assets/game/tileflags.txt"), tileFlags)
+            Files.writeString(
+                root.resolve("assets/game/tilemap.txt"),
+                TileMapFormat.format(TileMap(10, 6, IntArray(60) { it })),
+            )
+            Files.writeString(
+                root.resolve(".kproject"),
+                "project.format.version=3\nproject.release.version=0.0.1\n",
+            )
+            assertFalse(ProjectRepository.requiresMigration(root, "0.0.1"))
+            val engineLibrary = root.resolve("current-engine.jar")
+            Files.writeString(engineLibrary, "current engine")
+
+            val repository = ProjectRepository.openProject(
+                root,
+                bundledEngineLibrary = engineLibrary,
+                currentReleaseVersion = "0.0.1",
+                forceUpdate = true,
+            )
+
+            assertEquals(root, repository.root)
+            assertEquals("current engine", Files.readString(root.resolve("libs/konsole_runner.jar")))
+            assertEquals(
+                "project.format.version=3\nproject.release.version=0.0.1\n",
+                Files.readString(root.resolve(".kproject")),
+            )
+            assertTrue(Files.readString(root.resolve("build.gradle")).contains("KONSOLE_TILEMAP"))
+            assertEquals(source, Files.readString(root.resolve("src/main/kotlin/game/FakeGame.kt")))
+            assertEquals("custom-sheet", Files.readString(root.resolve("assets/game/sprites.png")))
+            assertEquals("CUSTOM=123456FF\n", Files.readString(root.resolve("assets/game/palette.txt")))
+            assertEquals(tileFlags, Files.readString(root.resolve("assets/game/tileflags.txt")))
+            val properties = Properties().apply {
+                Files.newInputStream(root.resolve("assets/game/konsole.properties")).use(::load)
+            }
+            assertEquals("keep", properties.getProperty("custom.key"))
+            assertEquals("80", properties.getProperty("screen.width"))
+            assertEquals("48", properties.getProperty("screen.height"))
+            assertEquals("10", properties.getProperty("tilemap.width"))
+            assertEquals("6", properties.getProperty("tilemap.height"))
+            val map = TileMapFormat.parse(Files.readString(root.resolve("assets/game/tilemap.txt")))
+            assertEquals(10, map.width)
+            assertEquals(6, map.height)
+            assertEquals((0 until 60).toList(), map.tiles().toList())
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun refusesToOpenProjectsFromANewerFormatVersion() {
         val root = Files.createTempDirectory("konsole-newer-project")
         try {
@@ -426,6 +505,15 @@ class ProjectRepositoryTest {
             }
 
             assertTrue(error.message.orEmpty().contains("newer than this IDE supports"))
+            val engineLibrary = root.resolve("current-engine.jar")
+            Files.writeString(engineLibrary, "current engine")
+            assertFailsWith<IllegalArgumentException> {
+                ProjectRepository.openProject(
+                    root,
+                    bundledEngineLibrary = engineLibrary,
+                    forceUpdate = true,
+                )
+            }
         } finally {
             root.toFile().deleteRecursively()
         }

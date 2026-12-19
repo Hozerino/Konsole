@@ -407,4 +407,36 @@ class KotlinEditorSupportTest {
     fun ignoresFunctionDeclarations() {
         assertNull(analyzeParameterInfo("fun draw(", "fun draw(".length))
     }
+
+    @Test
+    fun breakingALineKeepsTheCurrentIndentation() {
+        val source = "fun example() {\n    val x = 10\n}"
+        val caret = source.indexOf("\n}")
+
+        val edit = insertEditorNewline(source, caret, caret)
+
+        assertEquals("fun example() {\n    val x = 10\n    \n}", edit.text)
+        assertEquals("fun example() {\n    val x = 10\n    ".length, edit.cursor)
+    }
+
+    @Test
+    fun breakingALineAfterAnOpeningBraceAddsAnExtraFourSpaces() {
+        val source = "fun example() {\n    if (ready) {\n    }\n}"
+        val marker = "if (ready) {"
+        val caret = source.indexOf(marker) + marker.length
+
+        val edit = insertEditorNewline(source, caret, caret)
+
+        assertEquals("fun example() {\n    if (ready) {\n        \n    }\n}", edit.text)
+        assertEquals("fun example() {\n    if (ready) {\n        ".length, edit.cursor)
+    }
+
+    @Test
+    fun breakingALineAfterABraceWithTrailingSpacesAddsTheExtraIndent() {
+        val source = "if (ready) {   "
+
+        val edit = insertEditorNewline(source, source.length, source.length)
+
+        assertEquals("if (ready) {   \n    ", edit.text)
+    }
 }

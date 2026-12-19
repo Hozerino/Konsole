@@ -105,6 +105,7 @@ class IdeController(
                 projectTree = project.projectTree(),
                 projectAssets = project.projectAssets(),
                 projectSettings = project.readSettings(),
+                projectNeedsUpdate = projectNeedsUpdate,
                 status = if (projectNeedsUpdate) {
                     "Editing ${project.sourcePath.fileName} (project not updated)"
                 } else {
@@ -236,6 +237,94 @@ class IdeController(
         return error.message ?: "Could not save project properties."
     }
 
+    /**
+     * Reinstalls this IDE's engine library and migrates the open project even
+     * when its metadata already matches the current format and release.
+     */
+    fun forceUpdateProject(): String? {
+        val current = _state.value
+        if (current.isBuilding) {
+            return "Stop the current build before updating the project."
+        }
+        if (current.sourceDirty || spriteSheetEditor?.state?.value?.hasUnsavedChanges == true ||
+            tileMapEditor?.state?.value?.hasUnsavedChanges == true
+        ) {
+            return "Save project changes before updating the project."
+        }
+        return try {
+            val updatedProject = projectLifecycle.openProject(
+                projectPath = project.root,
+                migrate = false,
+                bundledEngineLibrary = bundledEngineLibrary,
+                currentReleaseVersion = currentReleaseVersion,
+                forceUpdate = true,
+            )
+            val updatedSpriteEditor = SpriteSheetEditorModel(
+                updatedProject.spritesheetPath,
+                updatedProject.palettePath,
+            )
+            val updatedSettings = updatedProject.readSettings()
+            val updatedMapEditor = TileMapEditorModel(
+                updatedProject.tileMapPath,
+                updatedSettings.mapWidth,
+                updatedSettings.mapHeight,
+                tileWidth = updatedSettings.tilemapTileWidth,
+                tileHeight = updatedSettings.tilemapTileHeight,
+                tileFlagsPath = updatedProject.tileFlagsPath,
+                screenWidth = updatedSettings.screenWidth,
+                screenHeight = updatedSettings.screenHeight,
+            )
+            val sourceFiles = updatedProject.sourceFiles()
+            val initialPath = updatedProject.root.relativize(updatedProject.sourcePath)
+                .toString().replace('\\', '/')
+            val source = updatedProject.readSource(initialPath)
+
+            project = updatedProject
+            spriteSheetEditor = updatedSpriteEditor
+            tileMapEditor = updatedMapEditor
+            savedSources.clear()
+            savedSources[initialPath] = source
+            _state.value = _state.value.copy(
+                sourceFiles = sourceFiles,
+                openSourceFiles = listOf(SourceDocument(initialPath, source)),
+                activeSourceFile = initialPath,
+                projectTree = updatedProject.projectTree(),
+                projectAssets = updatedProject.projectAssets(),
+                projectSettings = updatedSettings,
+                projectNeedsUpdate = false,
+                spritesheetError = null,
+                tileMapError = null,
+                status = "Updated project to $currentReleaseVersion",
+                output = "Project updated: ${updatedProject.root}\n",
+                isBuilding = false,
+                isProjectBuild = false,
+                runQueued = false,
+                buildStatus = ProjectBuildStatus.PENDING_CHANGES,
+                gameStatus = "Stopped",
+            )
+            prepareBuild()
+            null
+        } catch (error: IOException) {
+            reportProjectUpdateFailure(error)
+        } catch (error: SecurityException) {
+            reportProjectUpdateFailure(error)
+        } catch (error: IllegalArgumentException) {
+            reportProjectUpdateFailure(error)
+        } catch (error: IllegalStateException) {
+            reportProjectUpdateFailure(error)
+        }
+    }
+
+    private fun reportProjectUpdateFailure(error: Exception): String {
+        val message = error.message ?: "Could not update the project."
+        _state.value = _state.value.copy(
+            status = "Could not update project",
+            output = (_state.value.output + "Could not update project: $message\n")
+                .takeLast(MAX_OUTPUT_LENGTH),
+        )
+        return message
+    }
+
     fun switchProject(projectPath: String): Boolean {
         val current = _state.value
         if (current.isBuilding) {
@@ -276,6 +365,9 @@ class IdeController(
                 .toString().replace('\\', '/')
             val source = newProject.readSource(initialPath)
             val newTree = newProject.projectTree()
+            val newProjectNeedsUpdate = runCatching {
+                projectLifecycle.requiresMigration(newProject.root, currentReleaseVersion)
+            }.getOrDefault(false)
 
             project = newProject
             spriteSheetEditor = newSpriteEditor
@@ -289,6 +381,7 @@ class IdeController(
                 projectTree = newTree,
                 projectAssets = newProject.projectAssets(),
                 projectSettings = newSettings,
+                projectNeedsUpdate = newProjectNeedsUpdate,
                 externalEditorEnabled = false,
                 projectPath = newProject.root.toString(),
                 sourcePath = newProject.sourcePath.toString(),

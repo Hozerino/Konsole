@@ -208,9 +208,23 @@ private fun launchIde() = application {
                         ThemeSettingsDialog(
                             currentSettings = themeSettings,
                             projectProperties = projectProperties,
+                            projectNeedsUpdate = activeController?.state?.value?.projectNeedsUpdate == true,
                             onSaveProjectProperties = { content ->
                                 activeController?.saveProjectPropertiesFromSettings(content)
                                     ?: "Open a project to edit its settings."
+                            },
+                            onForceUpdateProject = {
+                                val controller = activeController
+                                if (controller == null) {
+                                    "Open a project to update it."
+                                } else {
+                                    val error = controller.forceUpdateProject()
+                                    if (error == null) {
+                                        settingsDialogVisible = false
+                                        projectProperties = null
+                                    }
+                                    error
+                                }
                             },
                             onCancel = {
                                 settingsDialogVisible = false
