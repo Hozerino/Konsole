@@ -1,10 +1,11 @@
 # FantasyKonsole
 
-FantasyKonsole is a pseudo-fantasy console. It brings the restraints of a fantasy console (fixed FPS, fixed resolution, limited color palette, integrated tools etc) built on top of LibGDX and Kotlin.
+FantasyKonsole is a pseudo-fantasy console. I mean "pseudo" because it doesn't actually emulate hardware, it just exposes a set of APIs that interact with a controlled environment.
+Basically, the way it works is that it runs a game loop that calls some functions at a fixed rate and push the output to a pixel buffer that is then rendered to the screen via LibGDX. The game loop is managed by the runner, which is a separate project from the IDE and the game itself.
 
 ## Quick Start: The Game API
 
-To create a game, implement the `Game` interface. The runner passes `Graphics` and `Input` through your constructor, in that order, so store them as properties and use them from any method:
+To create a game, implement the `Game` interface. The Konsole APIs `Graphics` and `Input` are injected through the constructor:
 
 ```kotlin
 class MyGame(
@@ -21,19 +22,23 @@ The runner manages the game loop, calling these methods in order:
 
 ### 1. `initialize()`
 Called once when the game starts. Use the injected `graphics` and `input` to set up your game state, clear the screen, or load initial data.
-*   **Example:** `override fun initialize() { graphics.cls("BACKGROUND") }`
+* `override fun initialize() { graphics.cls("BACKGROUND") }`
 
 ### 2. `update()`
 Called at a fixed rate. This is where your game logic lives. Read from the injected `input` and only change the state of your game here.
-*   **Example:** `if (input.isPressed(Button.A)) { player.jump() }`
+* `if (input.isPressed(Button.A)) { player.jump() }`
 
 ### 3. `draw()`
 Called once per frame. This is the only place where you should write pixels to the screen through the injected `graphics`.
-*   **Example:** `graphics.dot(player.x, player.y, "WHITE")`
+* `graphics.dot(player.x, player.y, "WHITE")`
 
-Colors come from the project palette, which is edited in the startup or
-spritesheet screens and saved as `ALIAS=RRGGBBAA` lines. Pass the alias string
-to drawing methods, for example `graphics.cls("BACKGROUND")`. The runner loads
+---
+
+## Colors
+Colors come from the project palette, which can be set during project startup and/or
+edited in the spritesheet screen. It is persisted as name=value and in the file `palette.txt` in the game project folder. 
+
+The format is `COLOR_NAME=RRGGBBAA`. Use the string on method calls, for example `graphics.cls("BACKGROUND")`. The runner loads
 the palette before the game starts, and unknown aliases fail with an error that
 lists the available colors.
 
@@ -43,7 +48,7 @@ lists the available colors.
 This project is subdivided into 3 Gradle modules under `modules/`:
 - The Game
   - `core-api` contains the APIs of the console allowing the user to write his game logic.
-  - The starter game and its spritesheet assets live in `releases/template`, not in the API library.
+  - The actual starter game files and its spritesheet assets live in `releases/template`, not in the API library.
   - Outputs a Framebuffer that represents the pixel outputs of the engine
 - The Runner
     - `konsole-runner` uses a FramebufferRenderer to read the Framebuffer output of the game and render using LibGDX
