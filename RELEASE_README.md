@@ -301,9 +301,10 @@ The runner then:
 
 **Export .kcart** saves every open source file plus the live spritesheet and
 palette, then runs `packageGameCartridge`. The resulting `.kcart` contains
-compiled game code, assets, and resolved user runtime dependencies. The runner
-and core API are not duplicated in the cartridge; the runner loads it using a
-child classloader and provides the shared API.
+compiled game code, the user's Kotlin source files, assets, and resolved user
+runtime dependencies. The runner and core API are not duplicated in the
+cartridge; the runner loads it using a child classloader and provides the
+shared API.
 
 **Standalone** runs `packageGameRelease`. Gradle packages the runner JAR and
 cartridge side-by-side, and `jpackage` adds a private Java runtime. The app

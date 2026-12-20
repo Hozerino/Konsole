@@ -165,8 +165,8 @@ properties. The runner loads compiled output from `build/` and assets from
 
 **Export .kcart** saves the current source and assets and invokes the
 template's `packageGameCartridge` task. The cartridge contains compiled game
-classes, assets, a manifest, and extra game runtime dependencies, but not a
-duplicate runner or core API.
+classes, the game's Kotlin source files, assets, a manifest, and extra game
+runtime dependencies, but not a duplicate runner or core API.
 
 **Standalone** invokes `packageGameRelease`. The template combines the runner
 JAR and cartridge, then uses `jpackage` and a full JDK to create an app image
@@ -182,8 +182,8 @@ fat JAR under `libs/`.
 Its `build.gradle` owns game-specific tasks:
 
 - `run` compiles and launches the compiled project through `--game-dir`.
-- `packageGameCartridge` writes a `.kcart` containing game output and user
-  runtime dependencies.
+- `packageGameCartridge` writes a `.kcart` containing game output, the game's
+  Kotlin source files, and user runtime dependencies.
 - `runCartridge` launches that generated cartridge using the runner.
 - `packageGameRelease` packages the cartridge and runner into a
   platform-specific app image and ZIP containing a private Java runtime.

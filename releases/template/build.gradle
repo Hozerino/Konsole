@@ -111,11 +111,15 @@ entryPoint=game.FakeGame
 
 tasks.register('packageGameCartridge', Zip) {
     group = 'distribution'
-    description = 'Packages game classes, assets, and user runtime dependencies as a .kcart.'
+    description = 'Packages game classes, Kotlin sources, assets, and user runtime dependencies as a .kcart.'
     dependsOn tasks.named('classes'), tasks.named('generateCartridgeManifest')
     archiveFileName = "${releaseSafeName}.kcart"
     destinationDirectory = layout.buildDirectory.dir('distributions')
     from sourceSets.main.output
+    from('src/main/kotlin') {
+        into 'src/main/kotlin'
+        include '**/*.kt'
+    }
     from(cartridgeManifest) {
         into 'META-INF'
     }

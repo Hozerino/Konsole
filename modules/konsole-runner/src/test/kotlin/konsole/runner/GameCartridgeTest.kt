@@ -34,6 +34,25 @@ class GameCartridgeTest {
     }
 
     @Test
+    fun keepsEmbeddedKotlinSourcesInExtractedCartridge() {
+        val source = "package game\n\nclass FakeGame\n"
+        val archive = createCartridge("src/main/kotlin/game/FakeGame.kt" to source)
+        try {
+            val cartridge = GameCartridge.open(archive)
+            val extractedDirectory = cartridge.assetsDirectory()
+            cartridge.use {
+                assertEquals(
+                    source,
+                    Files.readString(extractedDirectory.resolve("src/main/kotlin/game/FakeGame.kt")),
+                )
+            }
+            assertFalse(Files.exists(extractedDirectory))
+        } finally {
+            Files.deleteIfExists(archive)
+        }
+    }
+
+    @Test
     fun rejectsUnsafeArchivePaths() {
         val archive = createCartridge("../outside.txt" to "not allowed")
         try {

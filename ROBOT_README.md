@@ -568,7 +568,8 @@ is available and are cached in the IDE's `runtime/gradle` folder.
 
 **Export .kcart** saves the open source and live assets, then runs
 `packageGameCartridge`. It writes a cartridge containing compiled game code,
-assets, and resolved user runtime dependencies, but no runner/core API copy:
+the user's Kotlin source files, assets, and resolved user runtime dependencies,
+but no runner/core API copy:
 
 ```text
 <project>/build/distributions/<project>.kcart
@@ -585,10 +586,11 @@ The main implementation is in:
 
 - **Cartridge format and reading:** `modules/konsole-runner/src/main/kotlin/konsole/runner/adapters/out/content/GameCartridge.kt`. `open()` validates the manifest and extracts the ZIP; `GameFactory` creates the game class; the content adapter loads the palette, settings, and assets.
 - **Cartridge creation:** `releases/template/build.gradle`. The `packageGameCartridge` task builds the `.kcart`.
-- **Tests:** `modules/konsole-runner/src/test/kotlin/konsole/runner/GameCartridgeTest.kt`. These cover loading and cleanup, plus unsafe archive paths.
+- **Tests:** `modules/konsole-runner/src/test/kotlin/konsole/runner/GameCartridgeTest.kt`. These cover loading and cleanup, embedded Kotlin source entries, plus unsafe archive paths.
 
-A `.kcart` is a ZIP containing compiled game classes, assets, runtime
-dependency JARs under `lib/`, and
+A `.kcart` is a ZIP containing compiled game classes, the game's Kotlin source
+files under `src/main/kotlin/` as plain text (so opening the archive shows the
+code), assets, runtime dependency JARs under `lib/`, and
 `META-INF/konsole-cartridge.properties` with the format version, API version,
 and game entry point. The current manifest values are `formatVersion=1`,
 `apiVersion=1`, and `entryPoint=game.FakeGame`.

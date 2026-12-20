@@ -49,8 +49,8 @@ to export a self-contained ZIP under `release/` that already contains
 a private Java runtime. Compile & Run launches the runner with the compiled
 project folder; use **Export .kcart** to keep a slim cartridge that can be
 opened by any compatible Konsole runner. Cartridges include the game classes,
-assets, and extra runtime dependencies, but not a second copy of the runner or
-API.
+the Kotlin source files, assets, and extra runtime dependencies, but not a
+second copy of the runner or API.
 From a shell, create a cartridge with:
 
 ```text

@@ -370,7 +370,15 @@ private fun TitleBar(
             label = "Export",
             enabled = state.sourceLoaded && !state.isBuilding,
             items = listOf(
-                StudioMenuItem("Export .kcart", onExportCartridge, enabled = state.sourceLoaded && !state.isBuilding),
+                StudioMenuItem(
+                    "Export .kcart",
+                    onExportCartridge,
+                    enabled = state.sourceLoaded && !state.isBuilding,
+                    description = "Exports a .kcart cartridge containing the compiled game, your Kotlin " +
+                        "source files, spritesheet, palette, tile map, tile flags, settings, and extra " +
+                        "runtime libraries. Players open or drag the .kcart onto the Konsole Runner to " +
+                        "play; the Runner itself is not included.",
+                ),
                 StudioMenuItem("Standalone", onGenerateRelease, enabled = state.sourceLoaded && !state.isBuilding),
             ),
         )

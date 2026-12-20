@@ -605,6 +605,7 @@ internal data class StudioMenuItem(
     val onClick: () -> Unit,
     val enabled: Boolean = true,
     val danger: Boolean = false,
+    val description: String? = null,
 )
 
 /** Minimal right-click menu; gray raised frame, navy selection bar. */
@@ -672,6 +673,36 @@ internal fun StudioContextMenu(
                         },
                         fontSize = 11.sp,
                     )
+                    val description = item.description
+                    if (active && description != null) {
+                        Popup(
+                            alignment = Alignment.TopStart,
+                            offset = with(LocalDensity.current) { IntOffset(178.dp.roundToPx(), 0) },
+                            onDismissRequest = {},
+                            properties = PopupProperties(focusable = false),
+                        ) {
+                            Column(
+                                Modifier.width(300.dp)
+                                    .studioRaisedBevel(colors.Panel, colors, outline = colors.BorderStrong)
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    item.label,
+                                    color = colors.Text,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.5.sp,
+                                )
+                                Text(
+                                    description,
+                                    color = colors.TextMuted,
+                                    fontSize = 11.sp,
+                                    lineHeight = 16.sp,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -750,7 +750,14 @@ private fun LauncherTitleBar(note: (String) -> Unit) {
             label = "Export",
             enabled = true,
             items = listOf(
-                StudioMenuItem("Export .kcart", { note("Menu: Export .kcart") }),
+                StudioMenuItem(
+                    "Export .kcart",
+                    { note("Menu: Export .kcart") },
+                    description = "Exports a .kcart cartridge containing the compiled game, your Kotlin " +
+                        "source files, spritesheet, palette, tile map, tile flags, settings, and extra " +
+                        "runtime libraries. Players open or drag the .kcart onto the Konsole Runner to " +
+                        "play; the Runner itself is not included.",
+                ),
                 StudioMenuItem("Standalone", { note("Menu: Standalone") }),
             ),
         )

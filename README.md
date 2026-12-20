@@ -82,8 +82,8 @@ used to build this repository and is copied into the starter project.
 The IDE uses Gradle to compile the editable Kotlin game. **Compile & Run**
 launches the runner in game-folder mode using the project's compiled classes
 and assets; **Export .kcart** creates a slim cartridge containing the game
-classes, assets, and additional runtime dependencies, but not a copy of the
-runner or core API. The runner loads game classes and dependencies separately
+classes, Kotlin sources, assets, and additional runtime dependencies, but not a
+copy of the runner or core API. The runner loads game classes and dependencies separately
 so they share the runner's API types.
 **Standalone** packages the runner, cartridge, and a private Java runtime in a
 platform-specific ZIP. Players can also open a `.kcart` with the runner using
