@@ -531,9 +531,10 @@ lookup; the **Colors** category documents `TRANSPARENT`, `rgb`, and `rgba`.
 Use **Open in Explorer** to open the current project folder in the operating
 system's file manager. Choose a different project from the startup screen. When
 a project was created by an older release, the IDE asks whether to update it:
-**Update and open** adds missing project files and migrates metadata, while
-**Open without updating** opens the project as-is and leaves its files
-unchanged. The
+**Update and open** adds missing project files and migrates metadata without
+compiling the game, so projects whose code still needs fixes for newer APIs
+open normally, while **Open without updating** opens the project as-is and
+leaves its files unchanged. The
 IDE accepts the Gradle project layout or the repository's source layout, and
 reports missing game source, spritesheet, engine library, or Gradle files as an
 invalid project. Closing the editor with unsaved spritesheet, flag, or map

@@ -264,7 +264,7 @@ private fun ProjectSettingsTab(
             Text(
                 "The current engine library and build script are installed, project metadata is " +
                     "updated, and missing configuration files are created. Game source code and " +
-                    "existing art assets are kept.",
+                    "existing art assets are kept. No build is started.",
                 color = colors.TextMuted,
                 fontSize = 10.sp,
                 lineHeight = 15.sp,

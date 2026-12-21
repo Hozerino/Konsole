@@ -483,6 +483,50 @@ class ProjectRepositoryTest {
     }
 
     @Test
+    fun updatesLegacyProjectsWithNonCompilingGameCodeWithoutBuilding() {
+        val root = Files.createTempDirectory("konsole-broken-source-update")
+        try {
+            Files.writeString(root.resolve("build.gradle"), "")
+            Files.writeString(root.resolve("settings.gradle"), "")
+            Files.writeString(root.resolve("gradlew.bat"), "")
+            Files.createDirectories(root.resolve("src/main/kotlin/game"))
+            Files.createDirectories(root.resolve("assets/game"))
+            Files.createDirectories(root.resolve("libs"))
+            val source = "package game\n\nimport konsole.RemovedGraphicsApi\n\nfun main( = broken\n"
+            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), source)
+            Files.writeString(root.resolve("assets/game/sprites.png"), "png")
+            Files.writeString(root.resolve("libs/konsole_runner.jar"), "stale engine")
+            Files.writeString(
+                root.resolve(".kproject"),
+                "project.format.version=2\nproject.release.version=0.0.1\n",
+            )
+            val engineLibrary = root.resolve("current-engine.jar")
+            Files.writeString(engineLibrary, "current engine")
+
+            assertTrue(ProjectRepository.requiresMigration(root, "0.0.1"))
+            val repository = ProjectRepository.openProject(
+                root,
+                migrateLegacy = true,
+                bundledEngineLibrary = engineLibrary,
+                currentReleaseVersion = "0.0.1",
+            )
+
+            assertEquals(root, repository.root)
+            assertEquals(source, Files.readString(root.resolve("src/main/kotlin/game/FakeGame.kt")))
+            assertEquals("current engine", Files.readString(root.resolve("libs/konsole_runner.jar")))
+            assertTrue(Files.isRegularFile(root.resolve("assets/game/palette.txt")))
+            assertTrue(Files.isRegularFile(root.resolve("assets/game/tilemap.txt")))
+            assertTrue(Files.isRegularFile(root.resolve("assets/game/tileflags.txt")))
+            assertEquals(
+                "project.format.version=3\nproject.release.version=0.0.1\n",
+                Files.readString(root.resolve(".kproject")),
+            )
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun refusesToOpenProjectsFromANewerFormatVersion() {
         val root = Files.createTempDirectory("konsole-newer-project")
         try {

@@ -27,6 +27,12 @@ tile-flag files are kept. Existing map cell data is preserved while the map is
 rewritten with canonical dimensions and tile cell sizes. If an update fails,
 the IDE reports the error and does not mark the project as current; retrying
 the update can finish the work.
+
+Updating only changes project files and settings; it does not compile the game.
+An older project whose source no longer builds against changed game APIs still
+opens after updating. Fix the reported code errors in the editor, then use
+**Save** or **Compile & Run** to build. **Force update project** in the Project
+settings tab also skips compilation and leaves the build pending until then.
 Projects with a format version newer than the IDE supports are rejected, so
 update the IDE before opening them.
 

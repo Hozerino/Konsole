@@ -38,6 +38,7 @@ class IdeController(
     private val projectLifecycle: ProjectLifecycle,
     private val bundledEngineLibrary: java.nio.file.Path,
     private val currentReleaseVersion: String,
+    private val skipInitialBuild: Boolean = false,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _state = MutableStateFlow(
@@ -129,7 +130,7 @@ class IdeController(
                 output = "Could not read ${project.sourcePath}: ${error.message}\n",
             )
         }
-        prepareBuild()
+        if (!skipInitialBuild) prepareBuild()
     }
 
     fun selectScreen(screen: IdeScreen) {
@@ -295,14 +296,14 @@ class IdeController(
                 spritesheetError = null,
                 tileMapError = null,
                 status = "Updated project to $currentReleaseVersion",
-                output = "Project updated: ${updatedProject.root}\n",
+                output = "Project updated: ${updatedProject.root}\n" +
+                    "Run Compile & Run or Save when you are ready to rebuild the game.\n",
                 isBuilding = false,
                 isProjectBuild = false,
                 runQueued = false,
                 buildStatus = ProjectBuildStatus.PENDING_CHANGES,
                 gameStatus = "Stopped",
             )
-            prepareBuild()
             null
         } catch (error: IOException) {
             reportProjectUpdateFailure(error)

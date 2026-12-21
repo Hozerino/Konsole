@@ -88,7 +88,7 @@ fun ProjectStartScreen(
     controller: ProjectStartController,
     releaseVersion: String,
     initialMode: ProjectStartMode = ProjectStartMode.CHOOSE,
-    onProjectReady: (ProjectWorkspace) -> Unit,
+    onProjectReady: (ProjectWorkspace, Boolean) -> Unit,
     onOpenSettings: () -> Unit = {},
 ) {
     val draft = remember(projectsDirectory, initialMode) {
@@ -114,7 +114,7 @@ fun ProjectStartScreen(
         }
             .onSuccess { project ->
                 draft.openErrorMessage = null
-                onProjectReady(project)
+                onProjectReady(project, migrateLegacy)
             }
             .onFailure { draft.openErrorMessage = it.message ?: "Could not open this project." }
     }
@@ -246,8 +246,10 @@ fun ProjectStartScreen(
             ) {
                 Text(
                     "This project uses an older format. Updating adds missing project files and " +
-                        "settings while keeping existing code, assets, and configuration. You can " +
-                        "also open it without updating and leave its files unchanged.",
+                        "settings while keeping existing code, assets, and configuration. It does " +
+                        "not compile the game, so code that needs fixes for newer APIs can be " +
+                        "edited after opening. You can also open it without updating and leave " +
+                        "its files unchanged.",
                     color = studioTheme.colors.Text,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
@@ -451,7 +453,7 @@ private fun versionLabel(version: String): String = when {
 private fun StartFlowContent(
     draft: NewProjectDraft,
     controller: ProjectStartController,
-    onProjectReady: (ProjectWorkspace) -> Unit,
+    onProjectReady: (ProjectWorkspace, Boolean) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier,
 ) {
@@ -513,7 +515,7 @@ private fun StartFlowContent(
 private fun CreateProjectForm(
     draft: NewProjectDraft,
     controller: ProjectStartController,
-    onProjectReady: (ProjectWorkspace) -> Unit,
+    onProjectReady: (ProjectWorkspace, Boolean) -> Unit,
     modifier: Modifier,
 ) {
     val paletteValidation = validatePalette(draft.paletteEntries)
@@ -736,7 +738,7 @@ private fun CreateProjectForm(
                                     sheetHeight = draft.sheetHeight.toInt(),
                                     palette = draft.paletteEntries,
                                 )
-                            }.onSuccess(onProjectReady)
+                            }.onSuccess { project -> onProjectReady(project, false) }
                                 .onFailure {
                                     draft.errorMessage = it.message ?: "Could not create the project."
                                 }

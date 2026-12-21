@@ -148,7 +148,7 @@ private fun launchIde() = application {
                             controller = projectStartController,
                             releaseVersion = paths.releaseVersion,
                             initialMode = projectStartMode,
-                            onProjectReady = { project ->
+                            onProjectReady = { project, updated ->
                                 controller = IdeController(
                                     project = project,
                                     gradleRunner = ProcessGradleTaskRunner(paths),
@@ -156,6 +156,7 @@ private fun launchIde() = application {
                                     projectLifecycle = projectLifecycle,
                                     bundledEngineLibrary = paths.templateDirectory.resolve("libs/konsole_runner.jar"),
                                     currentReleaseVersion = paths.releaseVersion,
+                                    skipInitialBuild = updated,
                                 )
                                 projectStartMode = ProjectStartMode.CHOOSE
                             },
