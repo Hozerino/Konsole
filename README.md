@@ -1,6 +1,6 @@
-# FantasyKonsole
+# Konsole
 
-FantasyKonsole is a small game development framework made in Kotlin + LibGDX. It contains an optional Editor and all needed dependencies (JDK and Gradle) are embedded in the release.
+Konsole is a small game development framework made in Kotlin + LibGDX. It contains an optional Editor and all needed dependencies (JDK and Gradle) are embedded in the release.
 
 Despite the name, Konsole is not an actual Fantasy Console as it does not emulate hardware at all, it just encapsulates the game execution environment while exposing tools and APIs similar to those of actual Fantasy Consoles, such as PICO-8 (which is awesome and the reason of all this).
 

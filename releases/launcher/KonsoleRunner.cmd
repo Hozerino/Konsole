@@ -7,7 +7,7 @@ set "RUNNER_JAR=%ROOT%\Runner\konsole_runner.jar"
 
 if not exist "%JAVA_HOME%\bin\java.exe" (
   echo Could not find the bundled Java runtime at "%JAVA_HOME%".
-  echo Re-extract the FantasyKonsoleRunner folder so runtime\jdk is present.
+  echo Re-extract the KonsoleRunner folder so runtime\jdk is present.
   pause
   exit /b 1
 )

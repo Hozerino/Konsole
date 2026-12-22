@@ -18,15 +18,12 @@ data class PaletteEntry(
  * spritesheet. Blank lines and lines starting with `//` or `;` are ignored.
  */
 object PaletteFormat {
-    /** The six-color Super Mario Bros-inspired starter palette used by new projects. */
-    val DEFAULT: List<PaletteEntry> = listOf(
-        PaletteEntry("BACKGROUND", 0x5C94FCFF),
-        PaletteEntry("PLAYER", 0xD82800FF.toInt()),
-        PaletteEntry("SKIN", 0xFCA044FF.toInt()),
-        PaletteEntry("BROWN", 0x883C00FF.toInt()),
-        PaletteEntry("GREEN", 0x00A800FF),
-        PaletteEntry("WHITE", 0xFCFCFCFF.toInt()),
-    )
+    /** The starter palette is sourced from the project template's palette file. */
+    val DEFAULT: List<PaletteEntry> = run {
+        val resource = PaletteFormat::class.java.getResourceAsStream("/template-palette.txt")
+            ?: throw IllegalStateException("The template palette resource was not found.")
+        resource.bufferedReader().use { parse(it.readText()) }
+    }
 
     fun parse(text: String): List<PaletteEntry> {
         val entries = mutableListOf<PaletteEntry>()

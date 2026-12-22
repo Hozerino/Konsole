@@ -183,7 +183,7 @@ fun IdeWindow(
         }
         if (aboutDialogVisible) {
             StudioDialog(
-                title = "About FantasyKonsole",
+                title = "About Konsole",
                 onDismissRequest = { aboutDialogVisible = false },
                 width = 360.dp,
                 actions = {
@@ -195,7 +195,7 @@ fun IdeWindow(
                 },
             ) {
                 Text(
-                    "FantasyKonsole IDE",
+                    "Konsole IDE",
                     color = studioTheme.colors.Text,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,

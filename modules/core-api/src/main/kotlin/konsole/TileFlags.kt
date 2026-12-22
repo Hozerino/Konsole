@@ -89,7 +89,7 @@ object TileFlagsFormat {
     }
 
     fun format(data: TileFlagData): String = buildString {
-        append("; FantasyKonsole tile flags\n")
+        append("; Konsole tile flags\n")
         append("version=1\n")
         append("flags=").append(data.names.joinToString(",")).append('\n')
         if (data.tiles.isNotEmpty()) {

@@ -1,6 +1,6 @@
 # Release and Palette Architecture
 
-This document explains how FantasyKonsole loads project palettes and how the
+This document explains how Konsole loads project palettes and how the
 portable IDE release is assembled and used offline.
 
 ## Palette loading
@@ -113,7 +113,7 @@ self-extracting executable and no payload extraction.
 
 | Artifact | Location |
 |---|---|
-| Runnable IDE JAR | `modules/compose-ide/build/ide/fantasy_konsole_ide.jar` |
+| Runnable IDE JAR | `modules/compose-ide/build/ide/konsole_ide.jar` |
 | Runner fat JAR | `modules/konsole-runner/build/install/Konsole/lib/konsole_runner.jar` |
 | Starter template | `modules/compose-ide/build/bundled-project/` |
 
@@ -127,8 +127,8 @@ produced by Compose's `packageUberJarForCurrentOS` with a `Main-Class` of
 
 ```text
 releases/build/staging/
-  fantasy_konsole_ide.jar
-  FantasyKonsoleIDE.cmd
+  konsole_ide.jar
+  KonsoleIDE.cmd
   README.txt
   templates/
     project/             # complete Gradle starter project
@@ -162,8 +162,8 @@ later runs reuse the warm home. The verification chain then:
 
 ```text
 releases/build/bundle/
-  fantasy_konsole_ide.jar
-  FantasyKonsoleIDE.cmd
+  konsole_ide.jar
+  KonsoleIDE.cmd
   README.txt
   templates/project/
   runtime/jdk/
@@ -182,8 +182,8 @@ The ZIP is created from the clean staged bundle rather than reading that
 existing destination. Default output:
 
 ```text
-releases/dist/FantasyKonsole/
-releases/dist/FantasyKonsole-1.0.0-windows-x64.zip
+releases/dist/Konsole/
+releases/dist/Konsole-1.0.0-windows-x64.zip
 ```
 
 Build it with:
@@ -201,9 +201,9 @@ already-warmed `releases/build/template-gradle-home`;
 The portable folder is self-contained:
 
 ```text
-FantasyKonsole/
-  FantasyKonsoleIDE.cmd
-  fantasy_konsole_ide.jar
+Konsole/
+  KonsoleIDE.cmd
+  konsole_ide.jar
   runtime/
     jdk/
     gradle/
@@ -214,13 +214,13 @@ FantasyKonsole/
   README.txt
 ```
 
-`FantasyKonsoleIDE.cmd` sets:
+`KonsoleIDE.cmd` sets:
 
 - `JAVA_HOME=<folder>\runtime\jdk`
 - `PATH=%JAVA_HOME%\bin;...`
 - `GRADLE_USER_HOME=<folder>\runtime\gradle`
 
-then starts `runtime\jdk\bin\javaw.exe -jar fantasy_konsole_ide.jar` with
+then starts `runtime\jdk\bin\javaw.exe -jar konsole_ide.jar` with
 `-Dkonsole.installDir`, `-Dkonsole.projectsDir`, `-Dkonsole.templateDir`, and
 `-Dkonsole.gradleUserHome`.
 
@@ -237,13 +237,13 @@ media, or anywhere the current user cannot create files.
 The build also creates a separate runner distribution next to the IDE release:
 
 ```text
-releases\dist\FantasyKonsoleRunner\
+releases\dist\KonsoleRunner\
   KonsoleRunner.cmd
   Runner\konsole_runner.jar
   runtime\jdk\
   licenses\
   README.txt
-releases\dist\FantasyKonsoleRunner-1.0.0-windows-x64.zip
+releases\dist\KonsoleRunner-1.0.0-windows-x64.zip
 ```
 
 Extract the runner ZIP, then run `KonsoleRunner.cmd` to browse for a cartridge,
@@ -346,8 +346,8 @@ support:
   staging, bundles, and distribution artifacts live under `releases/build/`
   and `releases/dist/`, which are excluded from Git.
 - **Bootstrapper removal:** the self-extracting C# EXE, embedded `payload.zip`,
-  and `FantasyKonsoleIDE-data\payload-<sha256>` extraction are gone. The release
-  is a portable folder launched by `FantasyKonsoleIDE.cmd`, and Gradle `.lock`
+  and `KonsoleIDE-data\payload-<sha256>` extraction are gone. The release
+  is a portable folder launched by `KonsoleIDE.cmd`, and Gradle `.lock`
   files are still excluded from the bundle.
 - **Docs:** removed the LibGDX prototype section, stale sprite-0/source-checkout
   claims, duplicate README heading, and updated third-party notices.

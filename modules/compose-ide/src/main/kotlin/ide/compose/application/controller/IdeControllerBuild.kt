@@ -183,10 +183,10 @@ fun IdeController.compileAndRun() {
                 return@launch
             }
             stagedSheet = spriteSheetEditor?.let {
-                Files.createTempFile("fantasykonsole-compose-sheet-", ".png").also(it::exportTo)
+                Files.createTempFile("konsole-compose-sheet-", ".png").also(it::exportTo)
             }
             stagedMap = tileMapEditor?.let {
-                Files.createTempFile("fantasykonsole-compose-map-", ".txt").also(it::exportTo)
+                Files.createTempFile("konsole-compose-map-", ".txt").also(it::exportTo)
             }
             val (exitCode, compilationSucceeded) = compileAndRunGradle(stagedSheet, stagedMap)
             stagedSheet?.let(Files::deleteIfExists)

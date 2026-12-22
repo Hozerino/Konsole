@@ -1,4 +1,4 @@
-FantasyKonsole IDE redistributes third-party software. The complete licenses and
+Konsole IDE redistributes third-party software. The complete licenses and
 notices shipped with the JDK and Gradle are included in `runtime/jdk` and
 `runtime/gradle`, and Gradle's own license files are copied to
 `licenses/gradle`.
@@ -16,7 +16,7 @@ licenses and notices for every bundled dependency and include any required
 notices. Dependency versions are pinned in `gradle.properties` and the
 template's Gradle files.
 
-Bundled IDE fonts (inside `fantasy_konsole_ide.jar` under `ide/fonts/`):
+Bundled IDE fonts (inside `konsole_ide.jar` under `ide/fonts/`):
 
 - Pixelify Sans
   Copyright 2021 The Pixelify Sans Project Authors

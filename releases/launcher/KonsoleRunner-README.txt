@@ -1,7 +1,7 @@
-FantasyKonsole Runner
+Konsole Runner
 =====================
 
-This is a standalone player for FantasyKonsole cartridges and compiled game
+This is a standalone player for Konsole cartridges and compiled game
 folders. It includes its own Java runtime and does not require an installed
 Java.
 

@@ -12,6 +12,12 @@ dependencies {
   testImplementation "junit:junit:4.13.2"
 }
 
+tasks.named('processResources') {
+    from(rootProject.file('releases/template/assets/game/palette.txt')) {
+        rename { 'template-palette.txt' }
+    }
+}
+
 tasks.named('jar') {
     archiveFileName = 'core_api.jar'
 }

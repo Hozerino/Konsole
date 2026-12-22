@@ -7,6 +7,31 @@ import kotlin.test.assertTrue
 
 class PaletteFormatTest {
     @Test
+    fun defaultPaletteMatchesTheProjectTemplate() {
+        assertEquals(
+            """
+            SKY_BLUE=5C94FCFF
+            CLOUD_WHITE=FCFCFCFF
+            SUNLIGHT_YELLOW=FCD828FF
+            GRASS_LIGHT=58D854FF
+            GRASS_MID=00A800FF
+            GRASS_SHADOW=005800FF
+            BRICK_RED=D82800FF
+            ROOF_CRIMSON=A81000FF
+            STONE_LIGHT=BCB8B8FF
+            STONE_SHADOW=7C7878FF
+            WOOD_BROWN=884800FF
+            DIRT_TAN=E0A060FF
+            ROYAL_BLUE=0058F8FF
+            PEACH_SKIN=FCA044FF
+            GOLD_AMBER=F8B800FF
+            OUTLINE_BLACK=181818FF
+            """.trimIndent() + "\n",
+            PaletteFormat.format(PaletteFormat.DEFAULT),
+        )
+    }
+
+    @Test
     fun parsesAliasesAndSkipsComments() {
         val entries = PaletteFormat.parse(
             """

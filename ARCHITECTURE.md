@@ -1,4 +1,4 @@
-# FantasyKonsole project architecture
+# Konsole project architecture
 
 This document describes how the repository's Gradle projects fit together,
 what each owns, and how a game moves from editing to execution and release.
@@ -10,7 +10,7 @@ The runner's internal package layout is documented in the
 The root Gradle build includes three modules from `modules/`:
 
 ```text
-FantasyKonsole/
+Konsole/
 ├── modules/
 │   ├── core-api/       # Game-facing Kotlin API and CPU-side pixel model
 │   ├── konsole-runner/ # Desktop runtime and standalone game launcher

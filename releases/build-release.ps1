@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Builds the portable FantasyKonsole IDE folder and ZIP.
+Builds the portable Konsole IDE folder and ZIP.
 
 .DESCRIPTION
 The release bundles the runnable IDE JAR, the launcher, the Gradle starter
@@ -47,9 +47,9 @@ if (-not $OutputDirectory) {
     $OutputDirectory = Join-Path $repositoryRoot "releases\dist"
 }
 $OutputDirectory = [System.IO.Path]::GetFullPath($OutputDirectory)
-$installDirectory = Join-Path $OutputDirectory "FantasyKonsole"
-$launcherPath = Join-Path $installDirectory "FantasyKonsoleIDE.cmd"
-$runnerDirectory = Join-Path $OutputDirectory "FantasyKonsoleRunner"
+$installDirectory = Join-Path $OutputDirectory "Konsole"
+$launcherPath = Join-Path $installDirectory "KonsoleIDE.cmd"
+$runnerDirectory = Join-Path $OutputDirectory "KonsoleRunner"
 $runnerLauncherPath = Join-Path $runnerDirectory "KonsoleRunner.cmd"
 $runnerJarPath = Join-Path $runnerDirectory "Runner\konsole_runner.jar"
 if (((Test-Path $installDirectory) -or (Test-Path $runnerDirectory)) -and -not $Force) {
@@ -96,7 +96,7 @@ if (Test-Path -LiteralPath $installDirectory) {
 
 $mode = if ($Offline) { "offline" } else { "online (first run warms the template Gradle home)" }
 $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-Write-Host "FantasyKonsole release build"
+Write-Host "Konsole release build"
 Write-Host "  Repository : $repositoryRoot"
 Write-Host "  JDK        : $jdkRoot"
 Write-Host "  Version    : $releaseVersion (next: $nextReleaseVersion)"
@@ -155,8 +155,8 @@ try {
     if (-not (Test-Path (Join-Path $runnerDirectory "runtime\jdk\bin\java.exe"))) {
         throw "Gradle reported success but the standalone runner JDK is missing from $runnerDirectory."
     }
-    $archive = Join-Path $OutputDirectory "FantasyKonsole-$releaseVersion-windows-x64.zip"
-    $runnerArchive = Join-Path $OutputDirectory "FantasyKonsoleRunner-$releaseVersion-windows-x64.zip"
+    $archive = Join-Path $OutputDirectory "Konsole-$releaseVersion-windows-x64.zip"
+    $runnerArchive = Join-Path $OutputDirectory "KonsoleRunner-$releaseVersion-windows-x64.zip"
     if (-not (Test-Path $archive)) {
         throw "Gradle reported success but the IDE release ZIP was not found at $archive."
     }

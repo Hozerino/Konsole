@@ -54,7 +54,7 @@ private fun checkInstallation() {
     val paths = IdePaths.resolve()
     val errors = paths.validationErrors()
     if (errors.isEmpty()) {
-        println("FantasyKonsole IDE layout OK")
+        println("Konsole IDE layout OK")
         println("  Install     : ${paths.installDirectory}")
         println("  Projects    : ${paths.projectsDirectory}")
         println("  Template    : ${paths.templateDirectory}")
@@ -62,7 +62,7 @@ private fun checkInstallation() {
         paths.gradleUserHome?.let { println("  Gradle home : $it") }
         return
     }
-    System.err.println("FantasyKonsole IDE layout is incomplete:")
+    System.err.println("Konsole IDE layout is incomplete:")
     errors.forEach { System.err.println("  - $it") }
     kotlin.system.exitProcess(1)
 }

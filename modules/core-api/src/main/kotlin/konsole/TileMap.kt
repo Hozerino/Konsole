@@ -245,7 +245,7 @@ object TileMapFormat {
         val flips = map.flips()
         val hasFlips = flips.any { it.toInt() != 0 }
         return buildString {
-            append("; FantasyKonsole tile map\n")
+            append("; Konsole tile map\n")
             append("version=").append(if (hasFlips) 2 else 1).append('\n')
             append("width=").append(map.width).append('\n')
             append("height=").append(map.height).append('\n')

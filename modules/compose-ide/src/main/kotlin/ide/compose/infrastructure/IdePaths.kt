@@ -7,10 +7,10 @@ import java.nio.file.Paths
 /**
  * Resolves the folders the IDE needs at runtime.
  *
- * In a portable release everything lives beside `fantasy_konsole_ide.jar`:
+ * In a portable release everything lives beside `konsole_ide.jar`:
  *
  * ```
- * fantasy_konsole_ide.jar
+ * konsole_ide.jar
  * runtime/jdk
  * runtime/gradle
  * templates/project

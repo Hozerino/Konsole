@@ -1,6 +1,6 @@
-# FantasyKonsole
+# Konsole
 
-FantasyKonsole is an early-stage fantasy console: a small, approachable Kotlin
+Konsole is an early-stage fantasy console: a small, approachable Kotlin
 game framework and creation environment inspired by tools such as PICO-8. Its
 goal is to let developers focus on a small game's code, pixel art, and game
 feel, rather than assembling a full game-engine project by hand.
@@ -416,7 +416,7 @@ The IDE itself is built as a runnable JAR:
 
 ```powershell
 .\gradlew.bat :compose-ide:packageUberJarForCurrentOS
-java -jar modules/compose-ide/build/ide/fantasy_konsole_ide.jar
+java -jar modules/compose-ide/build/ide/konsole_ide.jar
 ```
 
 The JAR resolves its install folder from its own location. A `--check` argument
@@ -637,32 +637,32 @@ The script builds and tests the IDE and runner, verifies that the template
 compiles offline, and runs the staged IDE JAR with `--check`. It writes:
 
 ```text
-releases\dist\FantasyKonsole\
-  FantasyKonsoleIDE.cmd
-  fantasy_konsole_ide.jar
+releases\dist\Konsole\
+  KonsoleIDE.cmd
+  konsole_ide.jar
   runtime\jdk\           # full JDK 21, including jpackage and jmods
   runtime\gradle\        # warmed Gradle home and wrapper distribution
   templates\project\     # Gradle starter project
   Projects\
   licenses\
   README.txt
-releases\dist\FantasyKonsole-1.0.0-windows-x64.zip
-releases\dist\FantasyKonsoleRunner\
+releases\dist\Konsole-1.0.0-windows-x64.zip
+releases\dist\KonsoleRunner\
   KonsoleRunner.cmd
   Runner\konsole_runner.jar
   runtime\jdk\
   licenses\
   README.txt
-releases\dist\FantasyKonsoleRunner-1.0.0-windows-x64.zip
+releases\dist\KonsoleRunner-1.0.0-windows-x64.zip
 ```
 
 The separate runner ZIP can play cartridges without the IDE or Gradle. Run
 `KonsoleRunner.cmd` to browse for a cartridge, pass
 `path\to\MyGame.kcart`, or drag a `.kcart` onto the launcher.
 
-`FantasyKonsoleIDE.cmd` sets `JAVA_HOME` and `GRADLE_USER_HOME` to the bundled
+`KonsoleIDE.cmd` sets `JAVA_HOME` and `GRADLE_USER_HOME` to the bundled
 folders and starts `runtime\jdk\bin\javaw.exe` with `-jar
-fantasy_konsole_ide.jar` plus the `konsole.*` path properties. Nothing is
+konsole_ide.jar` plus the `konsole.*` path properties. Nothing is
 extracted and no runtime state is stored under `%LOCALAPPDATA%` or `%APPDATA%`.
 Moving or copying the whole folder moves the runtime, Gradle caches, templates,
 and Projects together.

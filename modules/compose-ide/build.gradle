@@ -44,11 +44,11 @@ tasks.configureEach {
 }
 
 // Compose registers this lazily and applies its own destination settings. Use
-// afterEvaluate so `fantasy_konsole_ide.jar` lands in build/ide regardless.
+// afterEvaluate so `konsole_ide.jar` lands in build/ide regardless.
 afterEvaluate {
   tasks.named("packageUberJarForCurrentOS") {
     dependsOn("stageBundledProject")
-    archiveFileName = "fantasy_konsole_ide.jar"
+    archiveFileName = "konsole_ide.jar"
     destinationDirectory = layout.buildDirectory.dir("ide")
     manifest {
       attributes "Main-Class": "ide.compose.IdeLauncherKt"

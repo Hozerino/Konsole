@@ -8,12 +8,12 @@ set "GRADLE_USER_HOME=%ROOT%\runtime\gradle"
 
 if not exist "%JAVA_HOME%\bin\javaw.exe" (
   echo Could not find the bundled Java runtime at "%JAVA_HOME%".
-  echo Re-extract the FantasyKonsole release so runtime\jdk is present.
+  echo Re-extract the Konsole release so runtime\jdk is present.
   pause
   exit /b 1
 )
-if not exist "%ROOT%\fantasy_konsole_ide.jar" (
-  echo Could not find fantasy_konsole_ide.jar next to this launcher.
+if not exist "%ROOT%\konsole_ide.jar" (
+  echo Could not find konsole_ide.jar next to this launcher.
   pause
   exit /b 1
 )
@@ -24,7 +24,7 @@ if /I "%~1"=="--check" (
     "-Dkonsole.projectsDir=%ROOT%\Projects" ^
     "-Dkonsole.templateDir=%ROOT%\templates\project" ^
     "-Dkonsole.gradleUserHome=%GRADLE_USER_HOME%" ^
-    -jar "%ROOT%\fantasy_konsole_ide.jar" --check
+    -jar "%ROOT%\konsole_ide.jar" --check
   exit /b %ERRORLEVEL%
 )
 
@@ -33,6 +33,6 @@ start "" "%JAVA_HOME%\bin\javaw.exe" ^
   "-Dkonsole.projectsDir=%ROOT%\Projects" ^
   "-Dkonsole.templateDir=%ROOT%\templates\project" ^
   "-Dkonsole.gradleUserHome=%GRADLE_USER_HOME%" ^
-  -jar "%ROOT%\fantasy_konsole_ide.jar"
+  -jar "%ROOT%\konsole_ide.jar"
 
 endlocal

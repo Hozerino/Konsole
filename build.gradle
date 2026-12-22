@@ -67,11 +67,11 @@ def releaseRefreshTemplateHome = providers.gradleProperty('releaseRefreshTemplat
     .map { it.toBoolean() }
     .orElse(false)
 def releaseTemplateDirectory = releaseStagingDirectory.map { it.dir('templates/project').asFile }
-def releaseInstallDirectory = releaseOutputDirectory.map { new File(it, 'FantasyKonsole') }
-def releaseRunnerDirectory = releaseOutputDirectory.map { new File(it, 'FantasyKonsoleRunner') }
-def releaseArchiveFileName = "FantasyKonsole-${releaseVersion}-windows-x64.zip"
+def releaseInstallDirectory = releaseOutputDirectory.map { new File(it, 'Konsole') }
+def releaseRunnerDirectory = releaseOutputDirectory.map { new File(it, 'KonsoleRunner') }
+def releaseArchiveFileName = "Konsole-${releaseVersion}-windows-x64.zip"
 def releaseArchiveFile = releaseOutputDirectory.map { new File(it, releaseArchiveFileName) }
-def releaseRunnerArchiveFileName = "FantasyKonsoleRunner-${releaseVersion}-windows-x64.zip"
+def releaseRunnerArchiveFileName = "KonsoleRunner-${releaseVersion}-windows-x64.zip"
 def releaseRunnerArchiveFile = releaseOutputDirectory.map { new File(it, releaseRunnerArchiveFileName) }
 def formatMb = { File file -> String.format(Locale.ROOT, '%.1f MB', file.length() / (1024.0 * 1024.0)) }
 
@@ -90,10 +90,10 @@ tasks.register('stageReleaseContents', Sync) {
   into(releaseStagingDirectory)
 
   from('modules/compose-ide/build/ide') {
-    include 'fantasy_konsole_ide.jar'
+    include 'konsole_ide.jar'
   }
   from('releases/launcher') {
-    include 'FantasyKonsoleIDE.cmd'
+    include 'KonsoleIDE.cmd'
     include 'README.txt'
   }
   from(project(':compose-ide').layout.buildDirectory.dir('bundled-project')) {
@@ -221,7 +221,7 @@ tasks.register('verifyIdeLayout', Exec) {
     commandLine new File(jdkRoot, 'bin/java.exe').absolutePath,
         "-Dkonsole.installDir=${root}".toString(),
         "-Dkonsole.templateDir=${new File(root, 'templates/project')}".toString(),
-        '-jar', new File(root, 'fantasy_konsole_ide.jar').absolutePath,
+        '-jar', new File(root, 'konsole_ide.jar').absolutePath,
         '--check'
   }
 }
@@ -277,7 +277,7 @@ tasks.register('packageRelease', Copy) {
 
   doFirst {
     def outputDirectory = new File(releaseOutputDirectory.get())
-    def install = new File(outputDirectory, 'FantasyKonsole')
+    def install = new File(outputDirectory, 'Konsole')
     def force = providers.gradleProperty('releaseForce').orElse('false').get().toBoolean()
     if (install.exists() && !force) {
       throw new GradleException(
@@ -290,7 +290,7 @@ tasks.register('packageRelease', Copy) {
   from(releaseBundleDirectory)
 
   doLast {
-    def install = new File(releaseOutputDirectory.get(), 'FantasyKonsole')
+    def install = new File(releaseOutputDirectory.get(), 'Konsole')
     new File(install, 'Projects').mkdirs()
     logger.quiet("[release] Release folder: ${install}")
   }
@@ -391,7 +391,7 @@ gradle.taskGraph.whenReady { graph ->
   releaseBuildActive = graph.allTasks.any { releaseEntryTasks.contains(it.path) }
   if (releaseBuildActive) {
     logger.quiet('')
-    logger.quiet('[release] Starting FantasyKonsole release build')
+    logger.quiet('[release] Starting Konsole release build')
   }
 }
 gradle.taskGraph.beforeTask { task ->
