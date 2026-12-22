@@ -1,26 +1,3 @@
-<#
-.SYNOPSIS
-Builds the portable Konsole IDE folder and ZIP.
-
-.DESCRIPTION
-The release bundles the runnable IDE JAR, the launcher, the Gradle starter
-template, the JDK, and a dedicated Gradle home containing only the starter
-project's dependencies.
-
-The first run needs internet access to populate
-releases/build/template-gradle-home. Later runs reuse that home; use -Offline
-to make the build fail instead of reaching the network.
-
-.PARAMETER Offline
-Passes --offline to Gradle and requires the dedicated template Gradle home to
-already be warm. The build fails with a clear message if it is not.
-
-.PARAMETER RefreshTemplateHome
-Deletes and repopulates releases/build/template-gradle-home. Requires internet.
-
-.PARAMETER Info
-Passes --info to Gradle for detailed task, dependency, and cache logs.
-
 param(
     [string]$JdkPath = $env:JAVA_HOME,
     [string]$OutputDirectory,

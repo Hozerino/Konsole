@@ -119,7 +119,7 @@ internal class ProjectSourceStore(
             }
         }
         require(!containsGameEntryPoint(source)) {
-            "The game entry point FakeGame.kt cannot be renamed."
+            "The game entry point KGame.kt cannot be renamed."
         }
         val target = source.resolveSibling(newName)
         Files.move(source, target)
@@ -129,7 +129,7 @@ internal class ProjectSourceStore(
     fun deleteSourceEntry(projectRelativePath: String) {
         val target = resolveSourceEntry(projectRelativePath)
         require(!containsGameEntryPoint(target)) {
-            "The game entry point FakeGame.kt cannot be deleted."
+            "The game entry point KGame.kt cannot be deleted."
         }
         Files.walkFileTree(target, object : SimpleFileVisitor<Path>() {
             override fun visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult {
@@ -161,7 +161,7 @@ internal class ProjectSourceStore(
     }
 
     private fun containsGameEntryPoint(path: Path): Boolean {
-        val gameEntryPoint = sourceDirectory.resolve("FakeGame.kt")
+        val gameEntryPoint = sourceDirectory.resolve("KGame.kt")
         return (path == gameEntryPoint || gameEntryPoint.startsWith(path)) &&
             Files.exists(gameEntryPoint, LinkOption.NOFOLLOW_LINKS)
     }

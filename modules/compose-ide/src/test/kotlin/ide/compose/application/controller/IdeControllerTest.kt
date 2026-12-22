@@ -188,6 +188,6 @@ class IdeControllerTest {
 
     private companion object {
         const val RELEASE_VERSION = "0.0.1"
-        const val SOURCE_PATH = "src/main/kotlin/game/FakeGame.kt"
+        const val SOURCE_PATH = "src/main/kotlin/game/KGame.kt"
     }
 }

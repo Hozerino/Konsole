@@ -88,7 +88,7 @@ Gradle build files and wrapper.
 
 ```text
 <project>/
-  src/main/kotlin/game/FakeGame.kt
+  src/main/kotlin/game/KGame.kt
   assets/game/palette.txt
   assets/game/sprites.png
   assets/game/konsole.properties

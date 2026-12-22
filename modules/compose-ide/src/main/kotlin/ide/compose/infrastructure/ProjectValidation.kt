@@ -20,10 +20,10 @@ fun validateProjectRootFiles(root: Path): String? {
         return "Missing Gradle wrapper (gradlew.bat or gradlew)."
     }
 
-    val bundledSource = root.resolve("src/main/kotlin/game/FakeGame.kt")
+    val bundledSource = root.resolve("src/main/kotlin/game/KGame.kt")
     val bundledSprites = root.resolve("assets/game/sprites.png")
     if (!Files.isRegularFile(bundledSource)) {
-        return "Missing required game source: src/main/kotlin/game/FakeGame.kt"
+        return "Missing required game source: src/main/kotlin/game/KGame.kt"
     }
     if (!Files.isRegularFile(bundledSprites)) {
         return "Missing required spritesheet: assets/game/sprites.png"
@@ -58,8 +58,8 @@ internal fun templateProjectValidationError(template: Path): String? {
     ) {
         return "missing the Gradle wrapper files under gradle/wrapper"
     }
-    if (!Files.isRegularFile(template.resolve("src/main/kotlin/game/FakeGame.kt"))) {
-        return "missing src/main/kotlin/game/FakeGame.kt"
+    if (!Files.isRegularFile(template.resolve("src/main/kotlin/game/KGame.kt"))) {
+        return "missing src/main/kotlin/game/KGame.kt"
     }
     if (!Files.isRegularFile(template.resolve("libs/$ENGINE_LIBRARY"))) {
         return "missing libs/$ENGINE_LIBRARY"

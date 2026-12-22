@@ -1,7 +1,7 @@
 # Konsole game project
 
 This Gradle project contains your game source at
-`src/main/kotlin/game/FakeGame.kt`, and its spritesheet and palette under
+`src/main/kotlin/game/KGame.kt`, and its spritesheet and palette under
 `assets/game/`. Import this folder into your external editor to edit the game.
 
 The project uses the Gradle wrapper and includes the Konsole engine and desktop
@@ -19,7 +19,7 @@ create or edit an Application run configuration for
 **VM options**
 
 ```text
--Dkonsole.gameClass=game.FakeGame
+-Dkonsole.gameClass=game.KGame
 ```
 
 **Program arguments**

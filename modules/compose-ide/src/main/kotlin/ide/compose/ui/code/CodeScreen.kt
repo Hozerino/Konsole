@@ -54,7 +54,7 @@ fun CodeScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var newFileName by remember { mutableStateOf("") }
     val gameSourceDirectory = state.sourceFiles
-        .firstOrNull { it.endsWith("/FakeGame.kt") }
+        .firstOrNull { it.endsWith("/KGame.kt") }
         ?.substringBeforeLast('/')
         .orEmpty()
     var renameTarget by remember { mutableStateOf<ProjectTreeNode?>(null) }

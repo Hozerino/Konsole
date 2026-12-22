@@ -23,8 +23,8 @@ data class IdePaths(
         if (!Files.isRegularFile(templateDirectory.resolve("build.gradle"))) {
             add("Project template is missing build.gradle: $templateDirectory")
         }
-        if (!Files.isRegularFile(templateDirectory.resolve("src/main/kotlin/game/FakeGame.kt"))) {
-            add("Project template is missing src/main/kotlin/game/FakeGame.kt: $templateDirectory")
+        if (!Files.isRegularFile(templateDirectory.resolve("src/main/kotlin/game/KGame.kt"))) {
+            add("Project template is missing src/main/kotlin/game/KGame.kt: $templateDirectory")
         }
         if (!Files.isRegularFile(templateDirectory.resolve("libs/konsole_runner.jar"))) {
             add("Project template is missing libs/konsole_runner.jar: $templateDirectory")

@@ -43,7 +43,7 @@ internal class GameFolder private constructor(
                 root.resolve("build/classes/java/main"),
                 root.resolve("build/resources/main"),
             ).filter(Files::isDirectory)
-            val entryPoint = System.getProperty("konsole.gameClass", "game.FakeGame")
+            val entryPoint = System.getProperty("konsole.gameClass", "game.KGame")
             val classFile = Path.of(entryPoint.replace('.', '/') + ".class")
             val hasGameClass = outputDirectories.any { Files.isRegularFile(it.resolve(classFile)) } ||
                 Files.isRegularFile(root.resolve(classFile))

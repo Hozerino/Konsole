@@ -30,7 +30,7 @@ The project separates the game API, desktop runtime, and authoring tools:
   runtime.
 
 The starter game lives in
-`releases/template/src/main/kotlin/game/FakeGame.kt`, with its sprite sheet and
+`releases/template/src/main/kotlin/game/KGame.kt`, with its sprite sheet and
 palette in `releases/template/assets/game/`. The starter draws its player with
 `graphics.dot`, so it renders before any spritesheet art exists. The IDE edits
 those files and launches the runner with the compiled project folder.
@@ -266,7 +266,7 @@ graphics.spr(x, y, 1, 0)                         // tile 1, row 0
 graphics.spr(x, y, 0, 0, widthTiles = 2)         // two adjacent tiles
 ```
 
-`FakeGame` draws its player with `graphics.dot`, so it needs no spritesheet
+`KGame` draws its player with `graphics.dot`, so it needs no spritesheet
 art to be visible. The sheet stores ordinary RGBA PNG pixels; the runtime does
 not enforce an indexed palette or a color limit. When the IDE opens a project,
 every distinct sheet color is added to the project palette as an unnamed entry
@@ -510,7 +510,7 @@ save, discard, or cancel before closing.
 Use the tree's **+** action to create Kotlin files directly in the `game`
 package. Folder creation is not supported, keeping new source files in one
 package without requiring manual package management. Right-click other Kotlin
-files and source subfolders to rename or delete them; the required `FakeGame.kt`
+files and source subfolders to rename or delete them; the required `KGame.kt`
 entry point and game source root are protected. `.txt` files inside the game
 source tree open in read-only editor tabs; opening one leaves other documents'
 tabs intact.
@@ -594,7 +594,7 @@ files under `src/main/kotlin/` as plain text (so opening the archive shows the
 code), assets, runtime dependency JARs under `lib/`, and
 `META-INF/konsole-cartridge.properties` with the format version, API version,
 and game entry point. The current manifest values are `formatVersion=1`,
-`apiVersion=1`, and `entryPoint=game.FakeGame`.
+`apiVersion=1`, and `entryPoint=game.KGame`.
 
 The runner extracts the archive to a temporary directory, uses that directory
 and the JARs in `lib/` as the game classpath, and removes the extracted files
@@ -673,7 +673,7 @@ On startup, choose an existing project or create one. New projects default to
 the `Projects` folder beside the launcher, and the location can be changed in
 the IDE. Creation sets the game resolution, spritesheet dimensions, starting
 RGBA palette, and default map size. A project contains
-`src/main/kotlin/game/FakeGame.kt` and its spritesheet, palette, tile map, tile
+`src/main/kotlin/game/KGame.kt` and its spritesheet, palette, tile map, tile
 flags, and resolution configuration under `assets/game/`;
 the engine and runner implementation is a binary fat JAR in `libs/`, and the
 Gradle build files and wrapper build the game. Existing project files are

@@ -10,14 +10,13 @@ class Player(
     var y: Int,
 )
 
-class FakeGame(
+class KGame(
     private val graphics: Graphics,
     private val input: Input,
 ) : Game {
     private val player = Player(x = 0, y = 0)
     private var maxX = 56
     private var maxY = 56
-    private var shoot = false
 
     override fun initialize() {
         maxX = (graphics.screenWidth - 1).coerceAtLeast(0)
@@ -27,23 +26,14 @@ class FakeGame(
     }
 
     override fun update() {
-        shoot = false
         if (input.isPressed(Button.UP)) player.y = (player.y - 1).coerceAtLeast(0)
         if (input.isPressed(Button.DOWN)) player.y = (player.y + 1).coerceAtMost(maxY)
         if (input.isPressed(Button.LEFT)) player.x = (player.x - 1).coerceAtLeast(0)
         if (input.isPressed(Button.RIGHT)) player.x = (player.x + 1).coerceAtMost(maxX)
-
-        if (input.isPressed(Button.A)) {
-            shoot = true
-        }
     }
 
     override fun draw() {
-        graphics.cls("BACKGROUND")
-        graphics.dot(player.x, player.y, "PLAYER")
-        if (shoot) {
-            graphics.circle(player.x, player.y, 5, "WHITE")
-            graphics.line(player.x, player.y, player.x + 30, player.y, "WHITE")
-        }
+        graphics.cls("SKY_BLUE")
+        graphics.dot(player.x, player.y, "GRASS_MID")
     }
 }

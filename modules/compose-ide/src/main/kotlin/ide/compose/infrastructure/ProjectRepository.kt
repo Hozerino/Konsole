@@ -15,7 +15,7 @@ import konsole.PaletteEntry
 class ProjectRepository private constructor(override val root: Path) : ProjectWorkspace {
     override val projectName: String by lazy { readProjectName() }
     override val projectVersion: String by lazy { readProjectVersion() }
-    override val sourcePath: Path = root.resolve("src/main/kotlin/game/FakeGame.kt")
+    override val sourcePath: Path = root.resolve("src/main/kotlin/game/KGame.kt")
     override val spritesheetPath: Path = root.resolve("assets/game/sprites.png")
     override val palettePath: Path = root.resolve("assets/game/palette.txt")
     override val tileFlagsPath: Path = root.resolve("assets/game/tileflags.txt")

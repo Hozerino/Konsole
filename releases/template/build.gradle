@@ -46,7 +46,7 @@ tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
 
 run {
     workingDir = file('assets')
-    systemProperty 'konsole.gameClass', 'game.FakeGame'
+    systemProperty 'konsole.gameClass', 'game.KGame'
     def stagedSpritesheet = System.getenv('KONSOLE_SPRITESHEET')
     if (stagedSpritesheet) systemProperty 'konsole.spritesheet', stagedSpritesheet
     def stagedTileMap = System.getenv('KONSOLE_TILEMAP')
@@ -104,7 +104,7 @@ tasks.register('generateCartridgeManifest') {
         manifest.parentFile.mkdirs()
         manifest.text = """formatVersion=1
 apiVersion=1
-entryPoint=game.FakeGame
+entryPoint=game.KGame
 """
     }
 }

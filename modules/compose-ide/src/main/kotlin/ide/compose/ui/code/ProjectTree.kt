@@ -54,7 +54,7 @@ internal fun ProjectTreeItem(
     val isReadOnlyTextFile = !node.isDirectory && node.path.endsWith(".txt", ignoreCase = true)
     val isOpenableFile = isKotlinSource || isReadOnlyTextFile
     val isEditableGameEntry = node.path.startsWith("$gameSourceDirectory/") &&
-        node.path != "$gameSourceDirectory/FakeGame.kt"
+        node.path != "$gameSourceDirectory/KGame.kt"
     val isProtectedGameDirectory = node.isDirectory && node.path == gameSourceDirectory
     val selected = !node.isDirectory && node.path == selectedPath
     val interaction = remember(node.path) { MutableInteractionSource() }

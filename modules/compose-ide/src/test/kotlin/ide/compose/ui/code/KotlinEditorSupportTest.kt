@@ -153,7 +153,7 @@ class KotlinEditorSupportTest {
     @Test
     fun resolvesParameterTypesFromTheCurrentFile() {
         val source = """
-            class FakeGame : Game {
+            class KGame : Game {
                 override fun draw(graphics: Graphics) {
                     graphics.
                 }
@@ -344,7 +344,7 @@ class KotlinEditorSupportTest {
         val source = """
             fun greet(name: String, times: Int) {
             }
-            greet("hi", 
+            greet("hi",
         """.trimIndent()
 
         val info = analyzeParameterInfo(source, source.length)
@@ -359,7 +359,7 @@ class KotlinEditorSupportTest {
     fun showsPrimaryConstructorParametersForLocalClasses() {
         val source = """
             class Player(var x: Int, var y: Int)
-            val p = Player(0, 
+            val p = Player(0,
         """.trimIndent()
 
         val info = analyzeParameterInfo(source, source.length)

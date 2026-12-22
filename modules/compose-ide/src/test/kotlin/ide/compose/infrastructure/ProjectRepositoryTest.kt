@@ -33,7 +33,7 @@ class ProjectRepositoryTest {
             Files.createDirectories(template.resolve("gradle/wrapper"))
             Files.createFile(template.resolve("gradle/wrapper/gradle-wrapper.jar"))
             Files.writeString(template.resolve("gradle/wrapper/gradle-wrapper.properties"), "")
-            Files.writeString(template.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(template.resolve("src/main/kotlin/game/KGame.kt"), "package game\n")
             Files.writeString(template.resolve("assets/game/palette.txt"), "BACKGROUND=000000FF\n")
             Files.createFile(template.resolve("libs/konsole_runner.jar"))
 
@@ -106,7 +106,7 @@ class ProjectRepositoryTest {
             Files.createDirectories(root.resolve("src/main/kotlin/game"))
             Files.createDirectories(root.resolve("assets/game"))
             Files.createDirectories(root.resolve("libs"))
-            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("src/main/kotlin/game/KGame.kt"), "package game\n")
             Files.writeString(root.resolve("assets/game/sprites.png"), "png")
             Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
             Files.writeString(
@@ -159,7 +159,7 @@ class ProjectRepositoryTest {
             Files.createDirectories(root.resolve("src/main/kotlin/game"))
             Files.createDirectories(root.resolve("assets/game"))
             Files.createDirectories(root.resolve("libs"))
-            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("src/main/kotlin/game/KGame.kt"), "package game\n")
             Files.writeString(root.resolve("assets/game/sprites.png"), "png")
             Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
 
@@ -182,7 +182,7 @@ class ProjectRepositoryTest {
             Files.createDirectories(root.resolve("src/main/kotlin/game"))
             Files.createDirectories(root.resolve("assets/game"))
             Files.createDirectories(root.resolve("libs"))
-            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("src/main/kotlin/game/KGame.kt"), "package game\n")
             Files.writeString(root.resolve("assets/game/sprites.png"), "png")
             Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
 
@@ -223,7 +223,7 @@ class ProjectRepositoryTest {
             Files.createDirectories(root.resolve("src/main/kotlin/game"))
             Files.createDirectories(root.resolve("assets/game"))
             Files.createDirectories(root.resolve("libs"))
-            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("src/main/kotlin/game/KGame.kt"), "package game\n")
             Files.writeString(root.resolve("assets/game/sprites.png"), "png")
             Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
             Files.writeString(root.resolve(".kproject"), "project.format.version=2\n")
@@ -258,7 +258,7 @@ class ProjectRepositoryTest {
             Files.createDirectories(root.resolve("src/main/kotlin/game"))
             Files.createDirectories(root.resolve("assets/game"))
             Files.createDirectories(root.resolve("libs"))
-            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("src/main/kotlin/game/KGame.kt"), "package game\n")
             Files.writeString(root.resolve("assets/game/sprites.png"), "png")
             Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
             Files.writeString(
@@ -283,7 +283,7 @@ class ProjectRepositoryTest {
             Files.createDirectories(root.resolve("src/main/kotlin/game"))
             Files.createDirectories(root.resolve("assets/game"))
             Files.createDirectories(root.resolve("libs"))
-            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("src/main/kotlin/game/KGame.kt"), "package game\n")
             Files.writeString(root.resolve("assets/game/sprites.png"), "png")
             Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
             Files.writeString(
@@ -312,7 +312,7 @@ class ProjectRepositoryTest {
             Files.createDirectories(root.resolve("src/main/kotlin/game"))
             Files.createDirectories(root.resolve("assets/game"))
             Files.createDirectories(root.resolve("libs"))
-            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("src/main/kotlin/game/KGame.kt"), "package game\n")
             Files.writeString(root.resolve("assets/game/sprites.png"), "png")
             Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
             Files.writeString(root.resolve("assets/game/konsole.properties"), "screen.width=80\ncustom=value\n")
@@ -373,7 +373,7 @@ class ProjectRepositoryTest {
             Files.createDirectories(root.resolve("src/main/kotlin/game"))
             Files.createDirectories(root.resolve("assets/game"))
             Files.createDirectories(root.resolve("libs"))
-            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("src/main/kotlin/game/KGame.kt"), "package game\n")
             Files.writeString(root.resolve("assets/game/sprites.png"), "png")
             Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
             Files.writeString(
@@ -424,7 +424,7 @@ class ProjectRepositoryTest {
             Files.createDirectories(root.resolve("assets/game"))
             Files.createDirectories(root.resolve("libs"))
             val source = "package game\n\nfun main() = println(\"custom game\")\n"
-            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), source)
+            Files.writeString(root.resolve("src/main/kotlin/game/KGame.kt"), source)
             Files.writeString(root.resolve("assets/game/sprites.png"), "custom-sheet")
             Files.writeString(root.resolve("libs/konsole_runner.jar"), "stale engine")
             Files.writeString(
@@ -461,7 +461,7 @@ class ProjectRepositoryTest {
                 Files.readString(root.resolve(".kproject")),
             )
             assertTrue(Files.readString(root.resolve("build.gradle")).contains("KONSOLE_TILEMAP"))
-            assertEquals(source, Files.readString(root.resolve("src/main/kotlin/game/FakeGame.kt")))
+            assertEquals(source, Files.readString(root.resolve("src/main/kotlin/game/KGame.kt")))
             assertEquals("custom-sheet", Files.readString(root.resolve("assets/game/sprites.png")))
             assertEquals("CUSTOM=123456FF\n", Files.readString(root.resolve("assets/game/palette.txt")))
             assertEquals(tileFlags, Files.readString(root.resolve("assets/game/tileflags.txt")))
@@ -493,7 +493,7 @@ class ProjectRepositoryTest {
             Files.createDirectories(root.resolve("assets/game"))
             Files.createDirectories(root.resolve("libs"))
             val source = "package game\n\nimport konsole.RemovedGraphicsApi\n\nfun main( = broken\n"
-            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), source)
+            Files.writeString(root.resolve("src/main/kotlin/game/KGame.kt"), source)
             Files.writeString(root.resolve("assets/game/sprites.png"), "png")
             Files.writeString(root.resolve("libs/konsole_runner.jar"), "stale engine")
             Files.writeString(
@@ -512,7 +512,7 @@ class ProjectRepositoryTest {
             )
 
             assertEquals(root, repository.root)
-            assertEquals(source, Files.readString(root.resolve("src/main/kotlin/game/FakeGame.kt")))
+            assertEquals(source, Files.readString(root.resolve("src/main/kotlin/game/KGame.kt")))
             assertEquals("current engine", Files.readString(root.resolve("libs/konsole_runner.jar")))
             assertTrue(Files.isRegularFile(root.resolve("assets/game/palette.txt")))
             assertTrue(Files.isRegularFile(root.resolve("assets/game/tilemap.txt")))
@@ -536,7 +536,7 @@ class ProjectRepositoryTest {
             Files.createDirectories(root.resolve("src/main/kotlin/game"))
             Files.createDirectories(root.resolve("assets/game"))
             Files.createDirectories(root.resolve("libs"))
-            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("src/main/kotlin/game/KGame.kt"), "package game\n")
             Files.writeString(root.resolve("assets/game/sprites.png"), "png")
             Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
             Files.writeString(
@@ -628,7 +628,7 @@ class ProjectRepositoryTest {
             Files.createDirectories(root.resolve("src/main/kotlin/game"))
             Files.createDirectories(root.resolve("assets/game"))
             Files.createDirectories(root.resolve("libs"))
-            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("src/main/kotlin/game/KGame.kt"), "package game\n")
             Files.writeString(root.resolve("assets/game/sprites.png"), "png")
             Files.writeString(root.resolve("libs/konsole_runner.jar"), "")
 
@@ -665,7 +665,7 @@ class ProjectRepositoryTest {
             Files.createDirectories(root.resolve("modules/konsole-runner"))
             Files.createDirectories(root.resolve("modules/compose-ide"))
             assertEquals(
-                "Missing required game source: src/main/kotlin/game/FakeGame.kt",
+                "Missing required game source: src/main/kotlin/game/KGame.kt",
                 ProjectRepository.validateProjectRoot(root),
             )
 
@@ -702,7 +702,7 @@ class ProjectRepositoryTest {
             Files.createDirectories(root.resolve("src/main/resources"))
             Files.createDirectories(root.resolve("assets/game"))
             Files.createDirectories(root.resolve("libs"))
-            Files.writeString(gameSource.resolve("FakeGame.kt"), "package game\n")
+            Files.writeString(gameSource.resolve("KGame.kt"), "package game\n")
             Files.writeString(root.resolve("src/main/kotlin/game/entities/Player.kt"), "package game.entities\n")
             Files.writeString(gameSource.resolve("notes.txt"), "read-only notes\n")
             Files.writeString(root.resolve("src/main/resources/Secret.kt"), "not source")
@@ -714,7 +714,7 @@ class ProjectRepositoryTest {
             val repository = ProjectRepository.fromRoot(root)
             assertEquals(
                 listOf(
-                    "src/main/kotlin/game/FakeGame.kt",
+                    "src/main/kotlin/game/KGame.kt",
                     "src/main/kotlin/game/entities/Player.kt",
                     "src/main/kotlin/game/notes.txt",
                 ),
@@ -754,7 +754,7 @@ class ProjectRepositoryTest {
             val gameSource = root.resolve("src/main/kotlin/game")
             Files.createDirectories(gameSource)
             Files.createDirectories(root.resolve("libs"))
-            Files.writeString(gameSource.resolve("FakeGame.kt"), "package game\n")
+            Files.writeString(gameSource.resolve("KGame.kt"), "package game\n")
 
             val repository = ProjectRepository.fromRoot(root)
             assertFailsWith<IllegalArgumentException> {
@@ -777,13 +777,13 @@ class ProjectRepositoryTest {
             val nestedFolder = gameSource.resolve("entities")
             Files.createDirectories(nestedFolder)
             Files.createDirectories(root.resolve("libs"))
-            Files.writeString(gameSource.resolve("FakeGame.kt"), "package game\n")
+            Files.writeString(gameSource.resolve("KGame.kt"), "package game\n")
             Files.writeString(gameSource.resolve("Player.kt"), "package game\n")
             Files.writeString(nestedFolder.resolve("Enemy.kt"), "package game\n")
 
             val repository = ProjectRepository.fromRoot(root)
             assertFailsWith<IllegalArgumentException> {
-                repository.renameSourceEntry("src/main/kotlin/game/FakeGame.kt", "Main.kt")
+                repository.renameSourceEntry("src/main/kotlin/game/KGame.kt", "Main.kt")
             }
             assertFailsWith<IllegalArgumentException> {
                 repository.deleteSourceEntry("src/main/kotlin/game")
@@ -805,7 +805,7 @@ class ProjectRepositoryTest {
             repository.deleteSourceEntry(renamedFile)
             assertFalse(Files.exists(root.resolve(renamedFolder)))
             assertFalse(Files.exists(root.resolve(renamedFile)))
-            assertTrue(Files.exists(gameSource.resolve("FakeGame.kt")))
+            assertTrue(Files.exists(gameSource.resolve("KGame.kt")))
         } finally {
             root.toFile().deleteRecursively()
         }
@@ -819,17 +819,17 @@ class ProjectRepositoryTest {
             val gameAssets = root.resolve("assets/game")
             Files.createDirectories(gameSource)
             Files.createDirectories(gameAssets)
-            Files.writeString(gameSource.resolve("FakeGame.kt"), "package game\n")
+            Files.writeString(gameSource.resolve("KGame.kt"), "package game\n")
             Files.writeString(gameAssets.resolve("sprites.png"), "")
             Files.writeString(gameAssets.resolve("palette.txt"), "")
 
             val repository = ProjectRepository.fromRoot(root)
             assertEquals(
-                listOf("src/main/kotlin/game/FakeGame.kt"),
+                listOf("src/main/kotlin/game/KGame.kt"),
                 repository.sourceFiles(),
             )
             val treePaths = repository.projectTree().flatMap(::flattenTreePaths)
-            assertEquals(listOf("src/main/kotlin/game/FakeGame.kt"), treePaths)
+            assertEquals(listOf("src/main/kotlin/game/KGame.kt"), treePaths)
             val assetPaths = repository.projectAssets().map { it.path }
             assertTrue("assets/game/sprites.png" in assetPaths)
             assertTrue("assets/game/palette.txt" in assetPaths)
@@ -847,7 +847,7 @@ class ProjectRepositoryTest {
             val gameAssets = root.resolve("assets/game")
             Files.createDirectories(root.resolve("src/main/kotlin/game"))
             Files.createDirectories(gameAssets)
-            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("src/main/kotlin/game/KGame.kt"), "package game\n")
             Files.writeString(gameAssets.resolve("sprites.png"), "")
             Files.writeString(
                 gameAssets.resolve("konsole.properties"),
@@ -889,7 +889,7 @@ class ProjectRepositoryTest {
             val gameAssets = root.resolve("assets/game")
             Files.createDirectories(root.resolve("src/main/kotlin/game"))
             Files.createDirectories(gameAssets)
-            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("src/main/kotlin/game/KGame.kt"), "package game\n")
             Files.writeString(gameAssets.resolve("sprites.png"), "")
             Files.writeString(
                 gameAssets.resolve("konsole.properties"),
@@ -925,7 +925,7 @@ class ProjectRepositoryTest {
             val gameAssets = root.resolve("assets/game")
             Files.createDirectories(root.resolve("src/main/kotlin/game"))
             Files.createDirectories(gameAssets)
-            Files.writeString(root.resolve("src/main/kotlin/game/FakeGame.kt"), "package game\n")
+            Files.writeString(root.resolve("src/main/kotlin/game/KGame.kt"), "package game\n")
             Files.writeString(gameAssets.resolve("sprites.png"), "")
             val originalProperties = "map.width=2\nmap.height=2\n"
             Files.writeString(gameAssets.resolve("konsole.properties"), originalProperties)
@@ -954,7 +954,7 @@ class ProjectRepositoryTest {
             val gameAssets = root.resolve("assets/game")
             Files.createDirectories(gameSource)
             Files.createDirectories(gameAssets)
-            Files.writeString(gameSource.resolve("FakeGame.kt"), "package game\n")
+            Files.writeString(gameSource.resolve("KGame.kt"), "package game\n")
             Files.writeString(gameAssets.resolve("sprites.png"), "")
             Files.writeString(gameAssets.resolve("palette.txt"), "BACKGROUND=000000FF\n")
             Files.writeString(gameAssets.resolve("konsole.properties"), "screen.width=64\n")

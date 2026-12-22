@@ -21,7 +21,7 @@ class GameCartridgeTest {
             val cartridge = GameCartridge.open(archive)
             val extractedDirectory = cartridge.assetsDirectory()
             cartridge.use {
-                assertEquals("game.FakeGame", cartridge.entryPoint)
+                assertEquals("game.KGame", cartridge.entryPoint)
                 assertEquals("320", cartridge.gameProperties().getProperty("screen.width"))
                 assertNotNull(cartridge.resource("game/palette.txt"))
                 cartridge.loadPalette()
@@ -35,15 +35,15 @@ class GameCartridgeTest {
 
     @Test
     fun keepsEmbeddedKotlinSourcesInExtractedCartridge() {
-        val source = "package game\n\nclass FakeGame\n"
-        val archive = createCartridge("src/main/kotlin/game/FakeGame.kt" to source)
+        val source = "package game\n\nclass KGame\n"
+        val archive = createCartridge("src/main/kotlin/game/KGame.kt" to source)
         try {
             val cartridge = GameCartridge.open(archive)
             val extractedDirectory = cartridge.assetsDirectory()
             cartridge.use {
                 assertEquals(
                     source,
-                    Files.readString(extractedDirectory.resolve("src/main/kotlin/game/FakeGame.kt")),
+                    Files.readString(extractedDirectory.resolve("src/main/kotlin/game/KGame.kt")),
                 )
             }
             assertFalse(Files.exists(extractedDirectory))
@@ -67,7 +67,7 @@ class GameCartridgeTest {
             ZipOutputStream(Files.newOutputStream(path)).use { zip ->
                 val entries = listOf(
                     "META-INF/konsole-cartridge.properties" to
-                        "formatVersion=1\napiVersion=1\nentryPoint=game.FakeGame\n",
+                        "formatVersion=1\napiVersion=1\nentryPoint=game.KGame\n",
                 ) + files
                 entries.forEach { (name, contents) ->
                     zip.putNextEntry(ZipEntry(name))

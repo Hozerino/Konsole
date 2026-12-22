@@ -17,7 +17,7 @@ class GameFolderTest {
             Files.createDirectories(classes)
             Files.createDirectories(resources)
             Files.createDirectories(assets)
-            Files.write(classes.resolve("FakeGame.class"), byteArrayOf(0))
+            Files.write(classes.resolve("KGame.class"), byteArrayOf(0))
             Files.writeString(resources.resolve("palette.txt"), "FOLDER_BG=112233FF")
             Files.writeString(
                 resources.resolve("konsole.properties"),
