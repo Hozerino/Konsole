@@ -73,7 +73,7 @@ class StudioThemeCustomizationTest {
             StudioThemeSettings(uiFontId = "missing-ui", monoFontId = "missing-code"),
         )
         assertEquals(defaults.type, fallback.type)
-        // Pixelify is offered for interface text but not for the code selector.
+
         assertEquals("vt323", StudioFonts.codeOption("pixelify").id)
     }
 

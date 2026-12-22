@@ -37,10 +37,7 @@ internal fun statusLine(state: TileMapEditorState): String {
     return "${state.width} × ${state.height} tiles$dirty"
 }
 
-/**
- * The "no tile" paint choice. It deliberately reuses the tile-card shape, so an
- * empty cell reads as a tile type instead of a command button.
- */
+
 @Composable
 internal fun EmptyTileChoice(
     selected: Boolean,
@@ -87,10 +84,7 @@ internal fun EmptyTileChoice(
     }
 }
 
-/**
- * Checkerboard plus a slash, the standard "nothing here" pattern. Drawn as a
- * preview so the empty paint choice matches the spritesheet tiles it sits beside.
- */
+
 @Composable
 internal fun EmptyTileSwatch(modifier: Modifier) {
     val first = studioTheme.colors.WorkspaceCheckerLight

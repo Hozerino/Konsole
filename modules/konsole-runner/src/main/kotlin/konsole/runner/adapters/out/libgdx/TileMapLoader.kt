@@ -6,14 +6,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Properties
 
-/**
- * Loads the project tile map for the running game.
- *
- * The IDE stages the live map to a temp file and exposes it through the
- * `konsole.tilemap` system property, mirroring the staged spritesheet. Packaged
- * games and project folders read `game/tilemap.txt` from their assets instead.
- * Projects created before tile maps existed simply return `null`.
- */
+
 object TileMapLoader {
     fun load(assetsDirectory: Path? = null, properties: Properties = Properties()): TileMap? {
         val stagedPath = System.getProperty("konsole.tilemap")

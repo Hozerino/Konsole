@@ -15,7 +15,7 @@ import konsole.runner.application.ports.GameContentPort
 import konsole.runner.domain.FixedStepGameLoop
 import konsole.runner.domain.GameConfiguration
 
-/** LibGDX adapter that hosts a game session and presents its framebuffer. */
+
 internal class KonsoleApplication(
     private val content: GameContentPort,
     configuration: GameConfiguration,

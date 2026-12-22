@@ -12,10 +12,7 @@ internal data class ParameterHint(
     val defaultValue: String? = null,
 )
 
-/**
- * The call the caret currently sits inside. [activeIndex] is the zero-based
- * argument slot at the caret, matching how IntelliJ highlights parameter info.
- */
+
 internal data class ParameterInfo(
     val callableName: String,
     val parameters: List<ParameterHint>,
@@ -23,11 +20,7 @@ internal data class ParameterInfo(
     val description: String = "",
 )
 
-/**
- * Finds the call whose parentheses contain [cursor] and resolves its parameter
- * list from the current file, then the documented API, then a small set of
- * common Kotlin stdlib functions.
- */
+
 internal fun analyzeParameterInfo(source: String, cursor: Int): ParameterInfo? {
     if (cursor !in 0..source.length) return null
     val text = sanitizeKotlin(source)
@@ -55,7 +48,7 @@ internal  data class ResolvedParameters(
     val description: String = "",
 )
 
-/** Words that look like calls but introduce control flow rather than arguments. */
+
 internal  val nonCallableKeywords = setOf(
     "if", "for", "while", "when", "catch", "switch", "return", "throw",
 )
@@ -68,10 +61,7 @@ internal  val parameterModifiers = Regex(
     """^(?:(?:private|public|internal|protected|override|final|open|vararg|crossinline|noinline|val|var)\s+)+""",
 )
 
-/**
- * Walks backwards from the caret to the innermost unmatched opening bracket.
- * Only a `(` qualifies; being inside `[` or `{` is not a parameter list.
- */
+
 internal  fun findEnclosingCallOpen(text: String, cursor: Int): Int? {
     var depth = 0
     var index = cursor - 1
@@ -88,11 +78,7 @@ internal  fun findEnclosingCallOpen(text: String, cursor: Int): Int? {
     return null
 }
 
-/**
- * Reads the callable name in front of [openIndex], including a receiver such
- * as `graphics` in `graphics.cls(...)`. Returns null for declarations like
- * `fun draw(...)` or `class Player(...)`.
- */
+
 internal  fun callableBefore(text: String, openIndex: Int): CallableRef? {
     var index = openIndex - 1
     while (index >= 0 && text[index].isWhitespace()) index--
@@ -132,7 +118,7 @@ internal  val declarationKeywords = setOf(
     "fun", "class", "interface", "object", "constructor", "typealias",
 )
 
-/** Returns the index of the `<` that opens the type arguments ending at [close]. */
+
 internal  fun skipTypeArgumentsBackward(text: String, close: Int): Int {
     var depth = 0
     var index = close
@@ -149,7 +135,7 @@ internal  fun skipTypeArgumentsBackward(text: String, close: Int): Int {
     return close
 }
 
-/** Number of top-level commas between the opening parenthesis and the caret. */
+
 internal  fun activeArgumentIndex(text: String, openIndex: Int, cursor: Int): Int {
     var parentheses = 0
     var brackets = 0
@@ -203,7 +189,7 @@ internal  fun chooseSourceParameters(
     return ResolvedParameters(chosen)
 }
 
-/** Reads `fun name(...)` parameter lists declared in the current file. */
+
 internal  fun sourceFunctionParameters(text: String, name: String): List<List<ParameterHint>> {
     val results = mutableListOf<List<ParameterHint>>()
     var searchIndex = 0
@@ -243,7 +229,7 @@ internal  fun sourceFunctionParameters(text: String, name: String): List<List<Pa
     return results
 }
 
-/** Reads the primary constructor of `class Name(...)` in the current file. */
+
 internal  fun sourceClassParameters(text: String, name: String): List<ParameterHint>? {
     var searchIndex = 0
     while (true) {
@@ -305,7 +291,7 @@ internal  fun apiParameters(
     return ResolvedParameters(parameters, chosen.second.description)
 }
 
-/** Best-effort lookup of a receiver variable's declared or constructed type. */
+
 internal fun declaredReceiverType(text: String, receiver: String): String? {
     val first = receiver.substringBefore('.').substringBefore('(').trim()
     if (first.isEmpty()) return null

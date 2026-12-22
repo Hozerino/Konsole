@@ -1,26 +1,6 @@
 ﻿package konsole
 
-/**
- * A game running on the fantasy console.
- *
- * The runner creates the game through a constructor that takes [Graphics] and
- * [Input], in that order, and stores them for every lifecycle method:
- *
- * ```kotlin
- * class MyGame(
- *     private val graphics: Graphics,
- *     private val input: Input,
- * ) : Game {
- *     override fun initialize() {}
- *     override fun update() {}
- *     override fun draw() {}
- * }
- * ```
- *
- * [initialize] is called once before the game starts updating. [update] is
- * called at a fixed rate and should only change game state. [draw] is called
- * once per rendered frame and should only write pixels through [Graphics].
- */
+
 @ApiDoc(
     category = "Game",
     description = "Implement this interface to define a game. The runner injects Graphics and Input through the constructor, then calls initialize, update at a fixed rate, and draw each frame.",

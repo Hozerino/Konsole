@@ -67,11 +67,7 @@ import ide.compose.ui.components.rememberStudioPressLevel
 import ide.compose.ui.components.studioPressLeftBar
 import ide.compose.ui.components.studioPressedInset
 
-/**
- * Throwaway visual gallery for checking press-and-hold feedback on every
- * clickable style used by the IDE. Frontend-only: no controller, files, or
- * project state are touched. Delete this file to remove the launcher.
- */
+
 fun main() = application {
     val windowState = rememberWindowState(size = DpSize(1240.dp, 960.dp))
     Window(

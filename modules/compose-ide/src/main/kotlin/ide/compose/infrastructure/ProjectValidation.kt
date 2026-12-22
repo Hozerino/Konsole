@@ -36,11 +36,7 @@ fun validateProjectRootFiles(root: Path): String? {
     return null
 }
 
-/**
- * Checks the parts of a starter template that project creation needs but
- * does not generate itself. The spritesheet, palette, and project
- * configuration are written by [createProject], so they may be absent.
- */
+
 internal fun templateProjectValidationError(template: Path): String? {
     if (!Files.isRegularFile(template.resolve("build.gradle")) &&
         !Files.isRegularFile(template.resolve("build.gradle.kts"))

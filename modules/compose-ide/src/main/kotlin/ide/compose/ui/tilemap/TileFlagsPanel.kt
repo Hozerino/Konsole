@@ -33,14 +33,7 @@ import androidx.compose.ui.unit.sp
 import ide.compose.application.model.TileMapEditorModel
 import ide.compose.application.model.TileMapEditorState
 
-/**
- * Flag inspector for the tile selected in the Map screen's tile picker.
- *
- * Flags belong to whole 8x8 spritesheet tiles, not to individual map cells, so
- * every map cell that uses a tile shares that tile's flags. The panel keeps the
- * tile context, the toggle list, and the rename form in one quiet surface; the
- * global primary action stays reserved for running the game.
- */
+
 @Composable
 internal fun TileFlagsContent(
     editor: TileMapEditorModel,

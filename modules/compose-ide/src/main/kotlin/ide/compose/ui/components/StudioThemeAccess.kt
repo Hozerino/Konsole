@@ -18,7 +18,7 @@ internal object StudioThemes {
     val default: StudioThemeSpec = K98Theme
 
     fun byId(id: String?): StudioThemeSpec? = when (id) {
-        // Legacy stored IDs from older install-folder theme files.
+
         "win98" -> K98Theme
         "graphite" -> SharpTheme
         else -> presets.firstOrNull { it.id == id }
@@ -29,10 +29,7 @@ internal object StudioThemes {
 
 internal val LocalStudioTheme = staticCompositionLocalOf { K98Theme }
 
-/**
- * Non-composable defaults for drawing helpers and standalone preview tools.
- * Production UI reads [studioTheme] so it can follow a supplied theme.
- */
+
 internal object StudioTheme {
     val Window = K98Theme.colors.Window
     val Panel = K98Theme.colors.Panel
@@ -73,7 +70,7 @@ internal object StudioTheme {
     val FlagColors = K98Theme.colors.FlagColors
 }
 
-/** The active theme. Only valid while composing a UI subtree. */
+
 internal val studioTheme: StudioThemeSpec
     @Composable
     @ReadOnlyComposable
@@ -114,7 +111,7 @@ internal fun StudioAppTheme(
         LocalContentColor provides colors.Text,
         LocalTextSelectionColors provides TextSelectionColors(
             handleColor = colors.Selection,
-            // Keep editor text readable while preserving the selection hue.
+
             backgroundColor = colors.Selection.copy(alpha = if (theme.isDark) 0.85f else 0.55f),
         ),
     ) {
@@ -124,7 +121,7 @@ internal fun StudioAppTheme(
     }
 }
 
-/** Shared measurements so panels line up across the application. */
+
 internal object StudioMetric {
     val TitleBar = 34.dp
     val Toolbar = 42.dp

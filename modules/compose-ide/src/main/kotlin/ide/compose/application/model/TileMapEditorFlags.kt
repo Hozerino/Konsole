@@ -36,7 +36,7 @@ internal fun TileMapEditorModel.createFlag(name: String, tileIndex: Int): Boolea
     return true
 }
 
-/** Renames a flag everywhere. Game code is not rewritten. */
+
 @Synchronized
 internal fun TileMapEditorModel.renameFlag(oldName: String, newName: String): Boolean {
     val current = _state.value
@@ -68,7 +68,7 @@ internal fun TileMapEditorModel.renameFlag(oldName: String, newName: String): Bo
     return true
 }
 
-/** Deletes a flag from the registry and from every tile. */
+
 @Synchronized
 internal fun TileMapEditorModel.deleteFlag(name: String): Boolean {
     val current = _state.value
@@ -92,7 +92,7 @@ internal fun TileMapEditorModel.deleteFlag(name: String): Boolean {
     return true
 }
 
-/** Enables or disables [name] on [tileIndex]. */
+
 @Synchronized
 internal fun TileMapEditorModel.toggleFlag(name: String, enabled: Boolean, tileIndex: Int) {
     if (tileIndex < 0) {
@@ -118,6 +118,6 @@ internal fun TileMapEditorModel.toggleFlag(name: String, enabled: Boolean, tileI
     }
 }
 
-/** Number of tiles that currently use [name]. */
+
 @Synchronized
 internal fun TileMapEditorModel.flagUsage(name: String): Int = _state.value.tileFlags.values.count { name in it }

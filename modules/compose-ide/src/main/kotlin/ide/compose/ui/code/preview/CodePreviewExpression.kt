@@ -2,7 +2,7 @@ package ide.compose.ui.code.preview
 
 import ide.compose.ui.code.intellisense.*
 
-/** A statically verifiable sprite or map region at the caret. */
+
 
 internal fun parseIntLiteral(source: String): Int? {
     val trimmed = source.trim()

@@ -5,13 +5,7 @@ import konsole.TileFlags
 import java.nio.file.Files
 import java.nio.file.Path
 
-/**
- * Loads the project tile-flag registry for the running game.
- *
- * Flags are always written to `game/tileflags.txt` before Compile & Run, so
- * this follows the same lookup order as sprites and maps. A missing file means
- * the project defines no flags.
- */
+
 object TileFlagsLoader {
     fun load(assetsDirectory: Path? = null) {
         val stagedPath = System.getProperty("konsole.tileflags")

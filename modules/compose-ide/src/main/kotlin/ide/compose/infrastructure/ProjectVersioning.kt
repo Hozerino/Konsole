@@ -175,11 +175,7 @@ internal fun migrateProject(
     writeProjectVersion(metadataPath, version, currentReleaseVersion)
 }
 
-/**
- * Older starter projects forwarded the live spritesheet to the runner but
- * not the live tile map. Add the missing forwarding so Compile & Run sees
- * unsaved map edits, just like the spritesheet.
- */
+
 internal fun upgradeBuildScript(path: Path) {
     if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) return
     require(!Files.isSymbolicLink(path)) {

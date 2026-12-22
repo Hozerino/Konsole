@@ -1,6 +1,6 @@
 package konsole
 
-/** Abstract console buttons, independent of any physical keyboard or gamepad. */
+
 @ApiDoc(category = "Input", description = "Console buttons that can be queried from an Input snapshot.")
 enum class Button {
     UP,
@@ -11,12 +11,7 @@ enum class Button {
     B,
 }
 
-/**
- * Read-only input snapshot for the current update.
- *
- * Platform modules implement this (for example with libGDX's keyboard state),
- * so game code never needs to reference a windowing library.
- */
+
 @ApiDoc(
     category = "Input",
     description = "Read-only input state for the current game update.",

@@ -115,7 +115,7 @@ class IdeThemeStoreTest {
             val colors = StudioThemeResolver.resolve(loaded).colors
             assertEquals(Color(0xFF112233), colors.Text)
             assertEquals(K98Theme.colors.Window, colors.Window)
-            // A known preset ignores resolvedColors drift; only valid overrides apply.
+
             assertEquals(K98Theme.colors.Panel, colors.Panel)
             assertEquals(json, Files.readString(file))
         } finally {
@@ -157,7 +157,7 @@ class IdeThemeStoreTest {
             assertEquals("system-mono", loaded.monoFontId)
             assertFalse(StudioColorToken.EditorBackground in loaded.overrides)
             assertFalse(StudioColorToken.CodeKeyword in loaded.overrides)
-            // Snapshot entries and explicit overrides both survive, with overrides winning.
+
             assertEquals(Color(0xFF123456), loaded.overrides[StudioColorToken.Window])
             assertEquals(Color(0xFF234567), loaded.overrides[StudioColorToken.Panel])
             assertEquals(Color(0xFFABCDEF), loaded.overrides[StudioColorToken.Flag1])

@@ -23,13 +23,13 @@ if (JavaVersion.current().isJava9Compatible()) {
 }
 
 dependencies {
-  // libGDX and friends belong to the platform module, not to the pure core.
+
   implementation "com.badlogicgames.gdx:gdx:$gdxVersion"
   implementation "com.badlogicgames.gdx:gdx-backend-lwjgl3:$gdxVersion"
   implementation "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-desktop"
   implementation project(':core-api')
 
-  // Forces LWJGL3 to use at least $lwjgl3Version, currently 3.4.3, to avoid warnings on Java 25 and up.
+
   constraints{
     implementation("org.lwjgl:lwjgl:$lwjgl3Version")
     implementation("org.lwjgl:lwjgl-glfw:$lwjgl3Version")
@@ -49,11 +49,11 @@ run {
   if (stagedSpritesheet) systemProperty 'konsole.spritesheet', stagedSpritesheet
   def stagedTileMap = System.getenv('KONSOLE_TILEMAP')
   if (stagedTileMap) systemProperty 'konsole.tilemap', stagedTileMap
-// You can uncomment the next line if your IDE claims a build failure even when the app closed properly.
-  //setIgnoreExitValue(true)
-// This export helps LWJGL3 on recent JDKs and is also supported by JDK 11.
+
+
+
   jvmArgs += "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"
-// On macOS, we need to set this for the run task to allow debugging in IDEA or AS to work.
+
   if (os.contains('mac')) jvmArgs += "-XstartOnFirstThread"
 }
 
@@ -61,7 +61,7 @@ jar {
   def stagedSpritesheet = System.getenv('KONSOLE_SPRITESHEET')
   def stagedTileMap = System.getenv('KONSOLE_TILEMAP')
   archiveFileName.set('konsole_runner.jar')
-// the duplicatesStrategy matters starting in Gradle 7.0; this setting works.
+
   duplicatesStrategy = DuplicatesStrategy.EXCLUDE
   dependsOn configurations.runtimeClasspath
   if (stagedSpritesheet) {
@@ -79,19 +79,19 @@ jar {
     }
   }
   from { configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) } }
-// these "exclude" lines remove some unnecessary duplicate files in the output JAR.
+
   exclude('META-INF/INDEX.LIST', 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA')
   dependencies {
     exclude('META-INF/INDEX.LIST', 'META-INF/maven/**')
   }
-// Setting the manifest makes the JAR runnable.
-// Enabling native access helps avoid a warning when Java 24 or later runs the JAR.
-// Setting Multi-Release to true allows LWJGL3 to use different classes on recent Java versions.
-// This setting for Add-Exports ensures a warning on recent JDKs is avoided by LWJGL 3.4.2 and later.
+
+
+
+
   manifest {
     attributes 'Main-Class': application.mainClass, 'Enable-Native-Access': 'ALL-UNNAMED', 'Multi-Release': 'true', 'Add-Exports': 'java.base/jdk.internal.misc'
   }
-// this last step may help on some OSes that need extra instruction to make runnable JARs.
+
   doLast {
     file(archiveFile).setExecutable(true, false)
   }
@@ -100,14 +100,14 @@ jar {
 startScripts.dependsOn(':konsole-runner:jar')
 startScripts.classpath = project.tasks.jar.outputs.files
 
-// Helps if debugging on Linux with an Nvidia GPU.
-// This means StartupHelper won't try to restart the JVM, which can prevent debugging.
-// This only applies to Gradle tasks, not main methods debugged when launching a main() method directly.
-// As a more general solution, set the environment variable __GL_THREADED_OPTIMIZATIONS to 0 globally, on Linux
-// machines with Nvidia GPUs where you need to debug LWJGL3 apps and games.
-// You can also set __GL_THREADED_OPTIMIZATIONS to 0 in run configurations, which you would need per main() method.
-// StartupHelper will still restart the JVM to set this environment variable when run as a distributable JAR, which is
-// a good thing for end users. They won't need to ever set the debug-specific environment variable.
+
+
+
+
+
+
+
+
 tasks.withType(JavaExec.class).configureEach {
   environment("__GL_THREADED_OPTIMIZATIONS", 0)
 }

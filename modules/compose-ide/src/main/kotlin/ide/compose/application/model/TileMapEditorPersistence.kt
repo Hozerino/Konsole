@@ -14,7 +14,7 @@ internal fun TileMapEditorModel.save() {
     update { copy(isDirty = false, flagsDirty = false, status = "Saved tile map and tile flags") }
 }
 
-/** Writes only the tile-flag registry, used before Compile & Run. */
+
 @Synchronized
 internal fun TileMapEditorModel.saveFlags() {
     val current = _state.value
@@ -22,7 +22,7 @@ internal fun TileMapEditorModel.saveFlags() {
     update { copy(flagsDirty = false) }
 }
 
-/** Exports the grid to [path] for live Compile & Run staging. */
+
 @Synchronized
 internal fun TileMapEditorModel.exportTo(path: Path) {
     writeMap(path)

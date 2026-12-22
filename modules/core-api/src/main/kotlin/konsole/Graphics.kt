@@ -6,7 +6,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-/** Drawing primitives that write pixels into a [Framebuffer] using top-left screen coordinates. */
+
 @ApiDoc(
     category = "Graphics",
     description = "Pixel-art drawing operations available to a game.",
@@ -35,28 +35,19 @@ class Graphics(
     val screenHeight: Int
         get() = framebuffer.height
 
-    /** Clears the whole screen. */
+
     @ApiDoc(description = "Clears the whole screen to a project palette color.", example = "graphics.cls(\"BACKGROUND\")")
     fun cls(color: String) {
         framebuffer.clear(color)
     }
 
-    /** Sets a single pixel. */
+
     @ApiDoc(description = "Sets one pixel to a project palette color.", example = "graphics.dot(10, 12, \"WHITE\")")
     fun dot(x: Int, y: Int, color: String) {
         framebuffer.setPixel(x, y, color)
     }
 
-    /**
-     * Draws [text] with its top-left at `(x, y)` using the built-in pixel font
-     * and a project palette color.
-     *
-     * [color] defaults to the `"WHITE"` palette alias. [size] defaults to
-     * [TextSize.AUTO], which picks a readable scale for the screen size, while
-     * [TextSize.SMALL], [TextSize.MEDIUM], and [TextSize.LARGE] scale relative
-     * to the shorter screen edge. Text supports `\n` line breaks, tab stops,
-     * and clipping at the screen edges; unsupported characters draw as `?`.
-     */
+
     @ApiDoc(
         description = "Draws text with its top-left at (x, y) in a project palette color, WHITE by default. The optional size defaults to AUTO, which picks a readable scale for the screen resolution; SMALL, MEDIUM, and LARGE scale relative to the shorter screen edge. Supports line breaks and screen-edge clipping; unsupported characters draw as ?.",
         example = "graphics.print(4, 4, \"HELLO\", \"BACKGROUND\", TextSize.SMALL)",
@@ -73,7 +64,7 @@ class Graphics(
         BitmapFont.draw(framebuffer, text, x, y, scale, rgba)
     }
 
-    /** Draws tiles addressed from the sheet's top-left; dimensions are tile counts. */
+
     @ApiDoc(
         description = "Draws one or more sprite-sheet tiles at pixel position (x, y). Tile coordinates start at the sheet's top-left; optional dimensions are tile counts.",
         example = "graphics.spr(16, 16, 0, 0)",
@@ -92,19 +83,7 @@ class Graphics(
             .drawTile(framebuffer, tileX, tileY, x, y, widthTiles, heightTiles, flipX, flipY)
     }
 
-    /**
-     * Draws the project tile map.
-     *
-     * `(x, y)` is the top-left pixel of the first map cell, matching [spr].
-     * Map row `0` is drawn at `y`, and later rows extend downward.
-     * To place the map at the top-left of the screen, use `map(0, 0)`.
-     *
-     * [tileX] and [tileY] select the first map cell to draw. By default the
-     * region runs from that cell to the map's right and bottom edges, so
-     * `map(0, 0)` draws the whole map. Pass [widthTiles] and [heightTiles] to
-     * draw a smaller region. Cells containing [TileMap.EMPTY] or outside the
-     * framebuffer are skipped.
-     */
+
     @ApiDoc(
         description = "Draws the tile map, skipping cells outside the framebuffer. The destination is the top-left of the first map cell, like spr. Row 0 is drawn at y and later rows extend downward. By default the region runs from the source cell to the map edges.",
         example = "graphics.map(0, 0, 4, 1)",
@@ -168,14 +147,14 @@ class Graphics(
     private fun ceilDiv(value: Long, divisor: Long): Long =
         -Math.floorDiv(-value, divisor)
 
-    /** Returns the tile at map coordinates `(x, y)`, or -1 for an empty or outside cell. */
+
     @ApiDoc(
         description = "Returns the tile index at a map cell. Empty and outside cells return -1.",
         example = "val tile = graphics.mget(4, 6)",
     )
     fun mget(x: Int, y: Int): Int = requireTileMap()[x, y]
 
-    /** Sets the tile at map coordinates `(x, y)`. Use -1 to clear the cell. */
+
     @ApiDoc(
         description = "Sets the tile index at a map cell, optionally flipping it horizontally or vertically. Use -1 to clear the cell.",
         example = "graphics.mset(4, 6, 12, flipX = true)",
@@ -190,33 +169,28 @@ class Graphics(
         requireTileMap().setFlipped(x, y, tile, flipX, flipY)
     }
 
-    /** Returns whether the map cell at `(x, y)` is mirrored horizontally. */
+
     @ApiDoc(
         description = "Returns whether a map cell is mirrored horizontally. Empty and outside cells return false.",
         example = "if (graphics.mflipX(4, 6)) { ... }",
     )
     fun mflipX(x: Int, y: Int): Boolean = requireTileMap().flipXAt(x, y)
 
-    /** Returns whether the map cell at `(x, y)` is mirrored vertically. */
+
     @ApiDoc(
         description = "Returns whether a map cell is mirrored vertically. Empty and outside cells return false.",
         example = "if (graphics.mflipY(4, 6)) { ... }",
     )
     fun mflipY(x: Int, y: Int): Boolean = requireTileMap().flipYAt(x, y)
 
-    /**
-     * Returns whether sprite-sheet tile [tileIndex] has [flag].
-     *
-     * Empty map cells (`-1`) have no flags. Unknown flag names fail with the
-     * list of flags defined by the project.
-     */
+
     @ApiDoc(
         description = "Returns whether a sprite-sheet tile has a named flag. Empty cells (-1) have no flags.",
         example = "if (graphics.fget(tile, \"SOLID\")) { ... }",
     )
     fun fget(tileIndex: Int, flag: String): Boolean = TileFlags.get(tileIndex, flag)
 
-    /** Enables or disables a named flag on sprite-sheet tile [tileIndex]. */
+
     @ApiDoc(
         description = "Enables or disables a named flag on a sprite-sheet tile.",
         example = "graphics.fset(12, \"SOLID\", true)",
@@ -229,27 +203,14 @@ class Graphics(
         TileFlags.set(tileIndex, flag, value)
     }
 
-    /**
-     * Returns whether sprite-sheet tile [tileIndex] has [flag].
-     *
-     * This is a named alias of [fget] for game code that reads the flag from a
-     * tile index instead of working in map pixels.
-     */
+
     @ApiDoc(
         description = "Returns whether a sprite-sheet tile has a named flag. Alias of fget for tile-based checks.",
         example = "if (graphics.getFlagTile(tile, \"SOLID\")) { ... }",
     )
     fun getFlagTile(tileIndex: Int, flag: String): Boolean = fget(tileIndex, flag)
 
-    /**
-     * Returns whether the map tile containing map pixel `(x, y)` has [flag].
-     *
-     * `(x, y)` uses map pixel coordinates: `(0, 0)` is the top-left pixel of
-     * map cell `(0, 0)`, and later rows extend downward. The cell is found with
-     * the map's tile size, then its sprite-sheet tile is checked. Empty cells
-     * and out-of-map pixels return `false`; unknown flag names fail with the
-     * list of flags defined by the project.
-     */
+
     @ApiDoc(
         description = "Returns whether the map tile at a map pixel has a named flag. Use pixel coordinates with (0,0) at the top-left of the map.",
         example = "if (graphics.getFlagPixel(playerX, playerY, \"SOLID\")) { ... }",
@@ -264,7 +225,7 @@ class Graphics(
     private fun requireTileMap(): TileMap =
         requireNotNull(tileMap) { "No tile map was provided to Graphics" }
 
-    /** Draws a one-pixel-wide line from `(x0, y0)` to `(x1, y1)`. */
+
     @ApiDoc(description = "Draws a one-pixel-wide line between two points.", example = "graphics.line(2, 2, 20, 12, \"WHITE\")")
     fun line(x0: Int, y0: Int, x1: Int, y1: Int, color: String) {
         val rgba = Palette.resolve(color)
@@ -291,7 +252,7 @@ class Graphics(
         }
     }
 
-    /** Draws a filled circle with an integer radius. */
+
     @ApiDoc(description = "Draws a filled circle with an integer radius.", example = "graphics.circle(32, 32, 8, \"PLAYER\")")
     fun circle(x: Int, y: Int, radius: Int, color: String) {
         if (radius < 0) return
@@ -323,7 +284,7 @@ class Graphics(
         }
     }
 
-    /** Draws a filled circle with a fractional radius. */
+
     @ApiDoc(description = "Draws a filled circle with a fractional radius.", example = "graphics.circle(32, 32, 8.5f, \"PLAYER\")")
     fun circle(cx: Int, cy: Int, radius: Float, color: String) {
         if (radius < 0f) return
@@ -347,18 +308,13 @@ class Graphics(
         }
     }
 
-    /** Draws a filled rectangle. Both corners are inclusive. */
+
     @ApiDoc(description = "Draws a filled rectangle. Both corners are inclusive.", example = "graphics.rect(4, 4, 20, 12, \"GREEN\")")
     fun rect(x1: Int, y1: Int, x2: Int, y2: Int, color: String) {
         fillRect(x1, y1, x2, y2, color)
     }
 
-    /**
-     * Draws a rectangle with an optional fill.
-     *
-     * Both corners are inclusive. Coordinates may be supplied in any order;
-     * the rectangle is normalised internally and clipped to the screen.
-     */
+
     @ApiDoc(description = "Draws a rectangle with an outline and optional fill. Both corners are inclusive.", example = "graphics.rect(4, 4, 20, 12, \"WHITE\", \"GREEN\")")
     fun rect(
         x1: Int,
@@ -399,7 +355,7 @@ class Graphics(
         }
     }
 
-    /** Draws a filled rectangle. Both corners are inclusive. */
+
     @ApiDoc(description = "Draws a filled rectangle. Both corners are inclusive.", example = "graphics.fillRect(4, 4, 20, 12, \"GREEN\")")
     fun fillRect(x1: Int, y1: Int, x2: Int, y2: Int, color: String) {
         val rgba = Palette.resolve(color)

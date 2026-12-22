@@ -1,6 +1,6 @@
 package konsole
 
-/** Fixed colors and palette aliases for engine tests. Game code uses the project palette instead. */
+
 internal object TestColors {
     val BLACK = 0x000000FF
     val WHITE = 0xFFFFFFFF.toInt()

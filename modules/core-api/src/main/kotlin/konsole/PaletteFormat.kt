@@ -2,23 +2,15 @@ package konsole
 
 import java.util.Locale
 
-/**
- * One project palette entry. [alias] is the string name game code passes to
- * drawing methods, and [color] is the RGBA8888 value. Palette colors added from
- * the spritesheet may start without an alias.
- */
+
 data class PaletteEntry(
     val alias: String = "",
     val color: Int = 0,
 )
 
-/**
- * Reads and writes project palettes. Each non-comment line is
- * `ALIAS=RRGGBBAA`; the alias may be empty for a color discovered on a
- * spritesheet. Blank lines and lines starting with `//` or `;` are ignored.
- */
+
 object PaletteFormat {
-    /** The starter palette is sourced from the project template's palette file. */
+
     val DEFAULT: List<PaletteEntry> = run {
         val resource = PaletteFormat::class.java.getResourceAsStream("/template-palette.txt")
             ?: throw IllegalStateException("The template palette resource was not found.")

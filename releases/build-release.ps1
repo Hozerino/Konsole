@@ -20,7 +20,7 @@ Deletes and repopulates releases/build/template-gradle-home. Requires internet.
 
 .PARAMETER Info
 Passes --info to Gradle for detailed task, dependency, and cache logs.
-#>
+
 param(
     [string]$JdkPath = $env:JAVA_HOME,
     [string]$OutputDirectory,

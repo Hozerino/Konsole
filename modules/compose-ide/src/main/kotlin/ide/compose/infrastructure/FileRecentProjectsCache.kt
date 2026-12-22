@@ -8,10 +8,7 @@ import java.nio.file.Paths
 import java.nio.file.StandardCopyOption
 import java.util.Properties
 
-/**
- * Tiny properties-file cache stored beside the IDE. It intentionally keeps only
- * the recent projects' name, version, and path.
- */
+
 class FileRecentProjectsCache(
     private val file: Path,
     private val maxEntries: Int = DEFAULT_MAX_ENTRIES,

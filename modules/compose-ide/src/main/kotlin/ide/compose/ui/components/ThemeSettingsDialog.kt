@@ -27,11 +27,7 @@ internal enum class SettingsTab(val label: String) {
     Project("Project"),
 }
 
-/**
- * Shared theme customization dialog opened from the top Settings button on
- * both the start screen and the editor window. Edits stay in a local draft
- * with a live preview until Apply; Cancel discards them.
- */
+
 @Composable
 internal fun ThemeSettingsDialog(
     currentSettings: StudioThemeSettings,

@@ -1,14 +1,9 @@
 package ide.compose.ui.code
 
-/** One non-overlapping occurrence of the find query in the editor text. */
+
 internal data class EditorMatch(val start: Int, val end: Int)
 
-/**
- * Finds non-overlapping matches of [query] in [text].
- *
- * Empty queries never match. Matching walks forward by the query length so
- * replacing a result cannot make the same characters match twice.
- */
+
 internal fun findEditorMatches(
     text: String,
     query: String,
@@ -26,10 +21,7 @@ internal fun findEditorMatches(
     return matches
 }
 
-/**
- * Returns the match that owns the current selection, or the first match that
- * starts at or after it. Returns -1 when the selection is after every match.
- */
+
 internal fun activeEditorMatch(
     matches: List<EditorMatch>,
     selectionStart: Int,
@@ -43,7 +35,7 @@ internal fun activeEditorMatch(
     return matches.indexOfFirst { it.start >= selectionStart }
 }
 
-/** Applies all [matches] to [text] in one pass, preserving text between them. */
+
 internal fun replaceAllEditorMatches(
     text: String,
     matches: List<EditorMatch>,

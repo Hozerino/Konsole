@@ -2,7 +2,7 @@ package konsole.runner.domain
 
 import kotlin.math.min
 
-/** Advances game logic at a fixed rate while bounding catch-up work per frame. */
+
 class FixedStepGameLoop(
     targetFps: Int = DEFAULT_TARGET_FPS,
     private val maxFrameTime: Float = DEFAULT_MAX_FRAME_TIME,

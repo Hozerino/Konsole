@@ -34,11 +34,7 @@ internal enum class StudioGlyphKind {
     Gear,
 }
 
-/**
- * Crisp 12x12 pixel glyphs. Each glyph is authored as a tiny bitmask so icons
- * stay sharp and square-ended at any UI zoom instead of turning into rounded
- * vector strokes.
- */
+
 @Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun StudioGlyph(

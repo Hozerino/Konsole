@@ -139,8 +139,8 @@ internal fun SourceEditor(
     LaunchedEffect(cursorLine, cursorColumn) {
         onCaretPositionChange(cursorLine + 1, cursorColumn)
     }
-    // Show parameter info only after the caret has rested inside a call for a
-    // moment; every edit or move cancels the pending hint.
+
+
     LaunchedEffect(editorValue.text, cursor, editorValue.selection, findVisible) {
         parameterInfo = null
         if (!editorValue.selection.collapsed || findVisible) return@LaunchedEffect
@@ -148,8 +148,8 @@ internal fun SourceEditor(
         delay(PARAMETER_INFO_DELAY_MS)
         parameterInfo = info
     }
-    // Show sprite/tilemap preview only after the caret rests over a complete,
-    // valid call for the same delay; moving or editing hides it immediately.
+
+
     LaunchedEffect(
         editorValue.text,
         cursor,

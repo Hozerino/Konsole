@@ -55,11 +55,11 @@ internal fun TileMapEditorModel.cancelPaste() {
     update { copy(status = "Paste cancelled") }
 }
 
-/** True while the editor is waiting for a click to place the clipboard. */
+
 @Synchronized
 internal fun TileMapEditorModel.isPasting(): Boolean = pasteMode
 
-/** The clipped clipboard block that will be placed at the current hover cell. */
+
 @Synchronized
 internal fun TileMapEditorModel.pastePreview(): TileMapPastePreview? {
     if (!pasteMode) return null
@@ -75,10 +75,7 @@ internal fun TileMapEditorModel.pastePreview(): TileMapPastePreview? {
     )
 }
 
-/**
- * The brush block that a pencil click would place at the current hover
- * cell, already mirrored by the brush flip toggles and clipped to the map.
- */
+
 @Synchronized
 internal fun TileMapEditorModel.brushPreview(): List<TileMapPreviewCell> {
     if (pasteMode) return emptyList()

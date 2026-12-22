@@ -1,9 +1,6 @@
 package konsole
 
-/**
- * Low-level RGBA8888 helpers. Game colors come from the project palette and are
- * passed to drawing methods as strings, for example `graphics.cls("BACKGROUND")`.
- */
+
 @ApiDoc(
     category = "Colors",
     description = "Low-level RGBA8888 helpers. Drawing methods take project palette aliases as strings, such as \"BACKGROUND\".",

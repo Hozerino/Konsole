@@ -81,10 +81,7 @@ internal fun studioHsvColor(
     return Color(argb)
 }
 
-/**
- * The color preview square itself acts as the picker button. Hovering or
- * opening the picker adds an accent ring and a small pencil cue.
- */
+
 @Composable
 internal fun StudioColorSwatchButton(
     color: Color,

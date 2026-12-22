@@ -14,8 +14,8 @@ internal object DesktopGameHost : GameHostPort {
                 KonsoleApplication(content, configuration),
                 Lwjgl3ApplicationConfiguration().apply {
                     setTitle("Konsole")
-                    // The console has no audio API yet. Disabling LibGDX audio also avoids
-                    // opening an idle OpenAL output device, which can emit a faint hiss.
+
+
                     disableAudio(true)
                     useVsync(true)
                     setForegroundFPS(Lwjgl3ApplicationConfiguration.getDisplayMode().refreshRate + 1)

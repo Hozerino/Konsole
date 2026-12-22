@@ -1,10 +1,6 @@
 package konsole
 
-/**
- * Pixel data for a sprite sheet. Sprite indices count left-to-right, then
- * top-to-bottom. Pixel and screen coordinates use a top-left origin, with y
- * growing downwards.
- */
+
 @ApiDoc(
     category = "SpriteSheet",
     description = "Immutable pixel data for a sprite sheet, divided into tiles.",
@@ -35,15 +31,11 @@ class SpriteSheet(
     val rows: Int
         get() = height / tileHeight
 
-    /** Total number of addressable tiles on this sheet. */
+
     val tileCount: Int
         get() = columns * rows
 
-    /**
-     * Draws a rectangular pixel region. Source and destination coordinates use
-     * a top-left origin, with y growing downwards.
-     * Transparent source pixels leave the destination unchanged.
-     */
+
     @ApiDoc(
         description = "Draws a pixel region from the sheet. Source coordinates start at the top-left.",
         example = "sheet.drawRegion(framebuffer, 0, 0, 16, 16, 8, 8)",
@@ -80,10 +72,7 @@ class SpriteSheet(
         }
     }
 
-    /**
-     * Draws a rectangular group of tiles addressed from the sheet's top-left.
-     * Width and height are tile counts; use [drawRegion] for pixel dimensions.
-     */
+
     @ApiDoc(
         description = "Draws a rectangular group of tiles from the sheet.",
         example = "sheet.drawTile(framebuffer, 0, 0, 16, 16)",

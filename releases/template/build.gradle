@@ -17,14 +17,14 @@ repositories {
 }
 
 dependencies {
-    // The Konsole engine and the desktop runner ship as a fat JAR in libs/. It
-    // stay JARs; do not unpack them into the build.
+
+
     implementation fileTree(dir: 'libs', include: ['*.jar'])
 
-    // Add extra project dependencies here. Gradle resolves them on the first
-    // build and caches them in the IDE's runtime/gradle folder. The bundled
-    // cache already covers the default engine jars without a network.
-    // implementation 'com.example:some-library:1.2.3'
+
+
+
+
 }
 
 application {
@@ -53,14 +53,14 @@ run {
     if (stagedTileMap) systemProperty 'konsole.tilemap', stagedTileMap
 }
 
-// ---------------------------------------------------------------------------
-// Self-contained game release
-//
-// A plain `jar` only contains the game's own classes and assets; it still needs
-// the engine JAR and a Java installation at runtime. `packageGameRelease`
-// instead builds one runnable JAR and lets jpackage create a native app image
-// with a private Java runtime, then zips that image for sharing.
-// ---------------------------------------------------------------------------
+
+
+
+
+
+
+
+
 
 def releaseAppName = (project.findProperty('konsoleReleaseName') ?: project.name).toString()
 def releaseAppVersion = (project.findProperty('projectVersion') ?: '1.0.0').toString()
@@ -79,9 +79,9 @@ def cartridgeManifest = layout.buildDirectory.file('cartridge/META-INF/konsole-c
 def cartridgeArchive = layout.buildDirectory.file("distributions/${releaseSafeName}.kcart")
 def runnerJar = file('libs/konsole_runner.jar')
 
-// jpackage and jlink need a full JDK: a jpackage binary plus the `jmods`
-// directory next to it. Prefer JAVA_HOME (the portable IDE sets it to its
-// bundled JDK) and fall back to the JDK running Gradle.
+
+
+
 def releaseJdkCandidates = []
 if (System.getenv('JAVA_HOME')) {
     releaseJdkCandidates << new File(System.getenv('JAVA_HOME'))

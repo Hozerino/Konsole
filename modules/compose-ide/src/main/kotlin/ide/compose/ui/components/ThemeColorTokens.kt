@@ -2,7 +2,7 @@ package ide.compose.ui.components
 
 import androidx.compose.ui.graphics.Color
 
-/** Curated groups shown in the simple color editor. */
+
 internal enum class StudioColorGroup(val label: String) {
     Chrome("Core chrome"),
     Workspace("Workspace"),
@@ -11,17 +11,14 @@ internal enum class StudioColorGroup(val label: String) {
     Flags("Flags"),
 }
 
-/**
- * Every editable color token in [StudioColors]. Tokens are ordered by group so
- * the advanced editor and persisted JSON can iterate them deterministically.
- */
+
 internal enum class StudioColorToken(
     val id: String,
     val label: String,
     val group: StudioColorGroup,
     val simple: Boolean = false,
 ) {
-    // Core chrome.
+
     Window("window", "Window / panels", StudioColorGroup.Chrome, simple = true),
     Panel("panel", "Panel", StudioColorGroup.Chrome),
     PanelRaised("panelRaised", "Raised panel", StudioColorGroup.Chrome),
@@ -51,7 +48,7 @@ internal enum class StudioColorToken(
     PressedBorder("pressedBorder", "Pressed border", StudioColorGroup.Chrome),
     Scrim("scrim", "Modal scrim", StudioColorGroup.Chrome),
 
-    // Workspace and editors.
+
     Desktop("desktop", "Desktop", StudioColorGroup.Workspace, simple = true),
     WorkspaceBackground("workspaceBackground", "Workspace", StudioColorGroup.Workspace, simple = true),
     WorkspaceCheckerLight("workspaceCheckerLight", "Checker light", StudioColorGroup.Workspace),
@@ -62,7 +59,7 @@ internal enum class StudioColorToken(
     EditorBackground("editorBackground", "Editor background", StudioColorGroup.Workspace, simple = true),
     InputBackground("inputBackground", "Input background", StudioColorGroup.Workspace),
 
-    // Syntax and search.
+
     CodeKeyword("codeKeyword", "Keyword", StudioColorGroup.Syntax, simple = true),
     CodeString("codeString", "String", StudioColorGroup.Syntax, simple = true),
     CodeNumber("codeNumber", "Number", StudioColorGroup.Syntax, simple = true),
@@ -71,7 +68,7 @@ internal enum class StudioColorToken(
     SearchHighlight("searchHighlight", "Search highlight", StudioColorGroup.Syntax, simple = true),
     SearchHighlightActive("searchHighlightActive", "Active search highlight", StudioColorGroup.Syntax),
 
-    // Status colors.
+
     Success("success", "Success", StudioColorGroup.Status, simple = true),
     Warning("warning", "Warning", StudioColorGroup.Status, simple = true),
     Error("error", "Error", StudioColorGroup.Status, simple = true),
@@ -80,7 +77,7 @@ internal enum class StudioColorToken(
     StatusRunning("statusRunning", "Running status", StudioColorGroup.Status),
     StatusCrashed("statusCrashed", "Crashed status", StudioColorGroup.Status),
 
-    // Flag markers.
+
     Flag1("flag1", "Flag 1", StudioColorGroup.Flags, simple = true),
     Flag2("flag2", "Flag 2", StudioColorGroup.Flags, simple = true),
     Flag3("flag3", "Flag 3", StudioColorGroup.Flags, simple = true),
@@ -90,7 +87,7 @@ internal enum class StudioColorToken(
     Flag7("flag7", "Flag 7", StudioColorGroup.Flags, simple = true),
     Flag8("flag8", "Flag 8", StudioColorGroup.Flags, simple = true);
 
-    /** Tokens whose tone follows another token unless explicitly overridden. */
+
     val derivedFrom: StudioColorToken?
         get() = when (this) {
             Panel, PanelRaised, Border, BorderStrong, BevelLight, BevelSoftLight,

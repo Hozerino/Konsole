@@ -15,12 +15,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/**
- * Shared pressed-state level for interactive controls.
- *
- * K98 buttons answer immediately: pressing snaps to 1 while the pointer is
- * held, and releasing snaps back to 0 with no lingering animation.
- */
+
 @Composable
 internal fun rememberStudioPressLevel(
     interaction: InteractionSource,
@@ -34,11 +29,11 @@ internal fun rememberStudioPressLevel(
     return if (enabled) level.value else 0f
 }
 
-/** Blends a resting color toward a pressed color without changing layout. */
+
 internal fun pressColor(base: Color, pressed: Color, level: Float): Color =
     if (level <= 0.001f) base else lerp(base, pressed, level.coerceIn(0f, 1f))
 
-/** Left-edge accent bar that appears while a row is held. */
+
 @Composable
 internal fun Modifier.studioPressLeftBar(
     level: Float,
@@ -56,11 +51,7 @@ internal fun Modifier.studioPressLeftBar(
     }
 }
 
-/**
- * Crisp pressed inset used by compact list rows that do not build a full
- * bevel: a one-pixel dark edge on the top/left and a light edge on the
- * bottom/right. Draws inside the existing bounds so nothing shifts.
- */
+
 @Composable
 internal fun Modifier.studioPressedInset(
     level: Float,

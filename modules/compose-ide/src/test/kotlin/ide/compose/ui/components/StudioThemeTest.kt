@@ -38,7 +38,7 @@ class StudioThemeTest {
         val second = flagColor("solid", palette)
         assertEquals(first, second)
         assertTrue(first in palette)
-        // The compatibility helper matches the production theme by default.
+
         assertEquals(first, flagColor("solid"))
     }
 }

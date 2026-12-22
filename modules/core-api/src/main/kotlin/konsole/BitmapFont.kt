@@ -4,13 +4,7 @@ import javax.imageio.ImageIO
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/**
- * Text sizes accepted by [Graphics.print].
- *
- * Sizes scale with the shorter screen edge so text stays usable across the
- * console's dynamic resolutions. [AUTO] picks an adaptive body size, while
- * [SMALL], [MEDIUM], and [LARGE] choose relative tiers.
- */
+
 @ApiDoc(
     category = "Graphics",
     description = "Text sizes for graphics.print. AUTO picks a readable default for the screen resolution; SMALL, MEDIUM, and LARGE scale relative to the shorter screen edge.",
@@ -23,15 +17,7 @@ enum class TextSize {
     LARGE,
 }
 
-/**
- * Built-in 5x7 pixel font used by [Graphics.print].
- *
- * Glyphs live in `konsole/font.png` as a 16x6 grid of 6x8 cells covering
- * printable ASCII (`' '` through `'~'`) in row-major order. Each glyph is the
- * top-left 5x7 pixels of its cell; pixels with at least 50% alpha are tinted
- * with the requested palette color. Keeping the font as a PNG makes glyphs
- * easy to edit in a pixel-art editor.
- */
+
 internal object BitmapFont {
     const val GLYPH_WIDTH = 5
     const val GLYPH_HEIGHT = 7

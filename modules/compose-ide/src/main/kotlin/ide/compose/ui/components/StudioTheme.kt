@@ -118,11 +118,7 @@ internal val K98Theme = StudioThemeSpec(
     type = K98Typography,
 )
 
-/**
- * Sharp is a dark recolor of the K98 chrome and metrics. Palette values come
- * from the IDE's original flat dark theme, while bevels, hover, pressed,
- * selection, and pixel typography follow the K98 control language.
- */
+
 internal val SharpTheme = StudioThemeSpec(
     id = "sharp",
     name = "Sharp",

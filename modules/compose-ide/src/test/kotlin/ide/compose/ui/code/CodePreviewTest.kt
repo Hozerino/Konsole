@@ -294,7 +294,7 @@ class CodePreviewTest {
             "Map width and height must be positive.",
             analyze("graphics.map(0, 0, 0, 0, 0, 1)", mapWidth = 8, mapHeight = 8)?.errorMessage,
         )
-        // Sheet has 64 tiles (8x8); tile index 64 is out of bounds at runtime.
+
         assertEquals(
             "Map cell (0, 0) uses tile 64, but the sprite sheet has 64 tiles.",
             analyze("graphics.map(0, 0)", sheetWidth = 64, sheetHeight = 64) { _, _ -> 64 }?.errorMessage,
@@ -318,7 +318,7 @@ class CodePreviewTest {
         val sheetWidth = 16
         val sheetHeight = 16
         val pixels = IntArray(sheetWidth * sheetHeight)
-        // Tile 0 (top-left 8x8): solid red RGBA (0xFF0000FF)
+
         for (y in 0 until 8) {
             for (x in 0 until 8) {
                 pixels[y * sheetWidth + x] = 0xFF0000FF.toInt()
@@ -401,7 +401,7 @@ class CodePreviewTest {
         val bitmap = renderTileMapPreviewImage(preview, sheetWidth, sheetHeight, pixels)
         assertNotNull(bitmap)
         val pixelMap = bitmap.toPixelMap()
-        // The source tile is red on the left and green on the right; flipping puts green first.
+
         assertEquals(1f, pixelMap[0, 0].green)
         assertEquals(1f, pixelMap[7, 0].red)
     }

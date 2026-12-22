@@ -25,11 +25,7 @@ internal fun SpriteSheetEditorModel.addPaletteColor(color: Int) {
     }
 }
 
-/**
- * Changes [color] to [newColor] while keeping its alias. Pixels painted
- * with [color] follow the recolor so the sheet stays in sync with the
- * palette file.
- */
+
 @Synchronized
 internal fun SpriteSheetEditorModel.recolorPaletteColor(color: Int, newColor: Int) {
     val current = _state.value
@@ -85,11 +81,7 @@ internal fun SpriteSheetEditorModel.renameSelectedColor(alias: String) {
     renamePaletteColor(_state.value.selectedColor, alias)
 }
 
-/**
- * Names [color] without changing the active paint color. The spritesheet
- * palette shows every distinct color once, so only the first entry for a
- * color is renamed when duplicate aliases exist in the palette file.
- */
+
 @Synchronized
 internal fun SpriteSheetEditorModel.renamePaletteColor(color: Int, alias: String) {
     val current = _state.value
@@ -133,7 +125,7 @@ internal fun SpriteSheetEditorModel.removeSelectedPaletteColor() {
     removePaletteColor(_state.value.selectedColor)
 }
 
-/** Removes [color] from the palette when no pixel still uses it. */
+
 @Synchronized
 internal fun SpriteSheetEditorModel.removePaletteColor(color: Int) {
     val current = _state.value
@@ -164,7 +156,7 @@ internal fun SpriteSheetEditorModel.removePaletteColor(color: Int) {
 @Synchronized
 internal fun SpriteSheetEditorModel.pixelCount(color: Int): Int = pixels.count { it == color }
 
-/** A consistent snapshot of per-color pixel usage for palette summaries. */
+
 @Synchronized
 internal fun SpriteSheetEditorModel.pixelCountsSnapshot(): Map<Int, Int> = pixelCounts.toMap()
 

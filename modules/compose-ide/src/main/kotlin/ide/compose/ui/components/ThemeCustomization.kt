@@ -13,11 +13,7 @@ internal fun List<Color>.replacingFlag(index: Int, value: Color): List<Color> {
     return updated
 }
 
-/**
- * Auto-derives related tones from an edited source token. Only tokens whose
- * source chain contains an explicit override are derived, so untouched presets
- * keep their authored values exactly.
- */
+
 internal fun deriveStudioColor(token: StudioColorToken, source: Color, isDark: Boolean): Color {
     val sourceLuminance = source.luminance()
     val lightSource = sourceLuminance > 0.42f
@@ -70,7 +66,7 @@ internal fun deriveStudioColor(token: StudioColorToken, source: Color, isDark: B
     }
 }
 
-/** User-editable theme state: a base preset, token overrides, and font picks. */
+
 internal data class StudioThemeSettings(
     val baseId: String = StudioThemes.default.id,
     val overrides: Map<StudioColorToken, Color> = emptyMap(),

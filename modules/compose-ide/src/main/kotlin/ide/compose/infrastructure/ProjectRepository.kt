@@ -11,7 +11,7 @@ import java.nio.file.Path
 import java.util.Properties
 import konsole.PaletteEntry
 
-/** File-system-backed workspace facade for one project root. */
+
 class ProjectRepository private constructor(override val root: Path) : ProjectWorkspace {
     override val projectName: String by lazy { readProjectName() }
     override val projectVersion: String by lazy { readProjectVersion() }
@@ -80,11 +80,7 @@ class ProjectRepository private constructor(override val root: Path) : ProjectWo
         }
     }
 
-    /**
-     * The only project files exposed to the user: the game code tree plus the
-     * spritesheet, palette, and game configuration. Gradle, wrapper, and
-     * dependency files stay hidden.
-     */
+
     override fun projectAssets(): List<ide.compose.domain.ProjectAsset> = buildList {
         add(ide.compose.domain.ProjectAsset("sprites.png", pathPolicy.toProjectRelativePath(spritesheetPath), ide.compose.domain.ProjectAssetKind.SPRITESHEET))
         add(ide.compose.domain.ProjectAsset("tilemap.txt", pathPolicy.toProjectRelativePath(tileMapPath), ide.compose.domain.ProjectAssetKind.TILEMAP))

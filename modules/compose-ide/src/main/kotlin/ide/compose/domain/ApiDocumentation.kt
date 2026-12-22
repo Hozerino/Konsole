@@ -47,11 +47,7 @@ internal data class ApiType(
     val isEnum: Boolean,
 )
 
-/**
- * Builds the documented API index by scanning the classpath for [ApiDoc]
- * annotations. New annotated classes in the engine package are picked up
- * automatically; there is no list of API types to maintain here.
- */
+
 internal object ApiDocumentation {
     private const val API_PACKAGE = "konsole"
     private const val API_PACKAGE_PATH = "konsole"
@@ -69,11 +65,7 @@ internal object ApiDocumentation {
 
     fun types(): List<ApiType> = apiTypes
 
-    /**
-     * Builds the reflection index ahead of time. Callers can invoke this from a
-     * background thread so the first `.` completion does not scan the classpath
-     * on the UI thread.
-     */
+
     fun warmUp() {
         apiTypes
     }
@@ -320,8 +312,8 @@ internal object ApiDocumentation {
         }
 
         if (names.isEmpty()) {
-            // Fall back to package-directory resources for class path entries
-            // that do not expose the marker class directly.
+
+
             val packageResources = runCatching {
                 loader.getResources(API_PACKAGE_PATH).toList()
             }.getOrDefault(emptyList())

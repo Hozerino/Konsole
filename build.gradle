@@ -19,7 +19,7 @@ allprojects {
   apply plugin: 'eclipse'
   apply plugin: 'idea'
 
-  // This allows you to "Build and run using IntelliJ IDEA", an option in IDEA's Settings.
+
   idea {
     module {
       outputDir = file('build/classes/java/main')
@@ -42,7 +42,7 @@ subprojects {
   repositories {
     mavenCentral()
     google()
-    // You may want to remove the following line if you have errors downloading dependencies.
+
     mavenLocal()
     maven { url = 'https://central.sonatype.com/repository/maven-snapshots/' }
     maven { url = 'https://jitpack.io' }
@@ -252,8 +252,8 @@ tasks.register('stageReleaseBundle', Sync) {
   from(releaseStagingDirectory)
   from(releaseTemplateGradleHome) {
     into 'runtime/gradle'
-    // Lock files belong to the machine that warmed the cache. They can be
-    // locked by a running Gradle daemon, so never ship them to users.
+
+
     exclude 'daemon/**', 'kotlin-profile/**', '.tmp/**', 'build-cache-*/**', 'native/**', 'notifications/**'
     exclude '**/*.lock'
   }

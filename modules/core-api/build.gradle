@@ -5,7 +5,7 @@ plugins {
 eclipse.project.name = appName + '-core-api'
 
 dependencies {
-  // Pure Kotlin/JVM game core. Keep libGDX out of this module.
+
   api "org.jetbrains.kotlinx:kotlinx-coroutines-core:$kotlinxCoroutinesVersion"
 
   testImplementation "org.jetbrains.kotlin:kotlin-test-junit:$kotlin_version"

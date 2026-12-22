@@ -71,7 +71,7 @@ class SpriteSheetEditorModel(
     val tileRows: Int
         get() = height / TILE_SIZE
 
-    /** Number of addressable 8x8 tiles on this sheet. */
+
     val tileCount: Int
         get() = tileColumns * tileRows
 

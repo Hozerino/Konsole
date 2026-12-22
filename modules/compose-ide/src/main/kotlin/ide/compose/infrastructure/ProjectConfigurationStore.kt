@@ -9,7 +9,7 @@ import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.util.Properties
 
-/** Reads and updates konsole.properties and the tile-map dimensions it owns. */
+
 internal class ProjectConfigurationStore(
     private val propertiesPath: Path,
     private val tileMapPath: Path,

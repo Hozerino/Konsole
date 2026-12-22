@@ -6,11 +6,7 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch
 import konsole.Framebuffer
 import java.nio.ByteOrder
 
-/**
- * Uploads the CPU-side [Framebuffer] into a libGDX [Texture] and draws it as a
- * single quad. Nearest-neighbour filtering keeps every console pixel crisp when
- * the texture is scaled up to the window resolution.
- */
+
 class FramebufferRenderer(
     private val framebuffer: Framebuffer
 ) {
@@ -36,8 +32,8 @@ class FramebufferRenderer(
         val buffer = pixmap.pixels
         buffer.clear()
 
-        // Pixmap stores RGBA8888 as R, G, B, A bytes. A big-endian int view
-        // writes each packed colour in exactly that order on every host.
+
+
         val target = buffer.duplicate().order(ByteOrder.BIG_ENDIAN).asIntBuffer()
         framebuffer.writeTo(target, flipVertically = false)
 

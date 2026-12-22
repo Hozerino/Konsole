@@ -5,7 +5,7 @@ import com.badlogic.gdx.Input as GdxInput
 import konsole.Button
 import konsole.Input
 
-/** Maps the abstract console buttons onto the desktop keyboard. */
+
 class KeyboardInput : Input {
     override fun isPressed(button: Button): Boolean = when (button) {
         Button.UP -> isKeyPressed(GdxInput.Keys.UP) || isKeyPressed(GdxInput.Keys.W)

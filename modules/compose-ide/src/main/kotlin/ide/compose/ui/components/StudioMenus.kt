@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 
-/** Small keyboard-shortcut popover so inspectors stay free of cheat sheets. */
+
 @Composable
 internal fun StudioHelpPopover(
     title: String,
@@ -128,7 +128,7 @@ internal data class StudioMenuItem(
     val description: String? = null,
 )
 
-/** Minimal right-click menu; gray raised frame, navy selection bar. */
+
 @Composable
 internal fun StudioContextMenu(
     expanded: Boolean,

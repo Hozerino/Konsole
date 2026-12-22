@@ -39,11 +39,7 @@ internal data class CompletionAnalysis(
     val receiver: ReceiverTypeInfo?,
 )
 
-/**
- * Completes the word at [cursor]. Without a dot, only names declared earlier in
- * the file are suggested. After a dot, members of the inferred receiver type
- * and words already used after a dot are suggested.
- */
+
 internal fun kotlinCompletionItems(
     source: String,
     cursor: Int,
@@ -52,11 +48,7 @@ internal fun kotlinCompletionItems(
 ): List<KotlinCompletion> =
     analyzeCompletions(source, cursor, context, paletteAliases).items
 
-/**
- * Builds completions and also reports how the receiver type was inferred, so
- * the editor can show which hint (declaration, constructor, cast, usage, ...)
- * won.
- */
+
 internal fun analyzeCompletions(
     source: String,
     cursor: Int,
@@ -85,13 +77,13 @@ internal fun analyzeCompletions(
                 alternatives = inferences.drop(1).map { "${it.typeName} (${it.reason})" },
             )
         }
-        // After a dot we only repeat members that were already used after a
-        // dot in this file. Plain-line words are intentionally not mixed in.
+
+
         candidates += dotMemberCompletions(model, priority = 4)
     } else {
         if (context.insideString) {
-            // Palette aliases are passed as strings, so suggest them while the
-            // cursor is inside a quoted color argument.
+
+
             paletteAliases.distinct().forEach { alias ->
                 candidates += KotlinCompletion(
                     label = alias,
@@ -103,8 +95,8 @@ internal fun analyzeCompletions(
                 )
             }
         } else {
-            // On a plain line only names declared earlier in the file are useful.
-            // API type names are intentionally not suggested here.
+
+
             candidates += plainWordCompletions(model, cursor, priority = 0)
         }
     }

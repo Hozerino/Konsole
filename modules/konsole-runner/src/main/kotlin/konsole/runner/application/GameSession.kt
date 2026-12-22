@@ -5,7 +5,7 @@ import konsole.Graphics
 import konsole.Input
 import konsole.runner.application.ports.GameContentPort
 
-/** Owns the active game and the package resources/classloader it depends on. */
+
 internal class GameSession private constructor(
     val game: Game,
     private val content: GameContentPort,

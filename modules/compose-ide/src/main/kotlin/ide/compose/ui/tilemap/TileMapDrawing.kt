@@ -17,11 +17,7 @@ import konsole.TileMap
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/**
- * Draws one 8x8 spritesheet tile into [dstLeft], [dstTop]. Mirroring reuses the
- * same source tile and flips the destination about its own center, matching
- * the game runtime's `drawTile` flip behavior.
- */
+
 internal fun DrawScope.drawTileBitmap(
     bitmap: ImageBitmap,
     columns: Int,
@@ -55,7 +51,7 @@ internal fun DrawScope.drawTileBitmap(
     }
 }
 
-/** Translucent preview of the cells a pencil click or a paste would write. */
+
 internal fun DrawScope.drawBrushGhost(
     bitmap: ImageBitmap?,
     columns: Int,

@@ -2,7 +2,7 @@ package ide.compose.application.ports
 
 import java.nio.file.Path
 
-/** Opens an existing project folder as a workspace. */
+
 interface ProjectOpener {
     fun openProject(
         projectPath: Path,

@@ -160,10 +160,7 @@ internal  fun isNameChar(char: Char): Boolean = char.isLetterOrDigit() || char =
 
 internal  val ClassDeclaration = Regex("""\bclass\s+([A-Za-z_]\w*)""")
 
-/**
- * Common stdlib calls that have no documented engine entry. Kept short on
- * purpose: the tooltip is most useful for the console API and project code.
- */
+
 internal  val builtInFunctions: Map<String, List<String>> = mapOf(
     "println" to listOf("message: Any?"),
     "print" to listOf("message: Any?"),

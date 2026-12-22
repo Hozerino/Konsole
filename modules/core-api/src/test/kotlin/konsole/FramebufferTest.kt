@@ -49,8 +49,8 @@ class FramebufferTest {
     @Test
     fun `writeTo flips rows when requested`() {
         val framebuffer = Framebuffer(2, 2)
-        framebuffer.setPixel(0, 0, "RED")   // top-left
-        framebuffer.setPixel(0, 1, "GREEN") // lower-left
+        framebuffer.setPixel(0, 0, "RED")
+        framebuffer.setPixel(0, 1, "GREEN")
 
         val target = IntBuffer.allocate(4)
         framebuffer.writeTo(target, flipVertically = true)

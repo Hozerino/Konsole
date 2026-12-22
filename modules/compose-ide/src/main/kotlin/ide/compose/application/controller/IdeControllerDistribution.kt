@@ -148,9 +148,7 @@ fun IdeController.hasUnsavedChanges(): Boolean =
         spriteSheetEditor?.state?.value?.hasUnsavedChanges == true ||
         tileMapEditor?.state?.value?.hasUnsavedChanges == true
 
-/**
- * Saves all modified project files before the user leaves the project.
- */
+
 suspend fun IdeController.saveProjectBeforeLeaving(): Boolean {
     val editor = spriteSheetEditor
     val mapEditor = tileMapEditor

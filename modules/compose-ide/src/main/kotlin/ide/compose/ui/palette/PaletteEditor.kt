@@ -25,11 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import konsole.PaletteFormat
 
-/**
- * One color presented by the palette editor. The editor does not own the
- * palette: callers map their model onto these items and persist edits through
- * the callbacks.
- */
+
 internal data class PaletteEditorItem(
     val key: String,
     val color: Int,
@@ -40,7 +36,7 @@ internal data class PaletteEditorItem(
     val removeHint: String? = null,
 )
 
-/** Theme values shared by the startup and spritesheet palette editors. */
+
 internal data class PaletteEditorStyle(
     val tile: Color,
     val tileRaised: Color,
@@ -71,10 +67,7 @@ internal fun studioPaletteStyle(): PaletteEditorStyle {
     )
 }
 
-/**
- * Palette editor that teaches the alias model while staying dense: swatches
- * show every color at a glance, and the selected color gets one form.
- */
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PaletteEditor(

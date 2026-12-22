@@ -8,10 +8,7 @@ import konsole.TileMap
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/**
- * Renders a [CodePreview.Kind.TILEMAP] preview into an ARGB [ImageBitmap] using
- * nearest-neighbor sampling and capping large regions to [MAX_TILEMAP_PREVIEW_PIXELS].
- */
+
 internal fun renderTileMapPreviewImage(
     preview: CodePreview,
     sheetWidth: Int,

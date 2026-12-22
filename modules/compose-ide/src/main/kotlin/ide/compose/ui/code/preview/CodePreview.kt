@@ -4,7 +4,7 @@ import ide.compose.ui.code.intellisense.*
 import kotlin.math.max
 import kotlin.math.min
 
-/** A statically verifiable sprite or map region at the caret. */
+
 internal data class CodePreview(
     val kind: Kind,
     val left: Int,
@@ -15,7 +15,7 @@ internal data class CodePreview(
     val flipX: Boolean = false,
     val flipY: Boolean = false,
     val tiles: List<Int> = emptyList(),
-    /** Per-cell flip bits for [tiles], row-major. Zero means unflipped. */
+
     val tileFlips: List<Int> = emptyList(),
     val columns: Int = 0,
     val tileWidth: Int = 8,
@@ -77,11 +77,7 @@ internal data class CallSpan(
     val receiver: String?,
 )
 
-/**
- * Returns a preview when the caret rests over a complete, statically valid
- * sprite (`spr`, `drawRegion`, `drawTile`) or `map` call that does
- * not fail runtime bounds/tile validation.
- */
+
 internal fun analyzeCodePreview(
     source: String,
     cursor: Int,

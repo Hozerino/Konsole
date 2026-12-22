@@ -12,12 +12,7 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.Locale
 
-/**
- * Stores IDE theme and font preferences in `ide-theme.json` beside the existing
- * recent-project cache. Loading is read-only and lenient so a partially valid
- * or future file never crashes the launcher and is preserved until the user
- * explicitly applies new settings.
- */
+
 internal class IdeThemeStore(private val file: Path) {
     fun load(): StudioThemeSettings = runCatching {
         if (!Files.isRegularFile(file)) return@runCatching StudioThemeSettings()

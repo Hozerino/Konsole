@@ -31,10 +31,7 @@ import androidx.compose.ui.unit.sp
 
 internal enum class StudioButtonVariant { Primary, Secondary, Ghost, Danger }
 
-/**
- * Classic K98 push button: gray bevel, black default outline for primary
- * actions, inverted bevel and a one-pixel content nudge while held.
- */
+
 @Composable
 internal fun StudioButton(
     text: String,
@@ -112,7 +109,7 @@ internal fun StudioButton(
     }
 }
 
-/** Classic beveled gear plus label used by top chrome to open Settings. */
+
 @Composable
 internal fun StudioSettingsButton(
     onClick: () -> Unit,
@@ -129,7 +126,7 @@ internal fun StudioSettingsButton(
     )
 }
 
-/** Square icon control used by toolbars, inspectors, and tab strips. */
+
 @Composable
 internal fun StudioIconButton(
     onClick: () -> Unit,

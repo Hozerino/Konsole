@@ -73,8 +73,8 @@ internal fun SpriteSheetEditorModel.loadPalette(): SpriteEditorState {
     }
     val first = colors.firstOrNull() ?: Colors.TRANSPARENT
     val sheetAddedColors = entries.size > beforeSheetEntries
-    // Keep the palette file in sync as soon as the project and spritesheet
-    // are read, so the game runtime sees every sheet color even before Save.
+
+
     writePalette(entries)
     return SpriteEditorState(
         palette = colors.toList(),

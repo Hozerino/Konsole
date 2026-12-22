@@ -7,7 +7,7 @@ import konsole.PaletteFormat
 import java.awt.Color as AwtColor
 import javax.swing.JColorChooser
 
-/** Converts an RGBA8888 palette value into a Compose color. */
+
 internal fun rgbaToComposeColor(value: Int): Color = Color(
     red = (value ushr 24 and 0xff) / 255f,
     green = (value ushr 16 and 0xff) / 255f,
@@ -15,7 +15,7 @@ internal fun rgbaToComposeColor(value: Int): Color = Color(
     alpha = (value and 0xff) / 255f,
 )
 
-/** Converts a Compose color back into an RGBA8888 palette value. */
+
 internal fun composeColorToRgba(color: Color): Int {
     val argb = color.toArgb()
     return ((argb ushr 16 and 0xff) shl 24) or
@@ -24,10 +24,7 @@ internal fun composeColorToRgba(color: Color): Int {
         (argb ushr 24 and 0xff)
 }
 
-/**
- * Validates a palette name while the user types. Returns `null` when the name
- * can be applied, or a short message explaining what to fix.
- */
+
 internal fun paletteAliasIssue(
     alias: String,
     takenAliases: Set<String>,

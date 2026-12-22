@@ -3,7 +3,7 @@ package ide.compose.infrastructure
 import java.nio.file.Files
 import java.nio.file.Path
 
-/** Normalizes repository paths and rejects symlinks below the project root. */
+
 internal class ProjectPathPolicy(private val root: Path) {
     fun hasSymlinkFromRoot(path: Path): Boolean {
         val normalized = path.toAbsolutePath().normalize()

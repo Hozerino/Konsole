@@ -9,11 +9,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
-/**
- * Classic two-pixel raised control frame: white/black outside, soft
- * highlight/shadow inside. Drawn inside the layout bounds so controls keep
- * their existing measurements.
- */
+
 internal fun Modifier.studioRaisedBevel(
     background: Color,
     colors: StudioColors,
@@ -36,10 +32,7 @@ internal fun Modifier.studioRaisedBevel(
     }
 }
 
-/**
- * Recessed field/canvas frame. Used for text fields, lists, checked boxes and
- * other sunken panels. [accent] replaces the outer edge for error/focus cues.
- */
+
 internal fun Modifier.studioSunkenBevel(
     background: Color,
     colors: StudioColors,
@@ -55,7 +48,7 @@ internal fun Modifier.studioSunkenBevel(
     drawBevelRing(t, t, colors.BevelDark, colors.BevelSoftLight)
 }
 
-/** Thin etched frame used around grouped sections and tab well borders. */
+
 internal fun Modifier.studioEtchedBorder(
     colors: StudioColors,
     background: Color? = null,
@@ -72,7 +65,7 @@ internal fun Modifier.studioEtchedBorder(
     }
 }
 
-/** One-pixel sunken frame for status-bar wells and compact list frames. */
+
 internal fun Modifier.studioThinSunken(
     colors: StudioColors,
     background: Color = colors.Panel,
@@ -81,7 +74,7 @@ internal fun Modifier.studioThinSunken(
     drawBevelRing(0f, bevelUnit(), colors.BevelShadow, colors.BevelLight)
 }
 
-/** One-pixel raised frame for separators, splitters, and small handles. */
+
 internal fun Modifier.studioThinRaised(
     colors: StudioColors,
     background: Color = colors.Panel,
@@ -90,7 +83,7 @@ internal fun Modifier.studioThinRaised(
     drawBevelRing(0f, bevelUnit(), colors.BevelLight, colors.BevelShadow)
 }
 
-/** Horizontal etched groove: dark upper line, light lower line. */
+
 internal fun Modifier.studioHorizontalGroove(
     colors: StudioColors,
     dark: Color = colors.BevelShadow,
@@ -101,7 +94,7 @@ internal fun Modifier.studioHorizontalGroove(
     drawRect(light, Offset(0f, size.height - t), Size(size.width, t))
 }
 
-/** Vertical etched groove: dark left line, light right line. */
+
 internal fun Modifier.studioVerticalGroove(
     colors: StudioColors,
     dark: Color = colors.BevelShadow,
@@ -112,7 +105,7 @@ internal fun Modifier.studioVerticalGroove(
     drawRect(light, Offset(size.width - t, 0f), Size(t, size.height))
 }
 
-/** Horizontal groove used by K98 toolbars and status bars. */
+
 internal fun DrawScope.drawStudioGroove(colors: StudioColors, top: Boolean = true) {
     val t = bevelUnit()
     if (top) {

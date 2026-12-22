@@ -21,11 +21,7 @@ internal  data class ReceiverTypeCandidate(
     val confidence: Int,
 )
 
-/**
- * Tries several inference sources and returns them by confidence. The caller
- * picks the first one, so explicit declarations win over guesses based on how
- * the receiver is used elsewhere in the file.
- */
+
 internal  fun receiverTypeCandidates(
     expression: String,
     model: SourceFileModel,
@@ -123,8 +119,8 @@ internal  fun usageBasedCandidates(
             ReceiverTypeCandidate(
                 typeName = typeName,
                 reason = "the members used after `$receiverName`",
-                // Stay below a type that was declared or named outright, no
-                // matter how many members happen to match.
+
+
                 confidence = 40 + matches.coerceAtMost(8) * 5,
             )
         }

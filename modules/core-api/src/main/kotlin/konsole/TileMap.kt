@@ -1,16 +1,6 @@
 package konsole
 
-/**
- * A mutable tile map. Coordinates are tile coordinates with `(0, 0)` at the
- * top-left, matching [SpriteSheet] tile addressing. Empty cells contain
- * [EMPTY] (`-1`); tile index `0` is a real tile.
- *
- * The map is intentionally independent from the spritesheet: it stores tile
- * indices plus an optional horizontal/vertical flip per cell, while the
- * spritesheet owns the pixels and the map editor owns the named flags attached
- * to those tiles. Flipped cells still refer to the same spritesheet tile, so
- * tile flags apply to both orientations.
- */
+
 @ApiDoc(
     category = "TileMap",
     description = "A mutable tile map. Cells contain a sprite-sheet tile index, or -1 for an empty cell, plus optional flip bits.",
@@ -47,21 +37,18 @@ class TileMap(
         }
     }
 
-    /** Returns the tile at `(x, y)`, or [EMPTY] when the cell is outside the map. */
+
     operator fun get(x: Int, y: Int): Int {
         if (x !in 0 until width || y !in 0 until height) return EMPTY
         return cells[y * width + x]
     }
 
-    /** Sets one cell, clearing any flip on it. Coordinates outside the map are ignored. */
+
     operator fun set(x: Int, y: Int, tile: Int) {
         setFlipped(x, y, tile, flipX = false, flipY = false)
     }
 
-    /**
-     * Sets one cell and its orientation. Coordinates outside the map are
-     * ignored. Empty cells never keep a flip.
-     */
+
     fun setFlipped(x: Int, y: Int, tile: Int, flipX: Boolean, flipY: Boolean) {
         require(tile >= EMPTY) { "tile must be -1 (empty) or a non-negative tile index" }
         if (x !in 0 until width || y !in 0 until height) return
@@ -74,37 +61,34 @@ class TileMap(
         }
     }
 
-    /** Returns whether the cell at `(x, y)` is mirrored horizontally. */
+
     fun flipXAt(x: Int, y: Int): Boolean =
         (flipBits(x, y) and FLIP_X) != 0
 
-    /** Returns whether the cell at `(x, y)` is mirrored vertically. */
+
     fun flipYAt(x: Int, y: Int): Boolean =
         (flipBits(x, y) and FLIP_Y) != 0
 
-    /** Returns the raw flip bits of `(x, y)`, or `0` outside the map. */
+
     fun flipBits(x: Int, y: Int): Int {
         if (x !in 0 until width || y !in 0 until height) return 0
         return orientations[y * width + x].toInt()
     }
 
-    /** Returns a copy of the map cells in row-major order. */
+
     fun tiles(): IntArray = cells.copyOf()
 
-    /** Returns a copy of the per-cell flip bits in row-major order. */
+
     fun flips(): ByteArray = orientations.copyOf()
 
-    /** Fills every cell with [tile] and clears all flips. */
+
     fun fill(tile: Int) {
         require(tile >= EMPTY) { "tile must be -1 (empty) or a non-negative tile index" }
         cells.fill(tile)
         orientations.fill(0)
     }
 
-    /**
-     * Returns a resized copy that keeps the overlapping top-left cells,
-     * including their flips. Added cells are [EMPTY]; removed cells are dropped.
-     */
+
     fun resized(
         width: Int,
         height: Int,
@@ -127,42 +111,21 @@ class TileMap(
     }
 
     companion object {
-        /** The value used by empty map cells. */
+
         const val EMPTY: Int = -1
 
-        /** Flip bit for a horizontal mirror. */
+
         const val FLIP_X: Int = 1
 
-        /** Flip bit for a vertical mirror. */
+
         const val FLIP_Y: Int = 2
 
-        /** Both flip bits set. */
+
         const val FLIP_BOTH: Int = FLIP_X or FLIP_Y
     }
 }
 
-/**
- * Reads and writes project tile maps. The text format is a small header
- * followed by row-major cells:
- *
- * ```text
- * version=2
- * width=24
- * height=24
- * tile.width=8
- * tile.height=8
- * tiles:
- * -1,-1,0,1x,2y,3xy
- * ```
- *
- * Plain cells are spritesheet tile indices or `-1` for an empty cell.
- * Version 2 adds optional `x` and `y` suffixes to mirror a cell horizontally
- * and/or vertically; empty cells cannot be flipped. Version 1 files parse
- * unchanged, and [format] writes `version=1` while no cell is flipped so plain
- * maps stay compatible with older tools.
- *
- * Blank lines and lines starting with `//` or `;` are ignored.
- */
+
 object TileMapFormat {
     fun parse(text: String): TileMap {
         var width: Int? = null

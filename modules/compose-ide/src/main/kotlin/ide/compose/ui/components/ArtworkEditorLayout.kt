@@ -72,7 +72,7 @@ internal fun EditorHistoryControls(
     StudioButton("Fit", onClick = onFit, compact = true)
 }
 
-/** Subtle vertical rule that separates toolbar tool groups. */
+
 @Composable
 internal fun EditorToolbarDivider() {
     val colors = studioTheme.colors
@@ -84,7 +84,7 @@ internal fun EditorToolbarDivider() {
     )
 }
 
-/** Round-dotted stroke used for selection marquees and the Select tool icon. */
+
 internal fun dottedStroke(width: Float): Stroke = Stroke(
     width = width,
     cap = StrokeCap.Round,
@@ -94,7 +94,7 @@ internal fun dottedStroke(width: Float): Stroke = Stroke(
     ),
 )
 
-/** Brush-mirror toggles used by the map editor toolbar. */
+
 @Composable
 internal fun BrushFlipControls(
     flipX: Boolean,

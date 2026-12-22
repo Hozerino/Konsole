@@ -33,8 +33,8 @@ tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
 
 def bundledProjectDirectory = layout.buildDirectory.dir("bundled-project")
 
-// Keep the run task pointing at a complete starter project, exactly like a
-// release does. The IDE reads konsole.templateDir.
+
+
 tasks.configureEach {
   if (name == "run") {
     workingDir = rootProject.projectDir
@@ -43,8 +43,8 @@ tasks.configureEach {
   }
 }
 
-// Compose registers this lazily and applies its own destination settings. Use
-// afterEvaluate so `konsole_ide.jar` lands in build/ide regardless.
+
+
 afterEvaluate {
   tasks.named("packageUberJarForCurrentOS") {
     dependsOn("stageBundledProject")

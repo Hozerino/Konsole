@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 
-/** Square modal used for file operations and close prompts. */
+
 @Composable
 internal fun StudioDialog(
     title: String,
@@ -83,7 +83,7 @@ internal fun StudioDialog(
     }
 }
 
-/** Small bold label used to title sections without visual weight. */
+
 @Composable
 internal fun StudioSectionLabel(
     text: String,
@@ -104,7 +104,7 @@ internal fun StudioSectionLabel(
     }
 }
 
-/** Two-or-more quiet buttons used inside inspectors and side panels. */
+
 @Composable
 internal fun StudioSegmentedControl(
     labels: List<String>,

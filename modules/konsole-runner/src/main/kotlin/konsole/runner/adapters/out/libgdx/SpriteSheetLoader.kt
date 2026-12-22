@@ -5,7 +5,7 @@ import com.badlogic.gdx.graphics.Pixmap
 import konsole.SpriteSheet
 import java.nio.file.Path
 
-/** Loads a PNG asset into platform-independent RGBA8888 sprite data. */
+
 object SpriteSheetLoader {
     fun load(
         path: String,

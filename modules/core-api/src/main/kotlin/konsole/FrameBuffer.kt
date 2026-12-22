@@ -2,12 +2,7 @@ package konsole
 
 import java.nio.IntBuffer
 
-/**
- * A low-resolution RGBA8888 pixel matrix.
- *
- * `(0, 0)` is the top-left pixel and `y` grows downwards, matching image and
- * screen coordinates. This class has no libGDX dependency.
- */
+
 @ApiDoc(
     category = "Framebuffer",
     description = "A low-resolution RGBA8888 pixel matrix. Coordinates start at the top-left and y grows downwards.",
@@ -24,10 +19,7 @@ class Framebuffer(
 
     private val pixels = IntArray(width * height) { Colors.TRANSPARENT }
 
-    /**
-     * Incremented whenever a pixel changes. Renderers can compare this against
-     * the revision they last uploaded and skip unnecessary texture uploads.
-     */
+
     var revision: Long = 0L
         private set
 
@@ -70,12 +62,7 @@ class Framebuffer(
 
     fun getPixels(): IntArray = pixels
 
-    /**
-     * Copies the matrix into [target] as RGBA8888 ints.
-     *
-     * Rows are written from top to bottom by default. Set [flipVertically] to
-     * reverse their order for consumers that expect bottom-to-top pixels.
-     */
+
     fun writeTo(target: IntBuffer, flipVertically: Boolean = false) {
         if (!flipVertically) {
             target.put(pixels)

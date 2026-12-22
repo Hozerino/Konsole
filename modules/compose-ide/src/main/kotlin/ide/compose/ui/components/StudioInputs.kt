@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Compact checkbox that matches the sunken K98 field language. */
+
 @Composable
 internal fun StudioCheckbox(
     checked: Boolean,
@@ -101,7 +101,7 @@ internal fun StudioCheckbox(
     }
 }
 
-/** Single-line K98 text field: sunken white well with a navy caret. */
+
 @Composable
 internal fun StudioTextField(
     value: String,

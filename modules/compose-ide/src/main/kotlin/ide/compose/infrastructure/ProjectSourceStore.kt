@@ -9,7 +9,7 @@ import java.nio.file.SimpleFileVisitor
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.BasicFileAttributes
 
-/** Reads and mutates game source files inside one project root. */
+
 internal class ProjectSourceStore(
     private val root: Path,
     private val sourceDirectory: Path,

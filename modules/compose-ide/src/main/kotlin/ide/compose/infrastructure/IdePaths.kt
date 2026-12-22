@@ -4,23 +4,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 
-/**
- * Resolves the folders the IDE needs at runtime.
- *
- * In a portable release everything lives beside `konsole_ide.jar`:
- *
- * ```
- * konsole_ide.jar
- * runtime/jdk
- * runtime/gradle
- * templates/project
- * Projects
- * ```
- *
- * During development the staged folders under `modules/compose-ide/build` are used
- * instead. Explicit `-Dkonsole.*` properties always win, which is how the
- * Gradle `run` task and tests point at their own copies.
- */
+
 data class IdePaths(
     val installDirectory: Path,
     val projectsDirectory: Path,
@@ -110,8 +94,8 @@ data class IdePaths(
             val jar = codeSource?.takeIf { it.scheme == "file" }?.let { Paths.get(it) }
             if (jar != null && Files.isRegularFile(jar) && jar.fileName.toString().endsWith(".jar")) {
                 val jarDirectory = jar.toAbsolutePath().normalize().parent
-                // Running the IDE JAR straight out of the repository (not from
-                // a portable release) should still find the staged templates.
+
+
                 val repository = repositoryRoot(jarDirectory)
                 if (repository != null && !Files.isDirectory(jarDirectory.resolve("runtime/jdk"))) {
                     return repository

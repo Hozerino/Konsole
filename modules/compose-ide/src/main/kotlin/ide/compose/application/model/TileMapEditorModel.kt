@@ -8,12 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/**
- * Owns the editable tile map and its tile-flag registry. The map is
- * intentionally separate from the spritesheet editor: the spritesheet owns the
- * pixels, while this model owns the grid and the named flags attached to each
- * spritesheet tile.
- */
+
 class TileMapEditorModel(
     internal val mapPath: Path,
     defaultWidth: Int,
@@ -120,7 +115,7 @@ class TileMapEditorModel(
         update { copy(status = message) }
     }
 
-    /** Toggles horizontal mirroring of the brush used for the next paint. */
+
     @Synchronized
     fun toggleBrushFlipX() {
         val next = !_state.value.brushFlipX
@@ -132,7 +127,7 @@ class TileMapEditorModel(
         }
     }
 
-    /** Toggles vertical mirroring of the brush used for the next paint. */
+
     @Synchronized
     fun toggleBrushFlipY() {
         val next = !_state.value.brushFlipY
@@ -144,13 +139,13 @@ class TileMapEditorModel(
         }
     }
 
-    /** Clears both brush mirror toggles. */
+
     @Synchronized
     fun clearBrushFlips() {
         update { copy(brushFlipX = false, brushFlipY = false, status = "") }
     }
 
-    /** Shows or hides the movable frame that marks one game-screen of cells. */
+
     @Synchronized
     fun setScreenOverlayVisible(visible: Boolean) {
         update {
@@ -162,7 +157,7 @@ class TileMapEditorModel(
         }
     }
 
-    /** Moves the screen frame to a map cell, keeping it inside the map. */
+
     @Synchronized
     fun moveScreenOverlay(x: Int, y: Int) {
         update {
@@ -173,7 +168,7 @@ class TileMapEditorModel(
         }
     }
 
-    /** Creates a project flag and immediately enables it on [tileIndex]. */
+
     fun tileAt(x: Int, y: Int): Int = map[x, y]
 
     @Synchronized

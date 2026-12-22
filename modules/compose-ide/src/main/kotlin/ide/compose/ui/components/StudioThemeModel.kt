@@ -7,13 +7,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.platform.Font
 
-/**
- * Every visual decision that distinguishes one IDE theme from another.
- *
- * Screens and controls read these values through [studioTheme]; they must not
- * carry their own colors or font families. Adding a theme means defining one
- * more [StudioThemeSpec] and supplying it to [StudioAppTheme].
- */
+
 @Immutable
 internal data class StudioThemeSpec(
     val id: String,
@@ -25,7 +19,7 @@ internal data class StudioThemeSpec(
 
 @Immutable
 internal data class StudioColors(
-    // Classic desktop chrome and working surfaces.
+
     val Desktop: Color,
     val Window: Color,
     val Panel: Color,
@@ -40,7 +34,7 @@ internal data class StudioColors(
     val WorkspaceGuide: Color,
     val Scrim: Color,
 
-    // Raised and sunken borders.
+
     val Border: Color,
     val BorderStrong: Color,
     val BevelLight: Color,
@@ -52,7 +46,7 @@ internal data class StudioColors(
     val PressedStrong: Color,
     val PressedBorder: Color,
 
-    // Title bars and text.
+
     val TitleBar: Color,
     val TitleBarInactive: Color,
     val TitleBarText: Color,
@@ -63,14 +57,14 @@ internal data class StudioColors(
     val TextBright: Color,
     val OnSelection: Color,
 
-    // Focus, selection, and actions.
+
     val Accent: Color,
     val AccentText: Color,
     val AccentSoft: Color,
     val Selection: Color,
     val SelectionBorder: Color,
 
-    // Status and syntax.
+
     val Success: Color,
     val Warning: Color,
     val Error: Color,
@@ -86,7 +80,7 @@ internal data class StudioColors(
     val SearchHighlight: Color,
     val SearchHighlightActive: Color,
 
-    // Flag markers. These are UI labels, never project palette data.
+
     val FlagColors: List<Color>,
 )
 
@@ -104,7 +98,7 @@ internal data class StudioTypography(
     val codeSmall: TextStyle,
 )
 
-/** A selectable interface or code font. Bundled fonts travel inside the IDE. */
+
 internal data class StudioFontOption(
     val id: String,
     val label: String,
@@ -112,15 +106,12 @@ internal data class StudioFontOption(
     val family: FontFamily,
 )
 
-/**
- * Font catalog and defaults. The bundled pixel fonts stay the offline defaults;
- * generic system families are available as optional alternatives.
- */
+
 internal object StudioFonts {
     const val DefaultUiId = "pixelify"
     const val DefaultCodeId = "vt323"
 
-    /** Fonts travel inside the IDE so portable builds never depend on system fonts. */
+
     private val PixelUiFamily: FontFamily by lazy {
         FontFamily(
             Font(resource = "ide/fonts/PixelifySans.ttf", weight = FontWeight.Normal),

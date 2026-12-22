@@ -2,10 +2,10 @@ package ide.compose.ui.code.preview
 
 import ide.compose.ui.code.intellisense.*
 
-/** A statically verifiable sprite or map region at the caret. */
+
 
 internal fun findCallAtCaret(text: String, cursor: Int): CallSpan? {
-    // 1. Caret immediately after ')'.
+
     if (cursor > 0 && text[cursor - 1] == ')') {
         val close = cursor - 1
         val open = matchingOpenParen(text, close)
@@ -14,7 +14,7 @@ internal fun findCallAtCaret(text: String, cursor: Int): CallSpan? {
         }
     }
 
-    // 2. Caret inside '(...)' (walk outward past inner parenthesized sub-expressions).
+
     var scan = cursor - 1
     while (scan >= 0) {
         val open = findEnclosingOpenParen(text, scan) ?: break
@@ -23,7 +23,7 @@ internal fun findCallAtCaret(text: String, cursor: Int): CallSpan? {
         scan = open - 1
     }
 
-    // 3. Caret on the method name or whitespace immediately before '('.
+
     return findCallByMethodNameAtCaret(text, cursor)
 }
 
@@ -72,7 +72,7 @@ internal fun parseCallSpan(text: String, openParenIndex: Int, closeParenIndex: I
     while (receiverStart > 0 && isPreviewNameChar(text[receiverStart - 1])) receiverStart--
     val receiver = text.substring(receiverStart, receiverEnd).takeIf { it.isNotEmpty() } ?: return null
 
-    // Ignore declarations such as `fun graphics.spr(...)`.
+
     var beforeReceiver = receiverStart
     while (beforeReceiver > 0 && text[beforeReceiver - 1].isWhitespace()) beforeReceiver--
     val prefix = text.substring((beforeReceiver - 24).coerceAtLeast(0), beforeReceiver)

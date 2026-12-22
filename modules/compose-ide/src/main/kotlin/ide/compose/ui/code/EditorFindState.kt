@@ -6,10 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 
-/**
- * Owns the find/replace query state and computes the resulting editor selection.
- * The editor remains responsible for applying the selection and text changes.
- */
+
 internal class EditorFindState {
     var visible by mutableStateOf(false)
     var replaceVisible by mutableStateOf(false)

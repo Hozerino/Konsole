@@ -15,7 +15,7 @@ internal  class SourceFileParser(
         val receiverMembers = linkedMapOf<String, MutableSet<String>>()
 
         Identifier.findAll(text).forEach { match ->
-            // Only words that were already said before the cursor are useful.
+
             if (match.range.first >= cursor) return@forEach
             var previous = match.range.first - 1
             while (previous >= 0 && text[previous].isWhitespace()) previous--

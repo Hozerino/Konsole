@@ -1,7 +1,7 @@
-## Konsole IDE local cache:
+
 /ide-cache.properties
 
-## Gradle:
+
 .gradle/
 gradle-app.setting
 /build/
@@ -18,14 +18,14 @@ gradle-app.setting
 /server/build/
 /shared/build/
 
-## Java:
+
 *.class
 *.war
 *.ear
 hs_err_pid*
 .attach_pid*
 
-## Android:
+
 /android/libs/armeabi-v7a/
 /android/libs/arm64-v8a/
 /android/libs/x86/
@@ -35,10 +35,10 @@ hs_err_pid*
 local.properties
 com_crashlytics_export_strings.xml
 
-## Robovm:
+
 /ios/robovm-build/
 
-## iOS:
+
 /ios/xcode/*.xcodeproj/*
 !/ios/xcode/*.xcodeproj/xcshareddata
 !/ios/xcode/*.xcodeproj/project.pbxproj
@@ -46,7 +46,7 @@ com_crashlytics_export_strings.xml
 /ios/IOSLauncher.app
 /ios/IOSLauncher.app.dSYM
 
-## GWT:
+
 /html/war/
 /html/gwt-unitCache/
 .apt_generated/
@@ -57,16 +57,16 @@ gwt-unitCache/
 www-test/
 .gwt-tmp/
 
-## TeaVM:
-# Not sure yet...
 
-## IntelliJ, Android Studio:
+
+
+
 .idea/
 *.ipr
 *.iws
 *.iml
 
-## Eclipse:
+
 .classpath
 .project
 .metadata/
@@ -91,7 +91,7 @@ www-test/
 *.launch
 
 
-## NetBeans:
+
 
 /nbproject/private/
 /android/nbproject/private/
@@ -148,11 +148,11 @@ www-test/
 nbactions.xml
 nb-configuration.xml
 
-## OS-Specific:
+
 .DS_Store
 Thumbs.db
 
-## Miscellaneous:
+
 *~
 *.*#
 *#*#
@@ -164,10 +164,10 @@ Thumbs.db
 /tmp/
 /Projects/
 
-# Game releases produced by the starter project's packageGameRelease task.
+
 /releases/template/release/
 
-# Generated build and IDE output across all modules.
+
 **/build/
 **/target/
 **/output/

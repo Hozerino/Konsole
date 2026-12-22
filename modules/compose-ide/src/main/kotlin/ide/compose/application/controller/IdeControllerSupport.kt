@@ -132,12 +132,7 @@ internal fun IdeController.saveEditorAssetsForBuild(): Boolean {
     }
 }
 
-/**
- * A release must contain the art the user is looking at, not only what was
- * last written to disk. Compile & Run intentionally keeps the live sheet
- * and map in temporary files, but packaging writes every asset into the
- * project.
- */
+
 internal fun IdeController.saveAssetsForRelease(): Boolean {
     val editor = spriteSheetEditor
     val mapEditor = tileMapEditor

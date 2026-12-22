@@ -281,7 +281,7 @@ internal fun MapCanvas(
         val left = (viewWidth - state.width * zoom) / 2f + state.offsetX
         val top = (viewHeight - state.height * zoom) / 2f + state.offsetY
 
-        // Only touch cells that can appear on screen. Large maps stay cheap.
+
         val startX = floor((0f - left) / zoom).toInt().coerceIn(0, state.width - 1)
         val endX = ceil((viewWidth - left) / zoom).toInt().coerceIn(0, state.width)
         val startY = floor((0f - top) / zoom).toInt().coerceIn(0, state.height - 1)

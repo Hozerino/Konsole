@@ -63,7 +63,7 @@ data class TileMapEditorState(
     val isDirty: Boolean = false,
     val status: String = "",
 ) {
-    /** True when either the grid or the logical tile flags need saving. */
+
     val hasUnsavedChanges: Boolean
         get() = isDirty || flagsDirty
 }

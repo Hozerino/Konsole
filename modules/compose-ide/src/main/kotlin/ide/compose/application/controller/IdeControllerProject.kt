@@ -10,10 +10,7 @@ import kotlinx.coroutines.flow.update
 import java.io.IOException
 import java.nio.file.Paths
 
-/**
- * Loads the current konsole.properties contents for the Settings dialog,
- * preferring an open editor tab so unsaved edits are not lost.
- */
+
 fun IdeController.projectPropertiesDocument(): ProjectPropertiesDocument {
     val relativePath = project.textAssetPath(ide.compose.domain.ProjectAssetKind.PROPERTIES)
     val openContent = _state.value.openSourceFiles
@@ -37,10 +34,7 @@ fun IdeController.projectPropertiesDocument(): ProjectPropertiesDocument {
     }
 }
 
-/**
- * Writes konsole.properties from the Settings dialog and refreshes any
- * open editor tab for it. Returns an error message, or null on success.
- */
+
 fun IdeController.saveProjectPropertiesFromSettings(content: String): String? {
     return try {
         val relativePath = project.textAssetPath(ide.compose.domain.ProjectAssetKind.PROPERTIES)
@@ -74,10 +68,7 @@ internal fun IdeController.reportSaveProjectPropertiesFailure(error: Exception):
     return error.message ?: "Could not save project properties."
 }
 
-/**
- * Reinstalls this IDE's engine library and migrates the open project even
- * when its metadata already matches the current format and release.
- */
+
 fun IdeController.forceUpdateProject(): String? {
     val current = _state.value
     if (current.isBuilding) {
