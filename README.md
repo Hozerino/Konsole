@@ -12,7 +12,7 @@ The releases contain two executables:
 - **The Runner**: A jarfile that receives as arguments a project path or a .kcart file and executes and renders the game.
 
 1. Starting a project
-![img.png](img.png)
+![img_6.png](img_6.png)
 
 2. Spritesheet editor
 ![img_1.png](img_1.png)
