@@ -98,18 +98,20 @@ ide.compose/
 ├── ui/
 │   ├── shell/                              # Main window and navigation
 │   ├── workspace/                          # Project start/open flow
-│   ├── code/                               # Source editor and code assistance
+│   ├── code/                               # Source editor shell and workspace
+│   │   ├── intellisense/                   # Pure completion and parameter analysis
+│   │   └── preview/                        # Inline call-result preview analysis/rendering
 │   ├── spritesheet/                        # Pixel editor
 │   ├── tilemap/                            # Map and tile flags editor
 │   ├── palette/                            # Shared palette editor
 │   ├── api/                                # API reference
 │   └── components/                         # Shared controls, icons, theme
 ├── application/
-│   ├── controller/                         # IDE and project-start controllers
-│   ├── model/                              # Observable editor/project models
-│   └── ports/                              # Project, Gradle, and desktop contracts
+│   ├── controller/                         # IDE/start controllers and feature extensions
+│   ├── model/                              # Editor models split by state and concern
+│   └── ports/                              # Narrow project, lifecycle, Gradle, and desktop contracts
 ├── domain/                                 # Project values and API metadata
-├── infrastructure/                         # Project storage and install paths
+├── infrastructure/                         # Project facades, stores, and install paths
 └── adapters/out/
     ├── filesystem/                         # Project lifecycle adapter
     ├── desktop/                            # Native desktop integration
@@ -119,21 +121,27 @@ ide.compose/
 Compose views render state and forward user actions to controllers. The
 controllers coordinate models and project workflows, while editor models own
 pixel/map editing operations, selection, tools, dirty tracking, and history.
-Project workspace and lifecycle contracts keep controllers independent of
-`ProjectRepository`; Gradle execution and desktop folder opening are also
-behind application ports implemented by outbound adapters and wired in
-`IdeLauncher`. Compose-specific spritesheet bitmap conversion lives in `ui/`,
-keeping the editing model independent of Compose. `IdeUiState` and screen
-selection live with the application models because they describe presentation
-state rather than project-domain data.
-The IDE remains one Gradle module; these package boundaries provide separation
-without adding module wiring to the portable release.
+`ProjectWorkspace` is a composite of narrow project role ports (identity,
+layout, sources, assets, and configuration), and `ProjectLifecycle` composes
+compatibility, opening, and creation roles. Controllers can depend on only the
+roles they use while the composite ports remain compatible public entry points.
+Gradle execution and desktop folder opening are also behind application ports
+implemented by outbound adapters and wired in `IdeLauncher`. Compose-specific
+spritesheet bitmap conversion lives in `ui/`, keeping the editing model
+independent of Compose. `IdeUiState` and screen selection live with the
+application models because they describe presentation state rather than
+project-domain data. The IDE remains one Gradle module; these package boundaries
+provide separation without adding module wiring to the portable release.
 
 `domain/` contains project settings, file/tree values, and API documentation
 discovery. `ApiDocumentation` scans runtime `core-api` annotations so the API
 browser, editor completion, and Ctrl-click navigation share the same metadata.
 `IdePaths` locates the project template, projects directory, Gradle cache, and
-Java runtime for development and portable installs.
+Java runtime for development and portable installs. `ProjectRepository` remains
+the public workspace facade, while source access, configuration parsing, and
+path/symlink checks live in focused infrastructure collaborators; template
+creation, validation, and version migration are separate infrastructure
+functions.
 
 The UI observes controller/model state and forwards user actions; project
 file access and external process coordination are kept out of the composable

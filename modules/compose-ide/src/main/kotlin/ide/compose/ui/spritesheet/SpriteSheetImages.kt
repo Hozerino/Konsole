@@ -1,5 +1,6 @@
 package ide.compose.ui.spritesheet
 
+import ide.compose.application.model.*
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import ide.compose.application.model.SpriteSheetEditorModel

@@ -1,5 +1,6 @@
 package ide.compose.ui.code
 
+import ide.compose.ui.code.intellisense.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

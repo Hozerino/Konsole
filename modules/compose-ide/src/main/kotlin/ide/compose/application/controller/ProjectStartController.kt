@@ -1,22 +1,30 @@
 package ide.compose.application.controller
 
 import ide.compose.application.ports.NewProjectSpec
+import ide.compose.application.ports.ProjectCompatibility
+import ide.compose.application.ports.ProjectCreator
+import ide.compose.application.ports.ProjectIdentity
 import ide.compose.application.ports.ProjectLifecycle
+import ide.compose.application.ports.ProjectOpener
 import ide.compose.application.ports.ProjectWorkspace
 import ide.compose.application.ports.RecentProjectStore
 import ide.compose.domain.RecentProject
 import java.nio.file.Path
 
 class ProjectStartController(
-    private val projectLifecycle: ProjectLifecycle,
+    projectLifecycle: ProjectLifecycle,
     private val templateDirectory: Path,
     private val currentReleaseVersion: String,
     private val recentProjectStore: RecentProjectStore,
 ) {
-    fun requiresMigration(path: Path): Boolean =
-        projectLifecycle.requiresMigration(path, currentReleaseVersion)
+    private val projectCompatibility: ProjectCompatibility = projectLifecycle
+    private val projectOpener: ProjectOpener = projectLifecycle
+    private val projectCreator: ProjectCreator = projectLifecycle
 
-    fun validateProjectRoot(path: Path): String? = projectLifecycle.validateProjectRoot(path)
+    fun requiresMigration(path: Path): Boolean =
+        projectCompatibility.requiresMigration(path, currentReleaseVersion)
+
+    fun validateProjectRoot(path: Path): String? = projectCompatibility.validateProjectRoot(path)
 
     fun recentProjects(): List<RecentProject> = recentProjectStore.load()
 
@@ -25,7 +33,7 @@ class ProjectStartController(
         migrate: Boolean = false,
         openWithoutUpdating: Boolean = false,
     ): ProjectWorkspace {
-        val workspace = projectLifecycle.openProject(
+        val workspace = projectOpener.openProject(
             projectPath = path,
             migrate = migrate,
             bundledEngineLibrary = templateDirectory.resolve("libs/konsole_runner.jar"),
@@ -45,7 +53,7 @@ class ProjectStartController(
         sheetHeight: Int,
         palette: List<konsole.PaletteEntry>,
     ): ProjectWorkspace {
-        val workspace = projectLifecycle.createProject(
+        val workspace = projectCreator.createProject(
             spec = NewProjectSpec(
                 projectsDirectory = projectsDirectory,
                 projectName = projectName,
@@ -62,7 +70,7 @@ class ProjectStartController(
         return workspace
     }
 
-    private fun rememberRecent(workspace: ProjectWorkspace) {
+    private fun rememberRecent(workspace: ProjectIdentity) {
         runCatching {
             recentProjectStore.record(
                 RecentProject(

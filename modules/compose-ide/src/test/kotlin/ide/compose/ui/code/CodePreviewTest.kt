@@ -1,5 +1,6 @@
 package ide.compose.ui.code
 
+import ide.compose.ui.code.preview.*
 import androidx.compose.ui.graphics.toPixelMap
 import konsole.TileMap
 import kotlin.test.Test

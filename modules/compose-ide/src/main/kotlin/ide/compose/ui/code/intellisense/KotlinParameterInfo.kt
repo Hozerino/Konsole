@@ -1,11 +1,10 @@
-package ide.compose.ui.code
+package ide.compose.ui.code.intellisense
 
 import ide.compose.domain.ApiDocumentation
 import ide.compose.domain.ApiMemberKind
 
 internal const val PARAMETER_INFO_DELAY_MS = 500L
 
-/** One parameter in a call signature, formatted for the editor tooltip. */
 internal data class ParameterHint(
     val name: String,
     val type: String,
@@ -46,26 +45,26 @@ internal fun analyzeParameterInfo(source: String, cursor: Int): ParameterInfo? {
     )
 }
 
-private data class CallableRef(
+internal  data class CallableRef(
     val name: String,
     val receiver: String?,
 )
 
-private data class ResolvedParameters(
+internal  data class ResolvedParameters(
     val parameters: List<ParameterHint>,
     val description: String = "",
 )
 
 /** Words that look like calls but introduce control flow rather than arguments. */
-private val nonCallableKeywords = setOf(
+internal  val nonCallableKeywords = setOf(
     "if", "for", "while", "when", "catch", "switch", "return", "throw",
 )
 
-private val constructorModifiers = setOf(
+internal  val constructorModifiers = setOf(
     "public", "private", "protected", "internal", "constructor", "actual", "expect",
 )
 
-private val parameterModifiers = Regex(
+internal  val parameterModifiers = Regex(
     """^(?:(?:private|public|internal|protected|override|final|open|vararg|crossinline|noinline|val|var)\s+)+""",
 )
 
@@ -73,7 +72,7 @@ private val parameterModifiers = Regex(
  * Walks backwards from the caret to the innermost unmatched opening bracket.
  * Only a `(` qualifies; being inside `[` or `{` is not a parameter list.
  */
-private fun findEnclosingCallOpen(text: String, cursor: Int): Int? {
+internal  fun findEnclosingCallOpen(text: String, cursor: Int): Int? {
     var depth = 0
     var index = cursor - 1
     while (index >= 0) {
@@ -94,7 +93,7 @@ private fun findEnclosingCallOpen(text: String, cursor: Int): Int? {
  * as `graphics` in `graphics.cls(...)`. Returns null for declarations like
  * `fun draw(...)` or `class Player(...)`.
  */
-private fun callableBefore(text: String, openIndex: Int): CallableRef? {
+internal  fun callableBefore(text: String, openIndex: Int): CallableRef? {
     var index = openIndex - 1
     while (index >= 0 && text[index].isWhitespace()) index--
     if (index >= 0 && text[index] == '>') {
@@ -129,12 +128,12 @@ private fun callableBefore(text: String, openIndex: Int): CallableRef? {
     return CallableRef(name = name, receiver = receiver)
 }
 
-private val declarationKeywords = setOf(
+internal  val declarationKeywords = setOf(
     "fun", "class", "interface", "object", "constructor", "typealias",
 )
 
 /** Returns the index of the `<` that opens the type arguments ending at [close]. */
-private fun skipTypeArgumentsBackward(text: String, close: Int): Int {
+internal  fun skipTypeArgumentsBackward(text: String, close: Int): Int {
     var depth = 0
     var index = close
     while (index >= 0) {
@@ -151,7 +150,7 @@ private fun skipTypeArgumentsBackward(text: String, close: Int): Int {
 }
 
 /** Number of top-level commas between the opening parenthesis and the caret. */
-private fun activeArgumentIndex(text: String, openIndex: Int, cursor: Int): Int {
+internal  fun activeArgumentIndex(text: String, openIndex: Int, cursor: Int): Int {
     var parentheses = 0
     var brackets = 0
     var braces = 0
@@ -174,7 +173,7 @@ private fun activeArgumentIndex(text: String, openIndex: Int, cursor: Int): Int 
     return commas
 }
 
-private fun resolveParameters(
+internal  fun resolveParameters(
     text: String,
     callable: CallableRef,
     activeIndex: Int,
@@ -195,7 +194,7 @@ private fun resolveParameters(
     }
 }
 
-private fun chooseSourceParameters(
+internal  fun chooseSourceParameters(
     candidates: List<List<ParameterHint>>,
     activeIndex: Int,
 ): ResolvedParameters? {
@@ -205,7 +204,7 @@ private fun chooseSourceParameters(
 }
 
 /** Reads `fun name(...)` parameter lists declared in the current file. */
-private fun sourceFunctionParameters(text: String, name: String): List<List<ParameterHint>> {
+internal  fun sourceFunctionParameters(text: String, name: String): List<List<ParameterHint>> {
     val results = mutableListOf<List<ParameterHint>>()
     var searchIndex = 0
     while (true) {
@@ -245,7 +244,7 @@ private fun sourceFunctionParameters(text: String, name: String): List<List<Para
 }
 
 /** Reads the primary constructor of `class Name(...)` in the current file. */
-private fun sourceClassParameters(text: String, name: String): List<ParameterHint>? {
+internal  fun sourceClassParameters(text: String, name: String): List<ParameterHint>? {
     var searchIndex = 0
     while (true) {
         val match = ClassDeclaration.find(text, searchIndex) ?: return null
@@ -271,7 +270,7 @@ private fun sourceClassParameters(text: String, name: String): List<ParameterHin
     }
 }
 
-private fun apiParameters(
+internal  fun apiParameters(
     text: String,
     callable: CallableRef,
     activeIndex: Int,
@@ -326,184 +325,3 @@ internal fun declaredReceiverType(text: String, receiver: String): String? {
     }
     return null
 }
-
-private fun builtInParameters(name: String): List<ParameterHint>? =
-    builtInFunctions[name]
-        ?.mapNotNull(::formatParameter)
-        ?.takeIf { it.isNotEmpty() }
-
-private fun parametersFromSignature(signature: String): List<ParameterHint> {
-    val open = signature.indexOf('(')
-    if (open < 0) return emptyList()
-    val close = matchingParen(signature, open)
-    val raw = if (close < 0) signature.substring(open + 1) else signature.substring(open + 1, close)
-    return parseParameterList(raw)
-}
-
-private fun parseParameterList(raw: String): List<ParameterHint> =
-    splitTopLevelCommas(raw).mapNotNull(::formatParameter)
-
-private fun formatParameter(raw: String): ParameterHint? {
-    var parameter = stripAnnotations(raw).trim()
-    if (parameter.isEmpty()) return null
-    parameter = parameter.replace(parameterModifiers, "")
-    if (parameter.isEmpty()) return null
-
-    val colon = topLevelIndexOf(parameter, ':')
-    if (colon < 0) {
-        return ParameterHint(name = parameter, type = "", label = parameter)
-    }
-    val name = parameter.substring(0, colon).trim()
-    val remainder = parameter.substring(colon + 1).trim()
-    val equals = topLevelIndexOf(remainder, '=')
-    val type = (if (equals < 0) remainder else remainder.substring(0, equals)).trim()
-    val rawDefault = if (equals < 0) null else remainder.substring(equals + 1).trim()
-    val default = rawDefault?.takeIf { it.isNotEmpty() }
-    val label = if (rawDefault != null && default == null) {
-        parameter.substring(0, parameter.lastIndexOf('=')).trimEnd()
-    } else {
-        parameter
-    }
-    return ParameterHint(
-        name = name,
-        type = type,
-        label = label,
-        defaultValue = default,
-    )
-}
-
-private fun stripAnnotations(text: String): String {
-    var value = text.trimStart()
-    while (value.startsWith('@')) {
-        var index = 1
-        while (index < value.length &&
-            (value[index].isLetterOrDigit() || value[index] == '_' ||
-                value[index] == '.' || value[index] == ':')
-        ) {
-            index++
-        }
-        if (index < value.length && value[index] == '(') {
-            val close = matchingParen(value, index)
-            index = if (close < 0) value.length else close + 1
-        }
-        value = value.substring(index).trimStart()
-    }
-    return value
-}
-
-private fun splitTopLevelCommas(text: String): List<String> {
-    val parts = mutableListOf<String>()
-    var start = 0
-    var parentheses = 0
-    var brackets = 0
-    var braces = 0
-    var angles = 0
-    var index = 0
-    while (index < text.length) {
-        when (text[index]) {
-            '(' -> parentheses++
-            ')' -> if (parentheses > 0) parentheses--
-            '[' -> brackets++
-            ']' -> if (brackets > 0) brackets--
-            '{' -> braces++
-            '}' -> if (braces > 0) braces--
-            '<' -> angles++
-            '>' -> if (angles > 0) angles--
-            ',' -> if (parentheses == 0 && brackets == 0 && braces == 0 && angles == 0) {
-                parts += text.substring(start, index)
-                start = index + 1
-            }
-        }
-        index++
-    }
-    parts += text.substring(start)
-    return parts.filter { it.isNotBlank() }
-}
-
-private fun topLevelIndexOf(text: String, target: Char): Int {
-    var parentheses = 0
-    var brackets = 0
-    var braces = 0
-    var angles = 0
-    for (index in text.indices) {
-        val char = text[index]
-        if (char == target && parentheses == 0 && brackets == 0 && braces == 0 && angles == 0) {
-            return index
-        }
-        when (char) {
-            '(' -> parentheses++
-            ')' -> if (parentheses > 0) parentheses--
-            '[' -> brackets++
-            ']' -> if (brackets > 0) brackets--
-            '{' -> braces++
-            '}' -> if (braces > 0) braces--
-            '<' -> angles++
-            '>' -> if (angles > 0) angles--
-        }
-    }
-    return -1
-}
-
-private fun matchingParen(text: String, openIndex: Int): Int {
-    var depth = 0
-    var index = openIndex
-    while (index < text.length) {
-        when (text[index]) {
-            '(' -> depth++
-            ')' -> {
-                depth--
-                if (depth == 0) return index
-            }
-        }
-        index++
-    }
-    return -1
-}
-
-private fun skipWhitespace(text: String, start: Int): Int {
-    var index = start
-    while (index < text.length && text[index].isWhitespace()) index++
-    return index
-}
-
-private fun skipTypeParameters(text: String, start: Int): Int {
-    if (start >= text.length || text[start] != '<') return start
-    var depth = 0
-    var index = start
-    while (index < text.length) {
-        when (text[index]) {
-            '<' -> depth++
-            '>' -> {
-                depth--
-                if (depth == 0) return index + 1
-            }
-        }
-        index++
-    }
-    return start
-}
-
-private fun isNameChar(char: Char): Boolean = char.isLetterOrDigit() || char == '_'
-
-private val ClassDeclaration = Regex("""\bclass\s+([A-Za-z_]\w*)""")
-
-/**
- * Common stdlib calls that have no documented engine entry. Kept short on
- * purpose: the tooltip is most useful for the console API and project code.
- */
-private val builtInFunctions: Map<String, List<String>> = mapOf(
-    "println" to listOf("message: Any?"),
-    "print" to listOf("message: Any?"),
-    "listOf" to listOf("vararg elements: T"),
-    "mutableListOf" to listOf("vararg elements: T"),
-    "setOf" to listOf("vararg elements: T"),
-    "mutableSetOf" to listOf("vararg elements: T"),
-    "arrayOf" to listOf("vararg elements: T"),
-    "mapOf" to listOf("vararg pairs: Pair<K, V>"),
-    "mutableMapOf" to listOf("vararg pairs: Pair<K, V>"),
-    "require" to listOf("value: Boolean", "lazyMessage: () -> Any"),
-    "requireNotNull" to listOf("value: T?", "lazyMessage: () -> Any"),
-    "check" to listOf("value: Boolean", "lazyMessage: () -> Any"),
-    "checkNotNull" to listOf("value: T?", "lazyMessage: () -> Any"),
-    "error" to listOf("message: Any"),
-)
